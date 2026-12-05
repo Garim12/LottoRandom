@@ -1,4 +1,4 @@
-{"source":"https://www.dhlottery.co.kr/lt645/result","retrievedAt":"2026-11-28T20:58:11.203Z",
+{"source":"https://www.dhlottery.co.kr/lt645/result","retrievedAt":"2026-12-05T21:18:54.818Z",
 "draws":[
 {"round":1,"date":"2002-12-07","numbers":[10,23,29,33,37,40]},
 {"round":2,"date":"2002-12-14","numbers":[9,13,21,25,32,42]},
@@ -1251,5 +1251,6 @@
 {"round":1249,"date":"2026-11-07","numbers":[2,11,16,25,34,35]},
 {"round":1250,"date":"2026-11-14","numbers":[1,5,18,23,27,28]},
 {"round":1251,"date":"2026-11-21","numbers":[14,18,19,29,40,45]},
-{"round":1252,"date":"2026-11-28","numbers":[9,19,23,28,33,44]}
+{"round":1252,"date":"2026-11-28","numbers":[9,19,23,28,33,44]},
+{"round":1253,"date":"2026-12-05","numbers":[6,12,16,20,32,41]}
 ]}
