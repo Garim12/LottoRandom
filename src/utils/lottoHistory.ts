@@ -2,6 +2,7 @@ export interface LottoDraw {
   round: number
   date: string
   numbers: number[]
+  bonus: number
 }
 
 export interface LottoHistory {
@@ -23,6 +24,7 @@ export function validateHistory(value: unknown): LottoHistory {
       typeof draw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(draw.date) ||
       !Number.isFinite(Date.parse(draw.date)) || new Date(draw.date).toISOString().slice(0, 10) !== draw.date ||
       !Array.isArray(draw.numbers) || draw.numbers.length !== 6 || new Set(draw.numbers).size !== 6 ||
+      !Number.isInteger(draw.bonus) || draw.bonus < 1 || draw.bonus > 45 || draw.numbers.includes(draw.bonus) ||
       draw.numbers.some((number) => !Number.isInteger(number) || number < 1 || number > 45) ||
       (index > 0 && (draw.round !== history.draws[index - 1]!.round + 1 || draw.date <= history.draws[index - 1]!.date))) {
       throw new Error(`당첨 이력 ${index + 1}번째 행의 회차·날짜·번호가 올바르지 않습니다.`)

@@ -10,7 +10,7 @@ const stats = summarizeHistory(draws)
 const weights = { ml: 4, frequency: 2, gap: 2, fibonacci: 0 }
 const model = trainLottoModel(draws)
 const fixture = (size: number): LottoDraw[] => Array.from({ length: size }, (_, i) => ({
-  round: i + 1, date: new Date(Date.UTC(2020, 0, 4 + i * 7)).toISOString().slice(0, 10), numbers: [1, 2, 3, 4, 5, 6],
+  round: i + 1, date: new Date(Date.UTC(2020, 0, 4 + i * 7)).toISOString().slice(0, 10), bonus: 13, numbers: [1, 2, 3, 4, 5, 6],
 }))
 
 describe('ten lotto strategies', () => {

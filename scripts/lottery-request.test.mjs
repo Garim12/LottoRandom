@@ -17,9 +17,9 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('official lottery requests', () => {
-  it('identifies an official maintenance page before parsing it as JSON', async () => {
+  it.each([200, 503])('identifies official maintenance even on HTTP %s', async (status) => {
     request.mockImplementation(async () => new Response('<!DOCTYPE html><html><head><title>시스템 점검 페이지</title></head><body>시스템 정기 점검</body></html>',
-      { headers: { 'content-type': 'text/html; charset=UTF-8' } }))
+      { status, headers: { 'content-type': 'text/html; charset=UTF-8' } }))
     await expect(readLotteryResponse(url, source, parse)).rejects.toMatchObject({ code: 'LOTTERY_MAINTENANCE' })
     expect(wait).not.toHaveBeenCalled()
   })

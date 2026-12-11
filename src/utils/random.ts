@@ -17,20 +17,20 @@ export function randomInt(min: number, max: number): number {
   return min + (value % span)
 }
 
-export function shuffle<T>(values: readonly T[]): T[] {
+export function shuffle<T>(values: readonly T[], draw = randomInt): T[] {
   const result = [...values]
   for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = randomInt(0, i)
+    const j = draw(0, i)
     ;[result[i], result[j]] = [result[j]!, result[i]!]
   }
   return result
 }
 
-export function sample<T>(values: readonly T[], count: number): T[] {
+export function sample<T>(values: readonly T[], count: number, draw = randomInt): T[] {
   if (!Number.isInteger(count) || count < 0 || count > values.length) {
     throw new RangeError('선택할 개수가 올바르지 않습니다.')
   }
-  return shuffle(values).slice(0, count)
+  return shuffle(values, draw).slice(0, count)
 }
 
 export function randomId(): string {

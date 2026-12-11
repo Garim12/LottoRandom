@@ -1,6 +1,6 @@
 import type { LottoFilters, LottoRules } from '../types/lottery'
-import type { LottoDraw } from './lottoHistory'
-import { analyzeLottoNumbers, defaultLottoFilters, LotteryError } from './lotto'
+import type { LottoDraw } from './lottoHistory.ts'
+import { analyzeLottoNumbers, defaultLottoFilters, LotteryError } from './lotto.ts'
 
 export const STRATEGIES = [
   { id: 'random', name: '1. 랜덤 생성', description: '고정·제외 번호를 적용한 균등 무작위 추출입니다.' },

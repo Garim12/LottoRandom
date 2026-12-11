@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '17 13,23 * * *' # 매일 08:17 · 22:17 KST
+    - cron: '43 12,20 * * 4,6' # 목·토 21:43, 금·일 05:43 KST
 
 permissions:
   contents: read
@@ -25,7 +26,8 @@ jobs:
       contents: write
       pages: write
     outputs:
-      changed: ${{ steps.history.outputs.changed }}
+      revision: ${{ steps.package.outputs.revision }}
+      artifact: ${{ steps.package.outputs.name }}
       deferred: ${{ steps.update.outputs.deferred }}
     steps:
       - uses: actions/checkout@v4
@@ -42,22 +44,24 @@ jobs:
       - run: npm run test
       - run: npm run build
       - name: Commit validated history changes
-        id: history
         if: steps.update.outputs.deferred != 'true'
         run: |
-          git add src/data/lotto-history.json src/data/pension-history.json
-          if git diff --cached --quiet; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
+          git add src/data/lotto-history.json src/data/pension-history.json src/data/backtests.json
+          if ! git diff --cached --quiet; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -m "chore: update lottery draw histories"
             git push origin HEAD:main
-            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/configure-pages@v5
+      # Carry the build attempt name into deploy-only retries, too.
+      - id: package
+        run: |
+          echo "name=github-pages-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
         with:
+          name: ${{ steps.package.outputs.name }}
           path: dist
 
   deploy:
@@ -69,5 +73,20 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
+      - name: Check that this build is still current
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT_REVISION: ${{ needs.build.outputs.revision }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$latest" = "$BUILT_REVISION" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping superseded Pages build" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - id: deployment
+        if: steps.current.outputs.deploy == 'true'
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}

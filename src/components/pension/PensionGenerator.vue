@@ -6,9 +6,8 @@ import PensionSet from './PensionSet.vue'
 import PensionStrategies from './PensionStrategies.vue'
 import { defaultPensionFilters, PENSION_POSITIONS, formatPension, generatePensionDigits, generatePensionNumber, generatePensionSet, generatePensionSpread, regenerateGroup } from '../../utils/pension'
 import { pensionStrategyPlan, summarizePensionHistory, trainPensionModel } from '../../utils/pensionStrategies'
-import { validatePensionHistory } from '../../utils/pensionHistory'
 import { DEFAULT_STRATEGY_WEIGHTS, type StrategyId, type StrategyWeights } from '../../utils/lottoStrategies'
-import historyData from '../../data/pension-history.json'
+import { histories } from '../../utils/histories'
 import type { PensionOptions, PensionSet as PensionSetType, PensionTicket as PensionTicketType, StoredLottery } from '../../types/lottery'
 
 const props = defineProps<{ restore: StoredLottery | null }>()
@@ -28,7 +27,7 @@ const filters = ref(defaultPensionFilters())
 const strategy = ref<StrategyId>('random')
 const historyWindow = ref(100)
 const customWeights = ref<StrategyWeights>({ ...DEFAULT_STRATEGY_WEIGHTS })
-const history = validatePensionHistory(historyData)
+const history = histories.pension
 const draws = computed(() => historyWindow.value ? history.draws.slice(-historyWindow.value) : history.draws)
 const stats = computed(() => summarizePensionHistory(draws.value))
 const model = computed(() => method.value === 'strategies' && ['ml', 'custom'].includes(strategy.value) ? trainPensionModel(draws.value) : null)

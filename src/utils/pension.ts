@@ -1,4 +1,4 @@
-import { randomInt, sample, shuffle } from './random'
+import { randomInt, sample, shuffle } from './random.ts'
 import type { PensionFilters, PensionOptions, PensionSet, PensionTicket } from '../types/lottery'
 
 export const PENSION_POSITIONS = ['십만 자리', '만 자리', '천 자리', '백 자리', '십 자리', '일 자리'] as const
@@ -43,17 +43,17 @@ function validateOptions(options: PensionOptions) {
   if (options.fibonacciCount !== undefined && (!Number.isInteger(options.fibonacciCount) || options.fibonacciCount < 0 || options.fibonacciCount > 6)) throw new RangeError('피보나치 숫자는 0~6개여야 합니다.')
 }
 
-function order(values: number[], weights?: number[]) {
-  if (!weights) return shuffle(values)
-  return values.map((value) => ({ value, key: -Math.log((randomInt(0, 0xffff_ffff) + 1) / (0x1_0000_0000 + 1)) / weights[value]! }))
+function order(values: number[], weights?: number[], draw = randomInt) {
+  if (!weights) return shuffle(values, draw)
+  return values.map((value) => ({ value, key: -Math.log((draw(0, 0xffff_ffff) + 1) / (0x1_0000_0000 + 1)) / weights[value]! }))
     .sort((a, b) => a.key - b.key).map(({ value }) => value)
 }
 
-function findDigits(options: PensionOptions, lastDigit?: number): string | null {
+function findDigits(options: PensionOptions, lastDigit?: number, draw = randomInt): string | null {
   const pools = Array.from({ length: 6 }, (_, position) => {
     const fixed = options.fixedDigits?.[position]
     return order(DIGITS.filter((digit) => !options.excludedDigits?.includes(digit) && (fixed == null || digit === fixed) &&
-      (position !== 5 || lastDigit === undefined || digit === lastDigit)), options.digitWeights?.[position])
+      (position !== 5 || lastDigit === undefined || digit === lastDigit)), options.digitWeights?.[position], draw)
   })
   if (pools.some((pool) => !pool.length)) return null
   const filters = options.filters ?? defaultPensionFilters()
@@ -84,25 +84,25 @@ function findDigits(options: PensionOptions, lastDigit?: number): string | null 
   return pick([])
 }
 
-function group(options: PensionOptions, previous?: number) {
+function group(options: PensionOptions, previous?: number, draw = randomInt) {
   const groups = [0, 1, 2, 3, 4].filter((index) => index + 1 !== previous && (options.group == null || options.group === index + 1))
   if (!groups.length) throw new RangeError('조 고정 조건 때문에 다른 조를 만들 수 없습니다. 조 고정을 해제해 주세요.')
-  return order(groups, options.groupWeights)[0]! + 1
+  return order(groups, options.groupWeights, draw)[0]! + 1
 }
 
-export function generatePensionDigits(options?: PensionOptions): string {
+export function generatePensionDigits(options?: PensionOptions, draw = randomInt): string {
   if (options) {
     validateOptions(options)
-    const number = findDigits(options)
+    const number = findDigits(options, undefined, draw)
     if (number === null) throw new RangeError('조건에 맞는 연금복권 번호가 없습니다. 고정·제외 또는 생성 조건을 바꿔 주세요.')
     return number
   }
-  return String(randomInt(0, 999_999)).padStart(6, '0')
+  return String(draw(0, 999_999)).padStart(6, '0')
 }
 
-export function generatePensionNumber(options?: PensionOptions): PensionTicket {
-  const number = generatePensionDigits(options)
-  return { group: options ? group(options) : randomInt(1, 5), number }
+export function generatePensionNumber(options?: PensionOptions, draw = randomInt): PensionTicket {
+  const number = generatePensionDigits(options, draw)
+  return { group: options ? group(options, undefined, draw) : draw(1, 5), number }
 }
 
 export function generatePensionSet(options?: PensionOptions): PensionSet {

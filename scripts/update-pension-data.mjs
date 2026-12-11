@@ -10,7 +10,7 @@ if (body.resultCode || !Array.isArray(body.data?.result)) throw new Error('연�
 const draws = body.data.result.map((row) => {
   const date = String(row.psltRflYmd)
   return { round: row.psltEpsd, date: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`,
-    group: Number(row.wnBndNo), number: row.wnRnkVl }
+    group: Number(row.wnBndNo), number: row.wnRnkVl, bonus: row.bnsRnkVl }
 }).sort((a, b) => a.round - b.round)
 const history = validatePensionHistory({ source, retrievedAt: new Date().toISOString(), draws })
 if (draws[0].round !== 1 || draws.at(-1).round !== latest) throw new Error('연금복권 전체 회차가 수집되지 않았습니다.')

@@ -11,10 +11,12 @@ try { draws = validateHistory(JSON.parse(await readFile(target, 'utf8'))).draws 
   if (error.code !== 'ENOENT') throw error
 }
 const previous = draws.at(-1)?.round ?? 0
+// Recheck the latest page even on a no-op so corrections reach the site.
+const original = JSON.stringify(draws)
 if (latest < previous) throw new Error('원본의 최신 회차가 저장된 데이터보다 오래되었습니다.')
 let cursor = latest + 1
 const added = new Map()
-while (cursor > previous + 1) {
+while (cursor === latest + 1 || cursor > previous + 1) {
   const url = new URL('/lt645/selectPstLt645InfoNew.do', source)
   url.search = new URLSearchParams(cursor === latest + 1
     ? { srchDir: 'center', srchLtEpsd: String(latest) }
@@ -25,22 +27,23 @@ while (cursor > previous + 1) {
   const next = Math.min(...list.map((row) => row.ltEpsd))
   if (!Number.isInteger(next) || next >= cursor) throw new Error('회차 페이지가 진행되지 않습니다.')
   for (const row of list) {
-    if (row.ltEpsd <= previous || row.ltEpsd > latest) continue
+    if (row.ltEpsd > latest) continue
     const date = String(row.ltRflYmd)
     added.set(row.ltEpsd, { round: row.ltEpsd, date: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`,
-      numbers: [1, 2, 3, 4, 5, 6].map((n) => row[`tm${n}WnNo`]).sort((a, b) => a - b) })
+      bonus: row.bnsWnNo, numbers: [1, 2, 3, 4, 5, 6].map((n) => row[`tm${n}WnNo`]).sort((a, b) => a - b) })
   }
   cursor = next
 }
-draws = [...draws, ...added.values()].sort((a, b) => a.round - b.round)
+if (!added.has(latest)) throw new Error('공식 응답에 최신 로또 회차가 없습니다.')
+draws = [...draws.filter(draw => !added.has(draw.round)), ...added.values()].sort((a, b) => a.round - b.round)
 const history = validateHistory({ source, retrievedAt: new Date().toISOString(), draws })
 if (draws[0].round !== 1 || draws.at(-1).round !== latest) throw new Error('전체 회차가 수집되지 않았습니다.')
-if (added.size === 0) {
+if (original === JSON.stringify(draws)) {
   console.log(`로또 ${latest}회 (${draws.at(-1).date})까지 최신 상태, 변경 없음`)
 } else {
   await mkdir(new URL('../src/data/', import.meta.url), { recursive: true })
   const metadata = JSON.stringify({ source: history.source, retrievedAt: history.retrievedAt }).slice(0, -1)
   await writeFile(new URL(`${target.href}.tmp`), `${metadata},\n"draws":[\n${draws.map((draw) => JSON.stringify(draw)).join(',\n')}\n]}\n`)
   await rename(new URL(`${target.href}.tmp`), target)
-  console.log(`동행복권 1~${latest}회 (${draws.at(-1).date}), 새 회차 ${added.size}개 저장`)
+  console.log(`동행복권 1~${latest}회 (${draws.at(-1).date}), 새 회차 ${latest - previous}개 저장`)
 }

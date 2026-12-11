@@ -1,7 +1,7 @@
 import type { PensionOptions } from '../types/lottery'
-import type { PensionDraw } from './pensionHistory'
-import { STRATEGIES, type StrategyId, type StrategyWeights } from './lottoStrategies'
-import { analyzePensionNumber, defaultPensionFilters, PENSION_FIBONACCI } from './pension'
+import type { PensionDraw } from './pensionHistory.ts'
+import { STRATEGIES, type StrategyId, type StrategyWeights } from './lottoStrategies.ts'
+import { analyzePensionNumber, defaultPensionFilters, PENSION_FIBONACCI } from './pension.ts'
 
 const descriptions: Record<StrategyId, string> = {
   random: '1~5조와 6자리 숫자를 무작위로 고릅니다. 앞자리 0과 같은 숫자 반복을 허용합니다.',
