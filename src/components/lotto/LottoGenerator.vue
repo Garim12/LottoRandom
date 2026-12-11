@@ -4,8 +4,7 @@ import { ChevronDown, Dices, RefreshCw, SlidersHorizontal } from 'lucide-vue-nex
 import LottoGame from './LottoGame.vue'
 import LottoNumberSelector from './LottoNumberSelector.vue'
 import LottoStrategies from './LottoStrategies.vue'
-import historyData from '../../data/lotto-history.json'
-import { validateHistory } from '../../utils/lottoHistory'
+import { histories } from '../../utils/histories'
 import { DEFAULT_STRATEGY_WEIGHTS, strategyPlan, summarizeHistory, trainLottoModel, type StrategyId, type StrategyWeights } from '../../utils/lottoStrategies'
 import { defaultLottoFilters, formatLotto, generateLottoGames, regenerateLottoGame } from '../../utils/lotto'
 import type { GameCount, LottoSelection } from '../../types/lottery'
@@ -19,7 +18,7 @@ const emit = defineEmits<{
 }>()
 const count = ref<GameCount>(5)
 const mode = ref<'random' | 'spread' | 'filtered' | 'strategies'>('random')
-const history = validateHistory(historyData)
+const history = histories.lotto
 const strategy = ref<StrategyId>('random')
 const historyWindow = ref(100)
 const customWeights = ref<StrategyWeights>({ ...DEFAULT_STRATEGY_WEIGHTS })

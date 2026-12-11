@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { X } from 'lucide-vue-next'
+import reports from '../../data/backtests.json'
+import { STRATEGIES } from '../../utils/lottoStrategies'
+import type { LotteryTab } from '../../types/lottery'
+
+const props = defineProps<{ game: LotteryTab }>()
+defineEmits<{ close: [] }>()
+const index = ref(9)
+const report = computed(() => reports[props.game])
+const rows = computed(() => report.value.results.map(row => ({
+  ...row, name: STRATEGIES.find(s => s.id === row.id)!.name.replace(/^\d+\. /, '').replace(' (로컬)', ''),
+})))
+const chosen = computed(() => rows.value[index.value]!)
+const base = computed(() => rows.value[0]!)
+const total = computed(() => report.value.rounds * report.value.samples)
+const rate = (mean: number) => (mean / 6 * 100).toFixed(2) + '%'
+const signed = (n: number) => (n > 0 ? '+' : '') + n.toFixed(3)
+const label = (i: number) => i === 8 ? '보너스' : i + '등'
+const ceiling = computed(() => Math.max(1, ...chosen.value.trend, ...base.value.trend))
+const points = (values: number[]) => values.map((v, i) =>
+  [i * 360 / Math.max(1, values.length - 1), 100 - 96 * v / ceiling.value].join(',')).join(' ')
+const summary = computed(() => rows.value.filter(r => r.significant && r.delta > 0).map(r => r.name))
+</script>
+
+<template>
+  <section class="mb-6 rounded-3xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-50" aria-labelledby="report-title">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 id="report-title" class="text-xl font-black">{{ game === 'lotto' ? '로또' : '연금복권' }} 전략 성적 비교</h2>
+        <p class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{{ report.start }}~{{ report.end }}회 · 매회 {{ report.samples }}장씩, 전략별 {{ total.toLocaleString('ko-KR') }}장</p>
+      </div>
+      <button class="icon-button" aria-label="전략 성적 닫기" @click="$emit('close')"><X :size="19" aria-hidden="true" /></button>
+    </div>
+    <p class="mt-4 border-l-4 border-emerald-500 pl-3 text-sm font-semibold leading-6">{{ summary.length ? summary.join(', ') + '의 과거 일치율이 무작위보다 유의하게 높았습니다.' : '무작위보다 일치율이 유의하게 높은 전략은 없었습니다.' }} 미래 당첨을 보장하지 않아요.</p>
+    <div class="mt-5 grid gap-6 lg:grid-cols-2">
+      <div>
+        <h3 class="font-bold">번호 일치율</h3>
+        <p class="mt-1 mb-2 text-xs leading-5 text-slate-500 dark:text-slate-300">{{ game === 'lotto' ? '본번호 6개 중 맞힌 비율' : '조를 뺀 6자리 중 같은 위치의 숫자가 맞은 비율' }} · 전략을 눌러 상세 결과를 보세요.</p>
+        <button v-for="(row, i) in rows" :key="row.id" class="grid min-h-11 w-full grid-cols-[minmax(6rem,1.2fr)_1fr_3.5rem] items-center gap-2 rounded-lg px-2 text-left text-xs sm:text-sm"
+          :class="index === i ? 'bg-emerald-50 font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100' : 'hover:bg-slate-100 dark:hover:bg-slate-700'" :aria-pressed="index === i" @click="index = i">
+          <span>{{ row.name }}</span>
+          <span class="relative h-2 rounded-full bg-slate-100 dark:bg-slate-600">
+            <span class="block h-full rounded-full" :class="!i ? 'bg-slate-400' : index === i ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-teal-400 dark:bg-teal-600'" :style="{ width: row.mean / 1.2 * 100 + '%' }"></span>
+            <span class="absolute -top-1 h-4 border-l border-slate-700 dark:border-white" :style="{ left: base.mean / 1.2 * 100 + '%' }"></span>
+          </span>
+          <span class="text-right tabular-nums">{{ rate(row.mean) }}</span>
+        </button>
+        <p class="mt-2 text-xs text-slate-500 dark:text-slate-300">막대 범위 0~20% · 세로선은 무작위 일치율</p>
+      </div>
+      <div aria-live="polite" class="min-w-0 rounded-2xl bg-slate-50 p-4 sm:p-5 dark:bg-slate-900">
+        <h3 class="font-extrabold">{{ chosen.name }}</h3>
+        <p class="mt-2 text-sm">한 장당 평균 <strong class="text-lg tabular-nums">{{ chosen.mean.toFixed(3) }}</strong>개 일치</p>
+        <p v-if="index" class="text-xs leading-5">무작위 대비 {{ signed(chosen.delta) }}개 · {{ chosen.significant ? (chosen.delta > 0 ? '유의한 증가' : '유의한 감소') : '유의한 차이 없음' }}<br />보정 구간 {{ signed(chosen.delta - chosen.margin) }} ~ {{ signed(chosen.delta + chosen.margin) }}개</p>
+        <p v-else class="text-xs leading-5">다른 아홉 전략의 비교 기준입니다.</p>
+        <h4 class="mt-5 text-sm font-bold">25회 단위 평균 일치 개수</h4>
+        <div class="my-2 flex flex-wrap gap-3 text-xs">
+          <span class="text-emerald-700 dark:text-emerald-300">━ {{ chosen.name }}</span><span v-if="index" class="text-slate-500 dark:text-slate-300">┄ 랜덤 생성</span>
+        </div>
+        <div class="flex items-stretch gap-2">
+          <div class="flex flex-col justify-between text-[10px] tabular-nums"><span>{{ ceiling.toFixed(2) }}</span><span>0</span></div>
+          <svg viewBox="0 0 360 104" preserveAspectRatio="none" class="h-32 min-w-0 flex-1" role="img" :aria-label="chosen.name + ' 평균 일치 추이, 아래 표에서 수치 확인'">
+            <path d="M0 4H360 M0 52H360 M0 100H360" stroke="currentColor" opacity=".14" />
+            <polyline v-if="index" :points="points(base.trend)" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
+            <polyline :points="points(chosen.trend)" fill="none" stroke="currentColor" class="text-emerald-600 dark:text-emerald-400" stroke-width="2.5" vector-effect="non-scaling-stroke" />
+          </svg>
+        </div>
+        <div class="ml-7 flex justify-between text-xs"><span>{{ report.start }}회</span><span>{{ report.end }}회</span></div>
+        <details class="mt-2 text-xs">
+          <summary class="cursor-pointer py-2">구간별 수치 보기</summary>
+          <div class="max-h-44 overflow-auto"><table class="w-full text-right leading-6 tabular-nums">
+            <thead><tr><th>회차</th><th>선택 전략</th><th>무작위</th></tr></thead>
+            <tbody><tr v-for="(mean, i) in chosen.trend" :key="i"><td>{{ report.start + i * 25 }}~{{ Math.min(report.end, report.start + i * 25 + 24) }}</td><td>{{ mean.toFixed(3) }}</td><td>{{ base.trend[i]!.toFixed(3) }}</td></tr></tbody>
+          </table></div>
+        </details>
+        <h4 class="mt-3 text-sm font-bold">등수별 당첨 횟수</h4>
+        <div class="mt-2 grid grid-cols-4 gap-y-3 text-center">
+          <div v-for="i in (game === 'lotto' ? 5 : 8)" :key="i"><span class="block text-xs text-slate-500 dark:text-slate-400">{{ label(i) }}</span><strong class="tabular-nums">{{ chosen.ranks[i] }}회</strong></div>
+        </div>
+        <p class="mt-3 text-xs leading-5">미당첨 {{ chosen.ranks[0]!.toLocaleString('ko-KR') }}장 · {{ game === 'pension' ? '등수는 조와 오른쪽 끝 연속 일치, 보너스로 판정해요.' : '2등 판정에 보너스 번호를 사용해요.' }}</p>
+      </div>
+    </div>
+    <details class="mt-4 border-t border-slate-200 pt-3 text-xs leading-6 dark:border-slate-700">
+      <summary class="cursor-pointer font-bold">백테스트 방법과 한계</summary>
+      <p>매번 직전 100회만 사용해 1장씩 독립 생성했습니다. 고정·제외 조건 없이 같은 난수 설정으로 재현할 수 있어요. 마지막 그래프 구간은 25회보다 짧을 수 있어요.</p>
+      <p>AI 커스텀은 초기 50회 동안 기본 비율을 쓰고 이후 직전 50회의 일치 개수가 가장 많은 비율을 후보 5개 중 선택합니다. 직접 조절한 비율과는 결과가 달라요.</p>
+      <p>회차별 평균 일치 개수 차이에 양측 정규 근사를 적용하고, 복권별 9개 비교를 보정했습니다(본페로니, 전체 유의수준 5%). 드문 고액 당첨 횟수는 우열 판정에 쓰지 않습니다.</p>
+    </details>
+  </section>
+</template>

@@ -16,7 +16,7 @@ describe.each(games)('$name history updater', ({ name, source, run }) => {
   const draw = (round) => ({
     round,
     date: new Date(Date.UTC(2024, 0, 1 + (round - 1) * 7)).toISOString().slice(0, 10),
-    ...(name === 'lotto' ? { numbers: [1, 2, 3, 4, 5, 6] } : { group: 1, number: '001122' }),
+    ...(name === 'lotto' ? { bonus: 13, numbers: [1, 2, 3, 4, 5, 6] } : { group: 1, number: '001122', bonus: '010019' }),
   })
   let previous
   let request
@@ -24,10 +24,10 @@ describe.each(games)('$name history updater', ({ name, source, run }) => {
   function respond(latest, draws) {
     request.mockResolvedValueOnce(new Response(`<input id="opt_val" value="${latest}">`))
     const rows = draws.map((entry) => name === 'lotto'
-      ? { ltEpsd: entry.round, ltRflYmd: entry.date.replaceAll('-', ''),
+      ? { ltEpsd: entry.round, bnsWnNo: entry.bonus, ltRflYmd: entry.date.replaceAll('-', ''),
           ...Object.fromEntries(entry.numbers.map((number, index) => [`tm${index + 1}WnNo`, number])) }
       : { psltEpsd: entry.round, psltRflYmd: entry.date.replaceAll('-', ''),
-          wnBndNo: String(entry.group), wnRnkVl: entry.number })
+          wnBndNo: String(entry.group), wnRnkVl: entry.number, bnsRnkVl: entry.bonus })
     request.mockResolvedValueOnce(new Response(JSON.stringify({
       data: name === 'lotto' ? { list: rows } : { result: rows },
     })))
@@ -114,13 +114,20 @@ describe.each(games)('$name history updater', ({ name, source, run }) => {
     expect(rename).not.toHaveBeenCalled()
   })
 
-  if (name === 'pension') {
-    it('saves corrected source numbers even when the latest round has not changed', async () => {
-      const draws = structuredClone(previous.draws)
-      draws[0].number = '000001'
-      respond(60, draws)
-      await run()
-      expect(JSON.parse(writeFile.mock.calls[0][1]).draws).toEqual(draws)
-    })
-  }
+  it('refuses a missing or malformed official bonus', async () => {
+    const draws = [...previous.draws, draw(61)]
+    draws.at(-1).bonus = name === 'lotto' ? 1 : '123'
+    respond(61, draws)
+    await expect(run()).rejects.toThrow()
+    expect(writeFile).not.toHaveBeenCalled()
+  })
+
+  it('saves corrected source numbers even when the latest round has not changed', async () => {
+    const draws = structuredClone(previous.draws)
+    if (name === 'pension') draws[0].number = '000001'
+    else draws[0].bonus = 45
+    respond(60, draws)
+    await run()
+    expect(JSON.parse(writeFile.mock.calls[0][1]).draws).toEqual(draws)
+  })
 })

@@ -6,16 +6,16 @@ export async function readLotteryResponse(url, source, parse) {
     try {
       response = await fetch(url, { signal: AbortSignal.timeout(20_000),
         headers: { AJAX: 'true', requestMenuUri: new URL(source).pathname } })
-      if (!response.ok) {
-        await response.body?.cancel()
-        throw new Error(`HTTP ${response.status}`)
-      }
       if (response.headers.get('content-type')?.includes('text/html')) {
         const page = await response.clone().text()
         if (/<title[^>]*>\s*시스템 점검 페이지\s*<\/title>/i.test(page)) {
           await response.body?.cancel()
           throw Object.assign(new Error('동행복권 시스템 정기 점검 중으로 당첨 이력 조회를 보류합니다.'), { code: 'LOTTERY_MAINTENANCE' })
         }
+      }
+      if (!response.ok) {
+        await response.body?.cancel()
+        throw new Error(`HTTP ${response.status}`)
       }
       // 응답 본문 읽기와 파싱도 재시도 범위에 포함합니다.
       return await parse(response)

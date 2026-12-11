@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Copy, Heart, History, RotateCcw, Trash2, X } from 'lucide-vue-next'
 import type { StoredLottery } from '../../types/lottery'
+import TicketResult from './TicketResult.vue'
 import { formatLotto } from '../../utils/lotto'
 import { formatPension } from '../../utils/pension'
 
@@ -48,7 +49,8 @@ function dateFor(item: StoredLottery): string {
           <div v-if="!items.length" class="grid min-h-56 place-items-center text-center"><div><Heart :size="31" class="mx-auto text-slate-300 dark:text-slate-600" aria-hidden="true" /><p class="mt-3 text-sm font-bold text-slate-700 dark:text-slate-200">{{ kind === 'favorites' ? '아직 저장한 번호가 없어요' : '아직 생성 기록이 없어요' }}</p><p class="mt-1 text-xs text-slate-500 dark:text-slate-400">번호를 생성하면 여기에서 다시 볼 수 있어요.</p></div></div>
           <article v-for="item in items" :key="item.id" class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
             <div class="flex items-start justify-between gap-2"><span class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">{{ labelFor(item) }}</span><time class="text-[11px] text-slate-500 dark:text-slate-400" :datetime="item.createdAt">{{ dateFor(item) }}</time></div>
-            <p class="mt-2 whitespace-pre-line break-words text-sm font-bold leading-7 text-slate-900 dark:text-white">{{ textFor(item) }}</p>
+            <TicketResult v-if="kind === 'favorites'" :item="item" />
+            <p v-else class="mt-2 whitespace-pre-line break-words text-sm font-bold leading-7 text-slate-900 dark:text-white">{{ textFor(item) }}</p>
             <div class="mt-3 flex flex-wrap gap-2">
               <button type="button" class="secondary-button" @click="emit('load', item)"><RotateCcw :size="15" aria-hidden="true" /> 불러오기</button>
               <button type="button" class="secondary-button" @click="emit('copy', textFor(item))"><Copy :size="15" aria-hidden="true" /> 복사</button>

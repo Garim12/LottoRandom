@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, onMounted, useId, watch } from 'vue'
 import { BrainCircuit, TrendingUp, Clock3, Hash, RotateCcw } from 'lucide-vue-next'
+import reports from '../../data/backtests.json'
+import { useLocalStorage } from '../../composables/useLocalStorage'
 import { DEFAULT_STRATEGY_WEIGHTS, type StrategyWeights } from '../../utils/lottoStrategies'
 
 const weights = defineModel<StrategyWeights>({ required: true })
-defineProps<{ pension?: boolean }>()
+const props = defineProps<{ pension?: boolean }>()
+const game = props.pension ? 'pension' : 'lotto'
+const automatic = useLocalStorage('lotto-random:auto:' + game, false, value => value === true)
+function applyAutomatic() {
+  if (automatic.value) weights.value = { ...reports[game].weights }
+}
+onMounted(applyAutomatic)
+watch(automatic, applyAutomatic)
 const id = useId()
 const items = [
   { key: 'ml', label: '학습 패턴', icon: BrainCircuit, help: '과거 데이터를 학습한 결과를 반영해요.' },
@@ -30,12 +39,17 @@ const groupSummary = computed(() => {
   <section class="weight-mixer mt-4 rounded-2xl bg-white p-4 text-slate-900 sm:p-5 dark:bg-slate-900 dark:text-slate-100" :aria-labelledby="`${id}-title`">
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <h3 :id="`${id}-title`" class="text-base font-extrabold tracking-tight">반영 비율 조절</h3>
-      <button type="button" class="mixer-reset inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" @click="weights = { ...DEFAULT_STRATEGY_WEIGHTS }">
+      <button type="button" class="mixer-reset inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" @click="automatic = false; weights = { ...DEFAULT_STRATEGY_WEIGHTS }">
         <RotateCcw :size="14" aria-hidden="true" /> 기본 비율로
       </button>
     </div>
     <p class="text-xs leading-5 text-slate-600 dark:text-slate-300">어떤 기준을 더 참고할까요?</p>
 
+    <label class="mt-3 flex cursor-pointer items-start gap-2 text-sm font-bold">
+      <input v-model="automatic" type="checkbox" class="mt-0.5 size-4 accent-emerald-700" />
+      백테스트로 비율 자동 조정
+    </label>
+    <p class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">직전 50회에서 가장 많이 맞힌 비율을 5개 중 골라요. 이력이 갱신되면 다시 계산해요. 백테스트의 학습 기간은 100회이며 직접 조절하면 자동 설정이 꺼져요.</p>
     <div class="mt-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
       <p class="text-xs font-bold text-slate-600 dark:text-slate-300">{{ pension ? '6자리 숫자에 반영하는 비율' : '번호 선택에 반영하는 비율' }}</p>
       <div class="mt-2 flex h-7 overflow-hidden rounded-lg bg-slate-200 dark:bg-slate-700" role="img" :aria-label="summary || '사용 중인 기준 없음'">
@@ -57,7 +71,7 @@ const groupSummary = computed(() => {
         </div>
         <p :id="`${id}-${row.key}-help`" class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{{ row.key === 'fibonacci' ? (pension ? '1·2·3·5·8을 더 고르는 취향 설정이에요.' : '1·2·3·5·8·13·21·34를 더 고르는 취향 설정이에요.') : row.help }}</p>
         <div class="flex min-h-11 items-center gap-3">
-          <input :id="`${id}-${row.key}`" v-model.number="weights[row.key]" class="weight-slider min-w-0 flex-1" type="range" min="0" max="10" step="0.5" :aria-describedby="`${id}-${row.key}-help ${id}-guide`" :aria-valuetext="`조절값 ${weights[row.key]}, 반영 비율 ${percent(row.share)}`" :style="{ '--fill': `${weights[row.key] * 10}%` }" />
+          <input :id="`${id}-${row.key}`" v-model.number="weights[row.key]" @input="automatic = false" class="weight-slider min-w-0 flex-1" type="range" min="0" max="10" step="0.5" :aria-describedby="`${id}-${row.key}-help ${id}-guide`" :aria-valuetext="`조절값 ${weights[row.key]}, 반영 비율 ${percent(row.share)}`" :style="{ '--fill': `${weights[row.key] * 10}%` }" />
           <span class="w-12 shrink-0 text-right text-xs tabular-nums text-slate-500 dark:text-slate-400" aria-hidden="true">{{ weights[row.key] }} / 10</span>
         </div>
       </div>

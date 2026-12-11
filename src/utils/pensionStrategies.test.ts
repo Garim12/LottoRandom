@@ -8,7 +8,7 @@ import type { PensionOptions } from '../types/lottery'
 const history = validatePensionHistory(data)
 const custom = { ml: 4, frequency: 2, gap: 2, fibonacci: 0 }
 const fixture = (count = 100): PensionDraw[] => Array.from({ length: count }, (_, i) => ({
-  round: i + 1, date: new Date(Date.UTC(2020, 4, 7 + i * 7)).toISOString().slice(0, 10), group: 2, number: '003817',
+  round: i + 1, date: new Date(Date.UTC(2020, 4, 7 + i * 7)).toISOString().slice(0, 10), group: 2, number: '003817', bonus: '000091',
 }))
 
 describe('pension analysis and ten strategies', () => {

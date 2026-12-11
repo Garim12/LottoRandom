@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ArrowUpRight, Heart, History } from 'lucide-vue-next'
+import DrawSummary from './components/common/DrawSummary.vue'
+import StrategyReport from './components/common/StrategyReport.vue'
 import AppHeader from './components/common/AppHeader.vue'
 import ConfirmDialog from './components/common/ConfirmDialog.vue'
 import LotteryTabs from './components/common/LotteryTabs.vue'
@@ -14,6 +16,7 @@ import { useToast } from './composables/useToast'
 import { copyText } from './utils/clipboard'
 import type { LotteryTab, PensionTicket, StoredLottery } from './types/lottery'
 
+const comparing = ref(false)
 const tab = ref<LotteryTab>('lotto')
 const drawer = ref<'favorites' | 'history' | null>(null)
 const pendingClear = ref<'favorites' | 'history' | null>(null)
@@ -65,6 +68,8 @@ function clearConfirmed() {
         <p class="hidden max-w-[18rem] text-right text-xs leading-5 text-slate-500 dark:text-slate-400 sm:block">조건을 골라 나만의 조합을 만들고,<br />마음에 드는 번호를 보관하세요.</p>
       </div>
       <LotteryTabs v-model="tab" class="mb-6 max-w-lg" />
+      <DrawSummary :game="tab" @compare="comparing = !comparing" @saved="drawer = 'favorites'" />
+      <StrategyReport v-if="comparing" :game="tab" @close="comparing = false" />
       <section v-if="tab === 'lotto'" id="lotto-panel" role="tabpanel" aria-label="로또 6/45 생성기">
         <LottoGenerator :restore="lottoRestore" @copy="copy" @save="(numbers: number[]) => save(createLottoEntry(numbers))" @remember="(numbers: number[]) => storage.remember(createLottoEntry(numbers))" @notify="(message: string, tone: 'error' | 'info') => toast.show(message, tone)" />
       </section>

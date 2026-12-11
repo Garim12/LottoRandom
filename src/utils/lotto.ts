@@ -1,4 +1,4 @@
-import { randomInt, sample, shuffle } from './random'
+import { randomInt, sample, shuffle } from './random.ts'
 import type { GameCount, LottoFilters, LottoRules, LottoSelection } from '../types/lottery'
 
 const ALL_NUMBERS = Array.from({ length: 45 }, (_, index) => index + 1)
@@ -89,12 +89,12 @@ function validateRules(rules?: LottoRules): void {
   }
 }
 
-export function generateLottoNumbers(selection: LottoSelection = { fixed: [], excluded: [] }): number[] {
+export function generateLottoNumbers(selection: LottoSelection = { fixed: [], excluded: [] }, draw = randomInt): number[] {
   validateSelection(selection)
   const remaining = 6 - selection.fixed.length
   const pool = candidates(selection)
   if (pool.length < remaining) throw new LotteryError('생성 가능한 번호가 부족합니다.')
-  return [...selection.fixed, ...sample(pool, remaining)].sort((a, b) => a - b)
+  return [...selection.fixed, ...sample(pool, remaining, draw)].sort((a, b) => a - b)
 }
 
 function combinations(n: number, k: number): number {
@@ -103,14 +103,14 @@ function combinations(n: number, k: number): number {
   return Math.round(total)
 }
 
-function nextLottoGame(selection: LottoSelection, current: readonly number[][], spread: boolean, filters?: LottoFilters, rules?: LottoRules): number[] {
+function nextLottoGame(selection: LottoSelection, current: readonly number[][], spread: boolean, filters?: LottoFilters, rules?: LottoRules, draw = randomInt): number[] {
   const existing = new Set(current.map((game) => game.join('-')))
   if (spread || filters || rules) {
     const usage = new Map<number, number>()
     for (const number of current.flat()) usage.set(number, (usage.get(number) ?? 0) + 1)
-    const pool = shuffle(candidates(selection))
+    const pool = shuffle(candidates(selection), draw)
     if (rules?.weights) {
-      const keys = new Map(pool.map((number) => [number, -Math.log((randomInt(0, 0xffff_ffff) + 1) / (0x1_0000_0000 + 1)) / rules.weights![number - 1]!]))
+      const keys = new Map(pool.map((number) => [number, -Math.log((draw(0, 0xffff_ffff) + 1) / (0x1_0000_0000 + 1)) / rules.weights![number - 1]!]))
       pool.sort((a, b) => keys.get(a)! - keys.get(b)!)
     }
     if (spread) pool.sort((a, b) => (usage.get(a) ?? 0) - (usage.get(b) ?? 0))
@@ -159,14 +159,14 @@ function nextLottoGame(selection: LottoSelection, current: readonly number[][], 
     if (numbers) return numbers
   } else {
     for (let attempt = 0; attempt < 10_000; attempt += 1) {
-      const numbers = generateLottoNumbers(selection)
+      const numbers = generateLottoNumbers(selection, draw)
       if (!existing.has(numbers.join('-'))) return numbers
     }
   }
   throw new LotteryError('서로 다른 조합을 충분히 만들 수 없습니다. 고정·제외 또는 생성 조건을 바꿔 주세요.')
 }
 
-export function generateLottoGames(count: GameCount, selection: LottoSelection = { fixed: [], excluded: [] }, spread = false, filters?: LottoFilters, rules?: LottoRules): number[][] {
+export function generateLottoGames(count: GameCount, selection: LottoSelection = { fixed: [], excluded: [] }, spread = false, filters?: LottoFilters, rules?: LottoRules, draw = randomInt): number[][] {
   if (![1, 3, 5].includes(count)) throw new LotteryError('게임 수는 1, 3, 5 중에서 선택해 주세요.')
   validateSelection(selection)
   validateFilters(filters)
@@ -174,7 +174,7 @@ export function generateLottoGames(count: GameCount, selection: LottoSelection =
   const capacity = combinations(candidates(selection).length, 6 - selection.fixed.length)
   if (capacity < count) throw new LotteryError('현재 고정·제외 조건에서는 서로 다른 게임을 만들 수 없습니다.')
   const games: number[][] = []
-  while (games.length < count) games.push(nextLottoGame(selection, games, spread, filters, rules))
+  while (games.length < count) games.push(nextLottoGame(selection, games, spread, filters, rules, draw))
   return games
 }
 
