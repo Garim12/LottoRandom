@@ -3,6 +3,7 @@ import { onUnmounted, ref } from 'vue'
 import { ScanLine, ImagePlus } from 'lucide-vue-next'
 import { parseQR } from '../../utils/ledger'
 
+const props = defineProps<{ continuous: boolean }>()
 const emit = defineEmits<{ scan: [data: ReturnType<typeof parseQR>] }>()
 const video = ref<HTMLVideoElement>()
 const message = ref('')
@@ -41,10 +42,11 @@ async function scan(source: ImageBitmap | HTMLVideoElement, width: number, heigh
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const qr = decode(data.data, canvas.width, canvas.height)
   if (!qr) return false
-  stop()
+  if (!props.continuous) stop()
+  message.value = ''
   try { emit('scan', parseQR(qr.data)) }
   catch { message.value = '지원하는 복권 QR이 아니에요. 용지의 번호를 직접 입력해 주세요.' }
-  return true
+  return !active.value
 }
 async function camera() {
   stop()

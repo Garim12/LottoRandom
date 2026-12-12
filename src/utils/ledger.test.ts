@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { latestPurchaseDay, assess, breakdown, dayKST, formatCode, parseCode, parseQR, readBackup, totals, type Purchase } from './ledger'
+import { notificationTickets, latestPurchaseDay, assess, breakdown, dayKST, formatCode, parseCode, parseQR, readBackup, totals, type Purchase } from './ledger'
 import { histories, reports, validateSnapshot } from './histories'
 
 const entry: Purchase = { id: 'a'.repeat(32), date: '2026-12-05', round: 1253, code: '061216203241', cost: 1000, game: 'lotto', strategy: 'manual' }
 const json = (rows: unknown[]) => JSON.stringify({ version: 1, purchases: rows })
 
 describe('ticket entry', () => {
+  it('distinguishes unavailable records from an empty book and mirrors only ticket details', () => {
+    expect(notificationTickets([],true)).toBe('')
+    expect(notificationTickets([],false)).toBe('[]')
+    expect(JSON.parse(notificationTickets([entry],false))).toEqual([['lotto',1253,entry.code]])
+  })
   it('decodes game boundaries, blank rows and numeric receipt tails without retaining the raw payload', () => {
     expect(parseQR('http://m.dhlottery.co.kr/qr.do?v=1253q061216203241m010203040506n000000000000123456')).toEqual({
       game: 'lotto', round: 1253, codes: ['061216203241', '010203040506'],

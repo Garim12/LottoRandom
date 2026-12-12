@@ -44,13 +44,17 @@ AI 커스텀의 자동 모드는 처음 50회는 기본값을 사용하고 이�
 
 최근 기록에서 구매 등록을 누르면 생성 전략을 가져옵니다. 사진 또는 실시간 카메라의 QR은 기기 안에서 jsQR로 읽고 주소를 열지 않습니다. [로또 용지](https://eltacrew.com/blog/lotto-qr-success-was-unmeasured/)의 4자리 회차와 q/m/s 게임, [연금복권 용지 사례](https://github.com/koochungkyung-ui/lucky-lotto/blob/main/CLAUDE.md)의 pd12 형식을 지원합니다. 다른 형식이나 흐린 사진은 직접 입력하세요. QR에는 구매일을 따로 확인해야 합니다. 실제 용지로 공식 결과를 확인하세요.
 
-구매 기록은 브라우저와 APK에 각각 최대 5,000장까지 저장합니다. 구매일과 한 장 금액 기준으로 월별, 연도별, 전략별로 집계합니다. [로또](https://www.dhlottery.co.kr/lt645/result)는 공식 회차별 1장 지급액을 사용하고 0원으로 발표된 이월 등은 금액 미확인으로 처리합니다. [연금복권](https://www.dhlottery.co.kr/pt720/intro)은 세전 총액 기준으로 1등 7백만원 × 240개월, 2등·보너스 1백만원 × 120개월을 구매월에 합산합니다. 실제 월 수령액과 다릅니다. 미확정 금액은 합산하지 않고 구매액은 포함합니다. JSON 백업은 구매 내역과 전략만 담으며 복원 시 기존 구매 기록 전체를 교체합니다. 평문이므로 안전하게 보관하세요.
+구매 기록은 브라우저와 APK에 각각 최대 5,000장까지 저장합니다. 구매일과 한 장 금액 기준으로 월별, 연도별, 전략별로 집계합니다. [로또](https://www.dhlottery.co.kr/lt645/result)는 공식 회차별 1장 지급액을 사용하고 0원으로 발표된 이월 등은 금액 미확인으로 처리합니다. [연금복권](https://www.dhlottery.co.kr/pt720/intro)은 세전 총액 기준으로 1등 7백만원 × 240개월, 2등·보너스 1백만원 × 120개월을 구매월에 합산합니다. 실제 월 수령액과 다릅니다. 미확정 금액은 합산하지 않고 구매액은 포함합니다. 내 복권 하단에서 구매 내역·전략과 월 예산을 비밀번호로 암호화해 내보냅니다. PBKDF2-SHA256 60만 회, 무작위 16바이트 salt와 12바이트 IV, AES-256-GCM을 사용합니다. 비밀번호는 별도로 보관하세요. 기존 평문 v1 파일도 복원할 수 있습니다. 복원에 동의하면 구매 기록과 예산 전체를 교체하며 v1에 예산이 없으면 초기화합니다. 기기 안의 원본 저장 방식은 유지합니다.
+
+홈에서 월별 구매 예산을 설정할 수 있으며 달력의 초록 점은 구매일, 노란 점은 당첨 추첨일입니다. 전략 탭의 개인 당첨률은 추첨을 마친 구매만 분모로 사용합니다. QR 연속 스캔은 같은 종류·회차·번호 묶음을 한 번만 담습니다. 동일한 용지를 추가 구매했다면 별도로 등록하세요.
 
 ## 설치와 배포
 
 - HTTPS 웹사이트에서 홈 화면에 추가할 수 있습니다. 첫 온라인 실행에서 서비스 워커가 화면과 분석 자료를 저장합니다. 연결 시 사이트를 새로 열면 새 배포본을 받습니다.
-- Android 9 이상과 최신 Android System WebView를 권장합니다. Node 24, JDK 17, Android SDK 36과 ANDROID_HOME 설정 후 npm ci, npm run build, android/gradlew -p android assembleRelease lintRelease 순으로 빌드합니다. android/build/outputs/apk/release의 unsigned APK를 별도로 보관하는 동일 키로 apksigner 서명해야 업데이트할 수 있습니다. 배포 시 versionCode를 올리세요.
-- APK에는 빌드한 화면과 이력을 내장합니다. 실행, 화면 복귀(최소 1분 간격), 재연결, 활성 상태에서 15분마다 Pages의 results-v1.json을 확인합니다. 회차·시간이 후퇴하거나 전략 보고서 검증에 실패하면 이전 이력을 유지합니다. 앱 기능 변경은 새 APK 설치가 필요합니다. 설치 파일은 GitHub Releases에서 받으세요.
+- Android 9 이상과 최신 Android System WebView를 권장합니다. Node 24, JDK 17, Android SDK 36과 ANDROID_HOME 설정 후 npm ci, npm run build, android/gradlew -p android testDebugUnitTest assembleRelease lintRelease 순으로 빌드합니다. android/build/outputs/apk/release의 unsigned APK를 별도로 보관하는 동일 키로 apksigner 서명해야 업데이트할 수 있습니다. 배포 시 versionCode를 올리세요.
+- APK에는 빌드한 화면과 이력을 내장합니다. 실행, 화면 복귀(최소 5초 간격), 재연결, 활성 상태에서 15분마다 Pages의 results-v1.json을 확인합니다. 회차·시간이 후퇴하거나 전략 보고서 검증에 실패하면 이전 이력을 유지합니다. 앱 기능 변경은 새 APK 설치가 필요합니다. [최신 APK](https://github.com/Garim12/LottoRandom/releases/latest)를 내려받아 기존 설치 위에 업데이트하세요.
+- Android 설정 탭에서 추첨 결과 및 개인 당첨 알림을 따로 선택할 수 있습니다. 개인 알림을 켜면 구매한 종류·회차·번호만 앱 전용 저장소에 복제합니다. 끄면 사본을 삭제합니다. 구매 정보는 기기 밖으로 보내지 않습니다. 홈 위젯에는 공개 결과만 보입니다. 인터넷이 연결되면 JobScheduler가 약 1시간 주기로 결과를 확인합니다. 절전·강제 종료·권한 차단에 따라 늦어지거나 중단될 수 있습니다.
+- 설정에서 새 버전 확인을 누르면 GitHub 정식 릴리스를 조회합니다. 태그 vX.Y.Z와 파일 LottoRandom-vX.Y.Z.apk를 사용하세요. 다운로드 동의 후 GitHub SHA-256, 패키지명, 서명 인증서와 더 높은 버전 코드를 확인합니다. Android에서 이 출처의 앱 설치 허용과 최종 설치 확인이 필요합니다.
 
 ## 기술 스택
 
@@ -156,7 +160,7 @@ npm run preview
 
 ## 배포
 
-Vite의 `base`는 `/LottoRandom/`입니다. `main`에 push하면 `.github/workflows/deploy.yml`이 `npm ci` → 테스트 → 빌드 → 공식 Pages artifact 업로드 → 배포를 실행합니다. GitHub Repository의 **Settings → Pages → Build and deployment → Source**를 **GitHub Actions**로 설정해야 합니다. 배포 주소는 `https://garim12.github.io/LottoRandom/`입니다.
+Vite의 `base`는 `/LottoRandom/`입니다. `main`에 push하면 `.github/workflows/deploy.yml`이 `npm ci` → 공식 이력 조회 → 보고서 재계산과 빌드 → 테스트 → 공식 Pages artifact 업로드 → 배포를 실행합니다. GitHub Repository의 **Settings → Pages → Build and deployment → Source**를 **GitHub Actions**로 설정해야 합니다. 배포 주소는 `https://garim12.github.io/LottoRandom/`입니다.
 
 ## 구조
 

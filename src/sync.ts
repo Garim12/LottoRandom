@@ -1,37 +1,46 @@
 import { histories, reports, syncStatus, validateSnapshot } from './utils/histories'
-const key = 'lotto-random:results-v1'
+
+interface Android {
+  exportJson(text: string): void
+  snapshot(): string
+  refresh(): void
+  tickets(text: string): void
+  status(): string
+  alerts(draw: boolean, wins: boolean, lotto: number, pension: number, tickets: string): void
+  widget(): void
+  update(): void
+  preview(): void
+}
+export const native = location.hostname === 'appassets.androidplatform.net'
+  ? (window as Window & { Lucky?: Android }).Lucky : undefined
 
 function apply(text: string) {
   const { lotto, pension, reports: latest } = validateSnapshot(JSON.parse(text))
-  if (lotto.retrievedAt === histories.lotto.retrievedAt && pension.retrievedAt === histories.pension.retrievedAt) return
   Object.assign(histories, { lotto, pension })
   Object.assign(reports, latest)
 }
-
-// The installed APK contains the complete UI. Only public data can update remotely.
 export function startSync() {
-  if (location.hostname !== 'appassets.androidplatform.net') return
-  try { apply(localStorage.getItem(key) ?? '') } catch { /* bundled snapshot */ }
-  let last = 0
-  async function refresh() {
-    if (document.hidden || Date.now() - last < 60000) return
-    last = Date.now()
+  if (!native) return
+  try { apply(localStorage.getItem('lotto-random:results-v1') ?? '') } catch { /* v1 fallback */ }
+  function load() {
     try {
-      const res = await fetch('https://garim12.github.io/LottoRandom/results-v1.json', {
-        cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(15000),
-      })
-      if (!res.ok) throw Error()
-      const text = await res.text()
-      try { apply(text) } catch {
-        syncStatus.value = '데이터 불일치 · 앱 업데이트 확인 필요 · 저장된 이력 사용 중'
-        return
+      const text = native!.snapshot()
+      if (text) {
+        const cached = JSON.parse(text)
+        // After an APK upgrade the bundled data can be ahead of the old Android cache.
+        const stale = (['lotto','pension'] as const).some(game =>
+          cached[game].draws.length < histories[game].draws.length ||
+          Date.parse(cached[game].retrievedAt) < Date.parse(histories[game].retrievedAt))
+        if (!stale) apply(text)
       }
-      syncStatus.value = '공개 이력 확인 완료'
-      try { localStorage.setItem(key, text) } catch { syncStatus.value = '기기 저장 공간 부족 · 이번 실행만 갱신' }
-    } catch { syncStatus.value = '연결 확인 필요 · 저장된 이력 사용 중' }
+      syncStatus.value = JSON.parse(native!.status()).sync
+    } catch { syncStatus.value = '데이터 불일치 · 앱 업데이트 확인 필요' }
   }
-  void refresh()
+  load()
+  window.addEventListener('lucky-sync', load)
+  function refresh() { if (!document.hidden) native!.refresh() }
+  refresh()
   document.addEventListener('visibilitychange', refresh)
-  window.addEventListener('online', () => { last = 0; void refresh() })
+  window.addEventListener('online', refresh)
   window.setInterval(refresh, 15 * 60000)
 }
