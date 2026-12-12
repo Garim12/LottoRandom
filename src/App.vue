@@ -12,6 +12,7 @@ import Performance from './components/common/Performance.vue'
 import PurchaseBook from './components/common/PurchaseBook.vue'
 import { House, Settings, ArrowUpRight, Heart, History, TicketCheck, Dices, ChartNoAxesCombined } from 'lucide-vue-next'
 import DrawSummary from './components/common/DrawSummary.vue'
+const Evaluation=defineAsyncComponent(()=>import('./components/common/Evaluation.vue'))
 const LiveScores=defineAsyncComponent(()=>import('./components/common/LiveScores.vue'))
 const StrategyReport=defineAsyncComponent(()=>import('./components/common/StrategyReport.vue'))
 import AppHeader from './components/common/AppHeader.vue'
@@ -168,6 +169,7 @@ function clearConfirmed() {
       </div>
       <LotteryTabs v-model="tab" class="mb-6 max-w-lg" />
       <DrawSummary v-if="!comparing" :game="tab" @compare="page('report')" @saved="drawer = 'favorites'" />
+      <Evaluation v-if="comparing&&!simple" :key="'eval'+tab" :game="tab"/>
       <LiveScores v-if="comparing" :key="'live'+tab" :game="tab"/>
       <Performance v-if="comparing && !simple" :key="tab" :game="tab" />
       <OccurrenceChart v-if="comparing" :game="tab"/>

@@ -26,6 +26,7 @@ const rows=computed(()=>grade(finished.value,draws.value))
         <select aria-label="알고리즘 버전" :value="version||versions[0]" @change="version=($event.target as HTMLSelectElement).value;round=0"><option v-for="v in versions" :key="v" :value="v">v{{v}}</option></select>
         <select aria-label="평가 기간" v-model="period"><option v-for="n in [10,30,50,100]" :key="n" :value="n">최근 {{n}}회</option></select>
       </div>
+      <p v-if="game==='pension'">이 표의 평균은 같은 위치의 숫자 일치 개수예요. 끝자리 연속 일치 길이는 전문가 모드의 전략 진단에서 확인하세요.</p>
       <p>채점 {{finished.length}}회 · {{finished.length<30?'표본 부족으로 평가 보류':'한 장당 평균 일치 개수와 무작위 대비 차이'}}</p>
       <table v-if="finished.length"><thead><tr><th>전략</th><th>평균</th><th>당첨</th><th>차이</th></tr></thead>
         <tbody><tr v-for="r in rows" :key="r.id"><td>{{r.name}}</td><td>{{r.mean.toFixed(3)}}</td><td>{{r.wins}}장</td><td>{{(r.mean-rows[0]!.mean).toFixed(3)}}</td></tr></tbody>

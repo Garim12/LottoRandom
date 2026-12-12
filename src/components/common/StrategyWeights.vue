@@ -49,7 +49,7 @@ const groupSummary = computed(() => {
       <input v-model="automatic" type="checkbox" class="mt-0.5 size-4 accent-emerald-700" />
       백테스트로 비율 자동 조정
     </label>
-    <p class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">직전 50회에서 가장 많이 맞힌 비율을 5개 중 골라요. 이력이 갱신되면 다시 계산해요. 백테스트의 학습 기간은 100회이며 직접 조절하면 자동 설정이 꺼져요.</p>
+    <p class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">100회 평가 후 10회마다 최근 50·100회에서 모두 앞선 후보로 12.5%p씩 옮겨요. 일관된 우위가 없으면 기본값으로 서서히 돌아와요. 백테스트의 학습 기간은 100회이며 직접 조절하면 자동 설정이 꺼져요.</p>
     <div class="mt-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
       <p class="text-xs font-bold text-slate-600 dark:text-slate-300">{{ pension ? '6자리 숫자에 반영하는 비율' : '번호 선택에 반영하는 비율' }}</p>
       <div class="mt-2 flex h-7 overflow-hidden rounded-lg bg-slate-200 dark:bg-slate-700" role="img" :aria-label="summary || '사용 중인 기준 없음'">

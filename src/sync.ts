@@ -1,5 +1,5 @@
 import {validTrials} from './utils/trial'
-import { trials, histories, reports, syncStatus, validateSnapshot } from './utils/histories'
+import { keepDiagnostics, trials, histories, reports, syncStatus, validateSnapshot } from './utils/histories'
 
 interface Android {
   archive(picks:boolean):string
@@ -12,6 +12,7 @@ interface Android {
   claimRows(data:string):void
   claimAlerts(on:boolean,data:string):void
   widgetSize(id:number,size:string):void
+  exportStrategy(data:string,pdf:boolean):void
   exportPdf(data:string):void
   widgetMode(id:number,mode:string):void
   widgetLayout(id:number,layout:string):void
@@ -44,8 +45,12 @@ function apply(text: string) {
   const registered=validTrials(data.trials)
   if(registered.length>=trials.value.length && registered.length===data.trials?.length &&
     trials.value.every((r,i)=>JSON.stringify(registered[i])===JSON.stringify(r)))trials.value=registered
+  const nextReports={
+    lotto:keepDiagnostics('lotto',latest.lotto,lotto.draws),
+    pension:keepDiagnostics('pension',latest.pension,pension.draws)
+  }
   Object.assign(histories, { lotto, pension })
-  Object.assign(reports, latest)
+  Object.assign(reports,nextReports)
   applied=text
 }
 export const offlineKey='lotto-random:offline-v1'

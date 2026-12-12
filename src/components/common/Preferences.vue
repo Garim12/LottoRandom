@@ -12,6 +12,7 @@ defineProps<{ dark: boolean }>()
 defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [] }>()
 const status = ref({ channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
 const changes={
+  '2.2.0':'전략 진단, 복권별 채점, 가중치 이력, 분산 비교, 모의 추첨과 PDF·엑셀 보고서',
   '2.1.0':'갱신 진단, 사전 평가와 이동 검증, 프리셋 이력, 선택 병합, 숫자 대조, 회차별 내 번호와 위젯, 간편 모드 및 접근성',
   '2.0.0':'이달의 내 복권, 전략 조합과 과적합 점검, 히트맵, 중복 최소화, 연간 리포트와 PDF, 연속 인식, 공유 디자인, 위젯 배치와 자동 백업',
   '1.9.0':'장기 안정성, 프리셋 동시 비교, 조합별 분석과 구매 전 검사, 지출 전망, 수령 기한 달력, OCR 신뢰도, 알림 검색과 개별 설정, 위젯 색상, 전체 백업',
@@ -78,8 +79,8 @@ const widgetContrast=()=> {
     </article>
     <article>
       <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.1.0'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.1.0'?'· 현재 버전':''}}</summary>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.2.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.2.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>

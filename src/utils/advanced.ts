@@ -3,7 +3,7 @@
 export const advanced = [
   { id: 'ensemble', name: '11. 앙상블 학습', description: '로컬 학습 모델과 베이지안 추정, 최근 회차 빈도를 같은 비율로 섞어요.' },
   { id: 'bayes', name: '12. 베이지안 분석', description: '균등한 30회분을 더해 드문 숫자의 추정치가 지나치게 치우치지 않게 해요.' },
-  { id: 'monte', name: '13. 몬테카를로', description: '과거 회차를 복원 추출로 2,048번 다시 뽑아 빈도를 추정해요. 같은 이력에서 계산은 재현돼요.' },
+  { id: 'monte', name: '13. 몬테카를로', description: '균등한 초기값에 회차별 무작위 가중치를 더한 64가지 상황에서 가장 적게 등장한 후보들을 집계해요. 분산을 위한 실험으로 당첨 가능성을 뜻하지 않아요.' },
   { id: 'recent', name: '14. 최근 회차 가중', description: '최근일수록 크게 반영해요. 10회 전 기록에는 최신 기록의 절반을 반영해요.' },
   { id: 'adaptive', name: '15. 전략 자동 조합', description: '균등·베이지안·최근 빈도의 직전 예측을 비교해 잘 맞은 기준의 비중을 조금씩 늘려요.' },
 ] as const
@@ -39,10 +39,20 @@ export function analyzeSeries(rows: number[][], size: number, seed: number) {
   const shares = normalize(scores.map(Math.exp))
   const adaptive = uniform.map((p, i) => p * shares[0]! + bayes[i]! * shares[1]! + recency[i]! * shares[2]!)
   const sampled = uniform.map(() => 1)
-  // Deterministic bootstrap only. Live ticket selection uses Web Crypto.
-  for (let i = 0; i < 2048; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    for (const x of rows[Math.floor(seed / 4294967296 * rows.length)]!) sampled[x]!++
+  // Bayesian bootstrap under random observation weights. Count bottom-quartile membership.
+  let state=seed|0
+  function unit(){
+    state=(Math.imul(state,1664525)+1013904223)>>>0
+    return (state+1)/4294967297
+  }
+  for(let i=0;i<64;i++){
+    const mass=uniform.map(v=>v+unit()*1e-8)
+    for(const row of rows){
+      const weight=-Math.log(unit())
+      for(const x of row)mass[x]!+=weight
+    }
+    const order=mass.map((_,i)=>i).sort((a,b)=>mass[a]!-mass[b]!)
+    for(const x of order.slice(0,Math.max(2,Math.ceil(size/4))))sampled[x]!++
   }
   return { bayes, recent: recency, adaptive, monte: normalize(sampled), shares }
 }

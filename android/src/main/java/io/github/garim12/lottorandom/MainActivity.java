@@ -339,8 +339,8 @@ public final class MainActivity extends Activity {
             });
         }
         // Never persist a plain spreadsheet in the backup cache.
-        @JavascriptInterface public void exportExcel(String data) { exportDocument(data,false); }
-        @JavascriptInterface public void exportPdf(String data) { exportDocument(data,true); }
+        @JavascriptInterface public void exportExcel(String data) { exportDocument(data,false,false); }
+        @JavascriptInterface public void exportPdf(String data) { exportDocument(data,true,false); }
         @JavascriptInterface public void widgetMode(int id,String mode){
             DrawWidget.setMode(getApplicationContext(),id,mode);
             runOnUiThread(MainActivity.this::changed);
@@ -349,7 +349,8 @@ public final class MainActivity extends Activity {
             DrawWidget.setLayout(getApplicationContext(),id,layout);
             runOnUiThread(MainActivity.this::changed);
         }
-        private void exportDocument(String data,boolean pdf) {
+        @JavascriptInterface public void exportStrategy(String data,boolean pdf) { exportDocument(data,pdf,true); }
+        private void exportDocument(String data,boolean pdf,boolean strategy) {
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (workbook != null) { notifyUser("진행 중인 파일 저장을 먼저 마쳐 주세요."); return; }
@@ -358,7 +359,8 @@ public final class MainActivity extends Activity {
                     workbook = android.util.Base64.decode(data,android.util.Base64.DEFAULT);
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType(pdf?"application/pdf":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                        .putExtra(Intent.EXTRA_TITLE,pdf?"행운번호-리포트.pdf":"행운번호-구매내역.xlsx"),EXCEL);
+                        .putExtra(Intent.EXTRA_TITLE,strategy ? (pdf?"행운번호-전략평가.pdf":"행운번호-전략평가.xlsx")
+                            : (pdf?"행운번호-리포트.pdf":"행운번호-구매내역.xlsx")),EXCEL);
                 } catch (RuntimeException e) {
                     workbook = null;
                     notifyUser("파일을 준비하지 못했어요.");

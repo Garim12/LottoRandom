@@ -79,6 +79,7 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       </div>
       <button class="icon-button" aria-label="전략 성적 닫기" @click="$emit('close')"><X :size="19" aria-hidden="true" /></button>
     </div>
+    <p v-if="game==='pension'" class="my-2 text-xs leading-5">이 보고서는 같은 위치의 숫자 일치 개수를 비교합니다. 위 전략 진단에서는 당첨 방식에 맞춰 오른쪽 끝부터 연속으로 맞은 길이를 비교합니다.</p>
     <form v-if="hasReplay" class="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900" @submit.prevent="apply">
       <label v-for="(_,i) in 2" :key="i">{{i?'종료 회차':'시작 회차'}}
         <input :value="i?to:from" @input="i?to=Number(($event.target as HTMLInputElement).value):from=Number(($event.target as HTMLInputElement).value)" type="number" required min="101" :max="source.end" class="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base font-bold"/>
@@ -198,7 +199,7 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
     <details class="mt-4 border-t border-slate-200 pt-3 text-xs leading-6 dark:border-slate-700">
       <summary class="cursor-pointer font-bold">백테스트 방법과 한계</summary>
       <p>매번 직전 100회만 사용해 1장씩 독립 생성했습니다. 고정·제외 조건 없이 같은 난수 설정으로 재현할 수 있어요. 마지막 그래프 구간은 25회보다 짧을 수 있어요.</p>
-      <p>AI 커스텀은 초기 50회 동안 기본 비율을 쓰고 이후 직전 50회의 일치 개수가 가장 많은 비율을 후보 5개 중 선택합니다. 직접 조절한 비율과는 결과가 달라요.</p>
+      <p>AI 커스텀은 초기 100회 동안 기본 비율을 쓰고 이후 10회마다 50·100회 성적을 비교해 비율을 한 단계씩 조정합니다. 연금복권은 끝자리 연속 일치 길이를 사용합니다. 직접 조절한 비율과는 결과가 달라요.</p>
       <p>회차별 평균 일치 개수 차이에 양측 정규 근사를 적용하고, 복권별 14개 비교를 보정했습니다(본페로니, 전체 유의수준 5%). 드문 고액 당첨 횟수는 우열 판정에 쓰지 않습니다.</p>
     </details>
   </section>

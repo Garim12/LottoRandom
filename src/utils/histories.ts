@@ -1,3 +1,4 @@
+import {checkLab} from './diagnosis'
 import { validReplay } from './ranges'
 import { shallowReactive, shallowRef, ref } from 'vue'
 import lottoData from '../data/lotto-history.json'
@@ -14,6 +15,20 @@ export const histories = shallowReactive({ lotto: validateHistory(lottoData), pe
 export const reports = shallowReactive({ ...initial })
 export const syncStatus = ref('')
 
+// A cached pre-2.2 report has no diagnostic data. Reuse the richer report
+// only when every input to the replay is unchanged, including corrections.
+export function keepDiagnostics(game:keyof typeof reports,incoming:typeof initial.lotto,
+  next:typeof histories.lotto.draws|typeof histories.pension.draws){
+  if(incoming.lab||!reports[game].lab||reports[game].end!==incoming.end)return incoming
+  const prior=histories[game].draws
+  const identical=next.length===prior.length&&next.every((d,i)=>{
+    const old=prior[i]!
+    if('numbers' in d)return 'numbers' in old&&d.numbers.join()===old.numbers.join()&&d.bonus===old.bonus
+    return 'number' in old&&d.group===old.group&&d.number===old.number&&d.bonus===old.bonus
+  })
+  return identical?reports[game]:incoming
+}
+
 export function validateSnapshot(value: unknown) {
   const data = value as { lotto: typeof lottoData, pension: typeof pensionData, reports: typeof initial }
   const games = { lotto: validateHistory(data.lotto), pension: validatePensionHistory(data.pension) }
@@ -22,6 +37,7 @@ export function validateSnapshot(value: unknown) {
     const r = data.reports[game]
     // A pre-1.6 Android cache has aggregate reports only.
     const legacy = Array.isArray(r.results) && r.results.every(row => row.replay === undefined)
+    if (r.lab!==undefined&&!checkLab(r,game))throw Error('전략 진단 데이터가 올바르지 않습니다.')
     if (draws[0]!.round !== 1 || draws.length < histories[game].draws.length ||
         Date.parse(games[game].retrievedAt) < Date.parse(histories[game].retrievedAt) ||
         r.end !== draws.length || r.start !== 101 || r.rounds !== r.end - 100 || r.samples !== 5 ||

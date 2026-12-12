@@ -15,7 +15,7 @@ export function ratio(weights:StrategyWeights,mix?:Mix){
 export function trace(p:Omit<Preset,'name'>,active:Preset|undefined,base:number,fixed:string,excluded:number[],extra:string){
   const same=active&&p.strategy===active.strategy&&p.period===active.period&&
     (p.strategy!=='custom'||ratio(p.weights,p.mix)===ratio(active.weights,active.mix))
-  return ['v2.1.0',STRATEGIES.find(s=>s.id===p.strategy)?.name,base+'회 기준',same?active.name+' v'+(active.version??1):'직접 설정',
+  return ['v2.2.0',STRATEGIES.find(s=>s.id===p.strategy)?.name,base+'회 기준',same?active.name+' v'+(active.version??1):'직접 설정',
     p.period?'최근 '+p.period+'회':'전체 이력',p.strategy==='custom'?ratio(p.weights,p.mix):'',
     '고정 '+(fixed||'없음'),'제외 '+(excluded.join(' ')||'없음'),extra].filter(Boolean).join(' / ')
 }
