@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
 import { ScanText } from 'lucide-vue-next'
+import { prepare } from '../../utils/photo'
 import { receipt } from '../../utils/receipt'
 const emit = defineEmits<{ read: [data: ReturnType<typeof receipt>] }>()
+const auto = ref(true)
+const correction = ref('')
 const working = ref(false)
 const error = ref('')
 let canceled = false
@@ -14,22 +17,18 @@ async function upload(e: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file || working.value) return
+  correction.value = ''
   working.value = true
   error.value = ''
   let timeout = 0
   try {
     if (file.size > 15000000) throw Error()
     const img = await createImageBitmap(file)
-    const canvas = document.createElement('canvas')
+    let canvas:HTMLCanvasElement
     try {
-      const scale = Math.min(2, 2200 / Math.max(img.width, img.height))
-      canvas.width = Math.round(img.width * scale)
-      canvas.height = Math.round(img.height * scale)
-      const ctx = canvas.getContext('2d')!
-      ctx.fillStyle = 'white'
-      ctx.fillRect(0,0,canvas.width,canvas.height)
-      ctx.filter = 'grayscale(100%) contrast(135%)'
-      ctx.drawImage(img, 0,0,canvas.width,canvas.height)
+      const photo=prepare(img,auto.value)
+      canvas=photo.canvas
+      correction.value=photo.cropped?'용지 영역과 기울기, 밝기를 보정했어요.':auto.value?'사진 전체의 밝기와 대비를 보정했어요.':'원본 사진을 사용했어요.'
     } finally { img.close() }
     const { createWorker, OEM, PSM } = await import('tesseract.js')
     if (canceled) return
@@ -64,10 +63,11 @@ async function upload(e: Event) {
 </script>
 <template>
   <div class="space-y-2">
+    <label class="flex min-h-10 items-center gap-2 text-sm"><input v-model="auto" type="checkbox" class="size-5 accent-emerald-700" :disabled="working" />용지 자동 인식 · 기울기와 그림자 보정</label>
     <label class="secondary-button relative w-full cursor-pointer justify-center focus-within:ring">
       <ScanText :size="18" />{{ working ? '기기에서 읽는 중…' : '영수증 사진으로 번호 읽기 · OCR' }}
       <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="working" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="upload" />
     </label>
-    <p class="text-xs leading-5" role="status">{{ error || '회차와 번호를 함께 찍어 주세요. 인식한 번호를 확인하고 직접 저장해 주세요.' }}</p>
+    <p class="text-xs leading-5" role="status">{{ correction }} {{ error || '어두운 바닥에 용지 한 장을 펴고 회차와 번호를 함께 찍어 주세요. 잘리면 보정을 끄고 다시 시도하세요.' }}</p>
   </div>
 </template>

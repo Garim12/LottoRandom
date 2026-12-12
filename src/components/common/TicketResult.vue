@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { StoredLottery } from '../../types/lottery'
+import { favoriteRounds } from '../../utils/favorite'
 import { histories } from '../../utils/histories'
 import { lottoResult, nextDraw, pensionResult, pensionTickets } from '../../utils/results'
 
@@ -12,8 +13,11 @@ const saved = computed(() => {
   const time = Date.parse(props.item.createdAt)
   return Number.isFinite(time) ? nextDraw(props.item.type, time).round : null
 })
+const checked = computed(() => favoriteRounds(props.item))
+const wins = computed(() => checked.value.filter(d => d.wins.length))
+const limit = ref(5)
 const selected = ref<number | null>(null)
-const round = computed(() => selected.value ?? saved.value ?? latest.value)
+const round = computed(() => selected.value ?? Math.max(saved.value ?? 0, latest.value))
 const draw = computed(() => draws.value.find(d => d.round === round.value))
 const lines = computed(() => {
   const item = props.item
@@ -37,10 +41,20 @@ const lines = computed(() => {
   <div class="my-3">
     <label class="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">비교 회차
       <select v-model="selected" class="min-h-9 max-w-full rounded-lg border border-slate-200 bg-transparent px-2 text-xs dark:border-slate-600 dark:bg-slate-800">
-        <option :value="null">{{ saved ? saved + '회 · 저장 후 첫 추첨' : latest + '회 · 최신 (저장일 미상)' }}</option>
+        <option :value="null">{{ saved && saved > latest ? saved + '회 · 저장 후 첫 추첨' : latest + '회 · 최신 자동 비교' }}</option>
+        <option v-if="selected && selected < latest-51" :value="selected">{{selected}}회</option>
         <option v-for="d in recent" :key="d.round" :value="d.round">{{ d.round }}회 · {{ d.date }}{{ d.round === latest ? ' (최신)' : '' }}</option>
       </select>
     </label>
+    <details v-if="checked.length" class="my-3 rounded-xl bg-emerald-50 px-3 text-xs text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100">
+      <summary class="cursor-pointer py-3 font-bold">{{ saved ? '저장 후' : '저장일 미상 · 최신만' }} {{ checked.length }}회 비교 · 당첨 {{ wins.length }}회</summary>
+      <p class="pb-2">가상 비교 결과예요. 구매 성적에 포함하지 않아요.</p>
+      <button v-for="d in checked.slice(0,limit)" :key="d.round" class="flex min-h-10 w-full flex-wrap items-center justify-between border-t border-current/10" :aria-pressed="d.round===round" @click="selected=d.round">
+        <span>{{ d.round }}회 · {{ d.date }}</span>
+        <b>{{ d.wins.map(n=>n===8?'보너스':n+'등').join(' · ') || '미당첨' }}</b>
+      </button>
+      <button v-if="checked.length>limit" class="mb-2 secondary-button" @click="limit+=20">이전 회차 더 보기</button>
+    </details>
     <p v-if="!draw" class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ round }}회 결과가 반영되면 자동으로 비교해요.</p>
     <div v-for="(line, index) in lines" :key="index" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <div class="flex gap-1">

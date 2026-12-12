@@ -4,8 +4,8 @@ import { native } from '../../sync'
 import { damaged, ticketData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
-defineEmits<{ theme: [], book: [] }>()
-const status = ref({ draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green' })
+defineEmits<{ theme: [], book: [], guide: [] }>()
+const status = ref({ draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string}[] })
 const designs = [
   {key:'green',label:'포레스트',color:'bg-emerald-900 text-white'},
   {key:'paper',label:'크림',color:'bg-amber-50 text-emerald-950'},
@@ -33,6 +33,7 @@ function toggle(field: 'draw'|'wins') {
     <h1 class="text-2xl font-black">설정</h1>
     <article>
       <button class="flex min-h-11 w-full items-center justify-between font-bold" role="switch" :aria-checked="dark" @click="$emit('theme')">다크 모드<span>{{ dark ? '켜짐' : '꺼짐' }}</span></button>
+      <button class="secondary-button mr-2" @click="$emit('guide')">사용 가이드 다시 보기</button>
       <button class="secondary-button" @click="$emit('book')">내 복권 · 암호화 백업과 복원</button>
     </article>
     <template v-if="native">
@@ -65,7 +66,7 @@ function toggle(field: 'draw'|'wins') {
         <h2>당첨 이력과 위젯</h2>
         <p>{{ status.scheduled ? '백그라운드 갱신 예약됨' : '갱신 예약 확인 필요' }} · 절전 상태와 네트워크에 따라 늦어질 수 있어요.</p>
         <p>{{ syncStatus }}</p>
-        <p>모든 행운번호 위젯에 같은 디자인이 적용돼요.</p>
+        <p>기본 디자인을 선택하세요. 개별 설정을 한 위젯은 그대로 유지돼요.</p>
         <div class="grid grid-cols-3 gap-2">
           <button v-for="d in designs" :key="d.key" class="rounded-xl p-1 text-xs font-bold aria-pressed:ring-2 aria-pressed:ring-emerald-500" :aria-pressed="d.key===status.style" @click="native.design(d.key)">
             <span class="mb-2 grid h-15 content-center gap-1 rounded-lg px-2" :class="d.color" aria-hidden="true">
@@ -74,6 +75,14 @@ function toggle(field: 'draw'|'wins') {
             </span>{{ d.label }}
           </button>
         </div>
+        <label v-for="w in status.widgets" :key="w.id" class="flex items-center justify-between gap-2 text-sm font-bold">
+          위젯 #{{ w.id }}
+          <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :value="w.style" @change="native?.widgetStyle(w.id,($event.target as HTMLSelectElement).value)">
+            <option value="">기본 디자인</option>
+            <option v-for="d in designs" :key="d.key" :value="d.key">{{d.label}}</option>
+          </select>
+        </label>
+        <button class="secondary-button mr-2" @click="refresh">위젯 목록 갱신</button>
         <button class="secondary-button mr-2" @click="native.refresh()">지금 확인</button>
         <button class="secondary-button" @click="native.widget()">홈 화면 위젯 추가</button>
       </article>

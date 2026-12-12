@@ -10,6 +10,7 @@ import { commit, damaged, entries, latestBook } from '../../book'
 import { native } from '../../sync'
 import { seal, openBook } from '../../utils/vault'
 import ReceiptReader from './ReceiptReader.vue'
+import MonthlyReport from './MonthlyReport.vue'
 import PersonalStats from './PersonalStats.vue'
 import type { receipt } from '../../utils/receipt'
 import QrScanner from './QrScanner.vue'
@@ -234,6 +235,7 @@ async function restore(e: Event) {
       </div>
       <p v-if="summary.pending || summary.unknown" class="mt-3 text-xs">결과 대기 {{ summary.pending }}장 · 금액 미확인 {{ summary.unknown }}장도 구매액에 포함했어요.</p>
     </div>
+    <MonthlyReport :rows="checked" />
     <PersonalStats :rows="checked" />
     <div class="book-card">
       <div class="grid grid-cols-3 gap-1">
