@@ -3,6 +3,7 @@ import { computed, ref, onMounted, onUnmounted } from 'vue'
 import WebUpdate from './components/common/WebUpdate.vue'
 import { native } from './sync'
 import QuickGuide from './components/common/QuickGuide.vue'
+import BudgetAlert from './components/common/BudgetAlert.vue'
 import Dashboard from './components/common/Dashboard.vue'
 import Preferences from './components/common/Preferences.vue'
 import OccurrenceChart from './components/common/OccurrenceChart.vue'
@@ -138,6 +139,7 @@ function clearConfirmed() {
           </button>
         </div>
       </nav>
+      <BudgetAlert/>
       <div v-if="pendingDraw" class="mb-3 flex gap-2">
         <button class="secondary-button flex-1 justify-center" @click="showPendingDraw">
           알림 열기 · {{pendingDraw.game==='lotto'?'로또':'연금복권'}} {{pendingDraw.round}}회

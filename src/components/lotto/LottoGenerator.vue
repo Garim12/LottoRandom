@@ -5,10 +5,14 @@ import LottoGame from './LottoGame.vue'
 import LottoNumberSelector from './LottoNumberSelector.vue'
 import LottoStrategies from './LottoStrategies.vue'
 import { histories } from '../../utils/histories'
-import { DEFAULT_STRATEGY_WEIGHTS, strategyPlan, summarizeHistory, trainLottoModel, type StrategyId, type StrategyWeights } from '../../utils/lottoStrategies'
+import { STRATEGIES, DEFAULT_STRATEGY_WEIGHTS, strategyPlan, summarizeHistory, trainLottoModel, type StrategyId, type StrategyWeights } from '../../utils/lottoStrategies'
 import { defaultLottoFilters, formatLotto, generateLottoGames, regenerateLottoGame } from '../../utils/lotto'
 import type { StoredLottery, GameCount, LottoSelection } from '../../types/lottery'
 
+import StrategyPresets from '../common/StrategyPresets.vue'
+import SelectionReasons from '../common/SelectionReasons.vue'
+import {factor,type Reason,type Preset} from '../../utils/personal'
+import {choices} from '../../utils/ledger'
 import Diversity from '../common/Diversity.vue'
 import { entries } from '../../book'
 import { nextDraw } from '../../utils/results'
@@ -33,6 +37,13 @@ const emit = defineEmits<{
 const count = ref<GameCount>(5)
 const mode = ref<'random' | 'spread' | 'filtered' | 'strategies'>('random')
 const strategy = ref<StrategyId>('random')
+const editor=ref(0)
+function applyPreset(p:Preset){
+  editor.value++
+  strategy.value=p.strategy
+  historyWindow.value=p.period
+  customWeights.value={...p.weights}
+}
 const historyWindow = ref(100)
 const customWeights = ref<StrategyWeights>({ ...DEFAULT_STRATEGY_WEIGHTS })
 const draws = computed(() => historyWindow.value ? histories.lotto.draws.slice(-historyWindow.value) : histories.lotto.draws)
@@ -48,8 +59,21 @@ const games = ref<number[][]>([])
 const selectorOpen = ref(false)
 const hasConditions = computed(() => selection.value.fixed.length + selection.value.excluded.length > 0)
 
+const reasons=ref<Reason[]>([])
+function explain(numbers:number[],rules?:ReturnType<typeof strategyPlan>['rules']):Reason {
+  const strategyInfo=STRATEGIES.find(s=>s.id===choice.value)
+  const title=choices.find(s=>s.id===choice.value)!.name
+  const detail=choice.value==='custom'?'학습·출현·미출현·수열을 '+Object.values(customWeights.value).join(' / ')+' 비율로 반영했어요.':mode.value==='filtered'?'입력한 합계와 홀짝, 연속 번호 및 구간 조건을 적용했어요.':useSpread.value?'이번 묶음에서 적게 사용한 번호부터 검토했어요.':strategyInfo!.description
+  const items=numbers.map(n=>{
+    const quota=rules?.quotas?.find(q=>q.numbers.includes(n))
+    return factor(String(n),n-1,rules?.weights,selection.value.fixed.includes(n),
+      quota?'할당 '+quota.count+'개':useSpread.value?'분산 추출':mode.value==='filtered'||mode.value==='strategies'&&strategy.value!=='random'?'조건 충족':'무작위')
+  })
+  return {title,detail,items}
+}
 watch(() => props.restore, (numbers) => {
   if (!numbers) return
+  reasons.value=[]
   games.value = [[...numbers]]
   count.value = 1
 }, { immediate: true })
@@ -59,6 +83,7 @@ function generate() {
   try {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value) : { filters: activeFilters.value }
     games.value = generateLottoGames(count.value, selection.value, useSpread.value, plan.filters, plan.rules,undefined,blocked())
+    reasons.value=games.value.map(row=>explain(row,plan.rules))
     games.value.forEach((numbers) => emit('remember', [...numbers], choice.value))
   } catch (error) {
     emit('notify', error instanceof Error ? error.message : '번호를 생성하지 못했습니다.', 'error')
@@ -69,6 +94,7 @@ function regenerate(index: number) {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value) : { filters: activeFilters.value }
     const numbers = regenerateLottoGame(games.value, index, selection.value, useSpread.value, plan.filters, plan.rules,blocked())
     games.value[index] = numbers
+    reasons.value[index]=explain(numbers,plan.rules)
     emit('remember', [...numbers], choice.value)
   } catch (error) {
     emit('notify', error instanceof Error ? error.message : '번호를 생성하지 못했습니다.', 'error')
@@ -108,7 +134,8 @@ function selectMode(value: typeof mode.value) {
             <button type="button" class="count-button" :class="mode === 'strategies' ? 'count-button-active' : ''" :aria-pressed="mode === 'strategies'" @click="selectMode('strategies')">15가지 전략</button>
           </div>
           <p id="lotto-mode-help" class="mt-3 text-xs leading-5 text-emerald-100" aria-live="polite">{{ mode === 'strategies' ? '통계·수열·로컬 학습 등 15가지 방식으로 조합을 만들어요. 선택 방식마다 다른 번호 선호도나 조건을 적용해요.' : mode === 'filtered' ? '합계·홀짝·연속 번호·구간 조건을 만족하는 조합을 찾아요. 번호 고정·제외도 함께 적용돼요.' : mode === 'spread' ? '고정·제외 조건을 지키며 덜 사용한 번호부터 골라요. 1게임에는 분산 효과가 없고, 조건이 좁으면 번호가 겹칠 수 있어요.' : '조건에 맞는 조합을 무작위로 만들고, 완전히 같은 게임은 제외해요.' }} 당첨 확률을 높이는 기능은 아닙니다.</p>
-          <LottoStrategies v-if="mode === 'strategies'" v-model:strategy="strategy" v-model:window="historyWindow" v-model:weights="customWeights" :draws="draws" :stats="historyStats" :model="model" />
+          <StrategyPresets v-if="mode==='strategies'" game="lotto" :current="{strategy,period:historyWindow,weights:customWeights}" @apply="applyPreset"/>
+          <LottoStrategies :key="editor" v-if="mode === 'strategies'" v-model:strategy="strategy" v-model:window="historyWindow" v-model:weights="customWeights" :draws="draws" :stats="historyStats" :model="model" />
           <fieldset v-if="mode === 'filtered'" class="mt-4 rounded-2xl border border-white/20 p-4">
             <legend class="px-2 text-sm font-bold">조합 조건</legend>
             <div class="grid grid-cols-2 gap-3">
@@ -145,6 +172,7 @@ function selectMode(value: typeof mode.value) {
           </div>
         </div>
         <p v-if="showAnalysis" class="px-1 text-xs leading-5 text-slate-600 dark:text-slate-300">현재 번호의 구성을 계산합니다. 합계의 이론 평균은 138이며, 평균에 가깝다고 더 유리하지는 않습니다.<span v-if="games.length"> {{ games.length }}게임에서 서로 다른 번호 {{ new Set(games.flat()).size }}개를 사용했습니다.</span></p>
+        <SelectionReasons :rows="reasons"/>
         <Diversity game="lotto" :codes="games.map(lottoCode)"/>
         <div v-if="games.length" class="space-y-3" aria-live="polite">
           <LottoGame v-for="(numbers, index) in games" :key="`${index}-${numbers.join('-')}`" :numbers="numbers" :index="index" :analysis="showAnalysis" @regenerate="regenerate(index)" @copy="copyGame(index)" @save="emit('save', [...numbers])" />

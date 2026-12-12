@@ -2,7 +2,15 @@ import type { LotteryTab } from '../types/lottery'
 import { parseCode, type Checked, totals } from './ledger'
 
 export function receipt(text: string) {
-  const clean = text.normalize('NFKC')
+  const clean = text.normalize('NFKC').split(/\r?\n/).map(line=>{
+    // Repair only digit-like glyphs within clearly labelled number fields.
+    const label=line.match(/(?:[자수]\s*동|[1-5]\s*(?:조|GROUP))\s*/i)
+    if(!label)return line
+    const start=label.index!+label[0].length
+    const value=line.slice(start)
+    if(!/^[\dOoIl| ,\t-]+$/.test(value) || !/\d/.test(value))return line
+    return line.slice(0,start)+value.replace(/[Oo]/g,'0').replace(/[Il|]/g,'1')
+  }).join('\n')
   const round = clean.match(/(?:제\s*)?(\d{1,4})\s*회|(?:ROUND|DRAW)\s*#?\s*(\d{1,4})\b/i)
   const day = clean.match(/(?:발\s*행|구\s*매|ISSUED)[^\d\n]{0,8}(20\d\d)[./-]\s*(\d{1,2})[./-]\s*(\d{1,2})/i)
   const date = day ? day[1] + '-' + day[2]!.padStart(2,'0') + '-' + day[3]!.padStart(2,'0') : ''

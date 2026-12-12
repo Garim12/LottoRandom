@@ -72,11 +72,12 @@ const events = computed(() => {
 const details = computed(() => events.value.map.get(selected.value))
 </script>
 <template>
-  <div class="grid items-start gap-3 text-slate-900 tabular-nums md:grid-cols-2 dark:text-slate-50">
+  <div class="grid items-start gap-4 text-slate-900 tabular-nums md:grid-cols-2 dark:text-slate-50">
     <template v-for="key in visible" :key="key">
-      <section v-if="key==='draws'" class="ticket overflow-hidden rounded-3xl bg-white dark:bg-slate-800">
-        <div class="flex items-center justify-between bg-emerald-900 px-5 py-4 text-white">
-          <h1 class="text-lg font-black">최근 당첨번호</h1><span class="barcode" aria-hidden="true"></span>
+      <section v-if="key==='draws'" class="ticket overflow-hidden rounded-3xl bg-white ring-1 ring-emerald-900/10 dark:bg-slate-800 dark:ring-white/10">
+        <div class="flex items-center justify-between bg-linear-to-r from-emerald-950 via-emerald-900 to-teal-700 px-5 py-4 text-white dark:from-slate-950 dark:to-teal-900">
+          <div><p class="mb-1 text-xs font-semibold text-emerald-200">{{today.replaceAll('-','.')}} · 한국 시간</p><h1 class="text-xl font-black">최근 당첨번호</h1></div>
+          <div class="text-right"><strong class="block text-xl font-black">{{results.filter(p=>p.rank===null).length}}장</strong><span class="text-xs text-emerald-100">추첨 대기</span></div>
         </div>
         <div class="px-4 sm:px-6">
           <article v-for="{ draw, game, label, next: upcoming } in draws" :key="game" class="border-b border-slate-200 py-5 last:border-0 dark:border-slate-700">
@@ -103,7 +104,7 @@ const details = computed(() => events.value.map.get(selected.value))
         </div>
       </section>
       <div v-else-if="key==='actions'" class="grid grid-cols-2 gap-3">
-        <button class="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="$emit('generate')"><Dices :size="20" />번호 생성</button>
+        <button class="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white shadow-md shadow-emerald-900/10 dark:bg-emerald-300 dark:text-emerald-950" @click="$emit('generate')"><Dices :size="20" />번호 생성</button>
         <button class="secondary-button justify-center rounded-2xl text-base" @click="$emit('scan')"><ScanLine :size="20" />QR · 사진 등록</button>
       </div>
       <FavoriteChecklist v-else-if="key==='check'" :now="now" :favorites="favorites" @register="$emit('register',$event)" />
@@ -151,6 +152,6 @@ const details = computed(() => events.value.map.get(selected.value))
 <style scoped>
 .ticket { box-shadow: 0 10px 30px #0c463111; mask: radial-gradient(circle at 0 calc(100% - 61px), transparent 8px, black 9px) left / 51% 100% no-repeat, radial-gradient(circle at 100% calc(100% - 61px), transparent 8px, black 9px) right / 51% 100% no-repeat; }
 .ticket :deep(.lotto-ball) { width: clamp(23px,9.5vw,48px); height:auto; aspect-ratio:1; font-size:clamp(11px,3.6vw,18px); }
-.barcode { width:72px; height:21px; background:repeating-linear-gradient(90deg,#fff 0 1px,transparent 1px 3px,#fff 3px 6px,transparent 6px 8px,#fff 8px 10px,transparent 10px 14px); }
+
 .dot { width:6px; height:6px; border-radius:100%; }
 </style>

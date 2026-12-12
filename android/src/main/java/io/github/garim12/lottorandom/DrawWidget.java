@@ -6,6 +6,36 @@ import android.widget.RemoteViews;
 import org.json.*;
 
 public final class DrawWidget extends AppWidgetProvider {
+    private static final String PICK="io.github.garim12.lottorandom.PICK";
+    private static final java.security.SecureRandom random=new java.security.SecureRandom();
+    static String generate(String game) {
+        if ("pension".equals(game))
+            return String.format(java.util.Locale.ROOT,"%d조 %06d",1+random.nextInt(5),random.nextInt(1000000));
+        java.util.Set<Integer> numbers=new java.util.TreeSet<>();
+        while(numbers.size()<6)numbers.add(1+random.nextInt(45));
+        return numbers.toString().replace(",","").replace("[","").replace("]","");
+    }
+    static android.app.PendingIntent action(Context c,int id,String game) {
+        Intent intent=new Intent(c,DrawWidget.class).setAction(PICK)
+            .setData(android.net.Uri.parse("lucky://widget/"+id+"/"+game))
+            .putExtra("widget",id).putExtra("game",game);
+        return android.app.PendingIntent.getBroadcast(c,0,intent,android.app.PendingIntent.FLAG_IMMUTABLE);
+    }
+    @Override public void onReceive(Context c,Intent intent) {
+        if(!PICK.equals(intent.getAction())){super.onReceive(c,intent);return;}
+        int id=intent.getIntExtra("widget",-1);
+        String game=intent.getStringExtra("game");
+        if("reset".equals(game)){onUpdate(c,AppWidgetManager.getInstance(c),new int[]{id});return;}
+        if(!"lotto".equals(game)&&!"pension".equals(game))return;
+        for(int active:ids(c)) if(active==id) {
+            RemoteViews update=new RemoteViews(c.getPackageName(),layout(size(c,id)));
+            update.setTextViewText("lotto".equals(game)?R.id.lotto:R.id.pension,
+                Draws.label(game)+" 무작위 · 임시\n"+generate(game));
+            update.setOnClickPendingIntent("lotto".equals(game)?R.id.lotto:R.id.pension,action(c,id,"reset"));
+            AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id,update);
+            return;
+        }
+    }
     @Override public void onUpdate(Context c, AppWidgetManager manager, int[] ids) {
         RefreshJob.schedule(c);
         PendingResult token = goAsync();
@@ -64,17 +94,21 @@ public final class DrawWidget extends AppWidgetProvider {
         SharedPreferences p = RefreshJob.prefs(c);
         for (int id : ids(c)) {
             String style = p.getString("widget-"+id,p.getString("style","green"));
-            android.os.Bundle bounds=manager.getAppWidgetOptions(id);
-            boolean wide=c.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-            int height=bounds.getInt(wide?AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT:AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-            int width=bounds.getInt(wide?AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH:AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
-            int size=scale(p.getString("size-"+id,"auto"),height,width);
-            manager.updateAppWidget(id,views(c,draws,style,size));
+            manager.updateAppWidget(id,views(c,draws,style,size(c,id),id));
         }
     }
-    private static RemoteViews views(Context c,Draws draws,String style,int size) throws JSONException {
-        int layout=size==12?R.layout.widget_12:size==14?R.layout.widget_14:size==16?R.layout.widget_16:R.layout.widget_17;
-        RemoteViews views = new RemoteViews(c.getPackageName(),layout);
+    private static int size(Context c,int id) {
+        android.os.Bundle bounds=AppWidgetManager.getInstance(c).getAppWidgetOptions(id);
+        boolean wide=c.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int height=bounds.getInt(wide?AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT:AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        int width=bounds.getInt(wide?AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH:AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        return scale(RefreshJob.prefs(c).getString("size-"+id,"auto"),height,width);
+    }
+    private static int layout(int size) {
+        return size==12?R.layout.widget_12:size==14?R.layout.widget_14:size==16?R.layout.widget_16:R.layout.widget_17;
+    }
+    static RemoteViews views(Context c,Draws draws,String style,int size,int id) throws JSONException {
+        RemoteViews views = new RemoteViews(c.getPackageName(),layout(size));
         int pad=Math.round((size==12?4:9)*c.getResources().getDisplayMetrics().density);
         views.setViewPadding(R.id.widget,pad,pad,pad,pad);
         boolean paper = "paper".equals(style), night = "night".equals(style);
@@ -91,6 +125,12 @@ public final class DrawWidget extends AppWidgetProvider {
             views.setTextViewText(game.equals("lotto") ? R.id.lotto : R.id.pension,
                     (paper ? "▸ " : "")+Draws.label(game)+" "+rows.length()+"회"+date+"\n"+Draws.numbers(latest).replace(" · 보너스 "," + "));
         }
+        views.setTextColor(R.id.pick_lotto,paper?0xff065f46:0xffacf8d6);
+        views.setTextColor(R.id.pick_pension,paper?0xff5b21b6:0xfffde68a);
+        views.setOnClickPendingIntent(R.id.pick_lotto,action(c,id,"lotto"));
+        views.setOnClickPendingIntent(R.id.pick_pension,action(c,id,"pension"));
+        views.setOnClickPendingIntent(R.id.lotto,RefreshJob.open(c));
+        views.setOnClickPendingIntent(R.id.pension,RefreshJob.open(c));
         views.setOnClickPendingIntent(R.id.widget,RefreshJob.open(c));
         return views;
     }

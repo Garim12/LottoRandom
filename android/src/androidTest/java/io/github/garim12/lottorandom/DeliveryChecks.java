@@ -97,7 +97,43 @@ public final class DeliveryChecks extends Instrumentation {
             check(!records(manager).containsKey("claim"),"Stale claim");
             ClaimAlerts.save(c,false,"");
             check(!p.contains("claimRows") && !p.contains("claimSent"),"Claim data retained");
-            result.putString("stream","PASS widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
+            Draws widgetData=RefreshJob.current(c);
+            for(int size:new int[]{12,14,16,17}){
+                android.widget.RemoteViews widget=DrawWidget.views(c,widgetData,"night",size,42);
+                runOnMainSync(()->{
+                    android.view.View root=widget.apply(c,new android.widget.FrameLayout(c));
+                    check(root.findViewById(R.id.pick_lotto)!=null && root.findViewById(R.id.pick_pension)!=null,"Missing widget control");
+                });
+            }
+            for(int i=0;i<100;i++){
+                String[] parts=DrawWidget.generate("lotto").split(" ");
+                check(parts.length==6,"Widget count");
+                int prev=0;
+                for(String part:parts){
+                    int value=Integer.parseInt(part);
+                    check(value>prev && value<=45,"Widget duplicate");
+                    prev=value;
+                }
+                check(DrawWidget.generate("pension").matches("[1-5]조 [0-9]{6}"),"Widget format");
+            }
+            check(!DrawWidget.action(c,3,"lotto").equals(DrawWidget.action(c,3,"pension")),"Widget actions");
+            String month=YearMonth.now(ZoneId.of("Asia/Seoul")).toString();
+            BudgetNotice.update(c,month,80);
+            Thread.sleep(350);
+            Long stamp=records(manager).get("budget");
+            check(stamp!=null,"Missing budget");
+            BudgetNotice.update(c,month,80);
+            Thread.sleep(350);
+            check(stamp.equals(records(manager).get("budget")),"Duplicate budget");
+            BudgetNotice.update(c,month,100);
+            Thread.sleep(350);
+            check(!stamp.equals(records(manager).get("budget")) && records(manager).containsKey("budget"),"Missing limit notice");
+            BudgetNotice.update(c,month,0);
+            Thread.sleep(350);
+            check(!records(manager).containsKey("budget"),"Stale budget");
+            android.net.Uri image=ShareImage.save(c,"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+            check("content".equals(image.getScheme())&&"image/png".equals(c.getContentResolver().getType(image)),"Share image");
+            result.putString("stream","PASS budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
             finish(Activity.RESULT_OK,result);
         } catch (Exception e) {
             result.putString("stream","FAIL " + e);

@@ -6,7 +6,7 @@ import { parseQR } from '../../utils/ledger'
 import { combineReadings, receipt } from '../../utils/receipt'
 const props=defineProps<{live:boolean}>()
 type Reading=ReturnType<typeof receipt>
-const emit = defineEmits<{ batch:[items:(Reading|null)[]], stop:[], uploading:[value:boolean], read: [data: ReturnType<typeof receipt>], qr:[data:ReturnType<typeof parseQR>] }>()
+const emit = defineEmits<{ photos:[files:File[]], batch:[items:(Reading|null)[]], stop:[], uploading:[value:boolean], read: [data: ReturnType<typeof receipt>], qr:[data:ReturnType<typeof parseQR>] }>()
 const rotate=ref(0)
 function orient(input:HTMLCanvasElement) {
   if (!rotate.value) return input
@@ -43,6 +43,7 @@ async function upload(e: Event) {
   input.value = ''
   if (!file || props.live || working.value) return
   if(files.length>10) {error.value='사진은 한 번에 10장까지 선택하세요.';return}
+  emit('photos',files)
   emit('uploading',true)
   try {
     if(files.length===1) await read(file,()=>!props.live)

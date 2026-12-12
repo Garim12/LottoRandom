@@ -3,6 +3,7 @@ import {computed,ref,watch} from 'vue'
 import { histories } from '../../utils/histories'
 import { results } from '../../book'
 import { pensionPrizes } from '../../utils/ledger'
+import ShareResult from './ShareResult.vue'
 import MatchedNumbers from './MatchedNumbers.vue'
 import LottoBall from '../lotto/LottoBall.vue'
 import { CalendarRange, ChevronLeft, ChevronRight } from 'lucide-vue-next'
@@ -63,6 +64,7 @@ const prizes=computed(()=>'numbers' in draw.value?draw.value.prizes??[]:pensionP
         <MatchedNumbers :item="p"/>{{p.rank===8?'보너스':p.rank?p.rank+'등':'미당첨'}}
       </div>
       <button v-if="purchases.length>count" class="secondary-button" @click="count+=20">구매 더 보기</button>
+      <ShareResult :key="game+round" :draw="draw" :purchases="purchases"/>
       </template>
     </div>
   </details>

@@ -1,4 +1,7 @@
 <resources>
     <string name="lotto">로또 6/45 · 당첨번호</string>
     <string name="pension">연금복권 720+ · 당첨번호</string>
+    <string name="pick">뽑기</string>
+    <string name="pick_lotto">로또 번호 뽑기</string>
+    <string name="pick_pension">연금복권 번호 뽑기</string>
 </resources>

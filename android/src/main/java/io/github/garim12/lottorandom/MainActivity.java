@@ -123,7 +123,7 @@ public final class MainActivity extends Activity {
                         try {
                             WebResourceResponse res = new WebResourceResponse(type, path.endsWith(".traineddata") ? null : "UTF-8", getAssets().open(path));
                             res.setResponseHeaders(Collections.singletonMap("Content-Security-Policy",
-                                    "default-src 'self'; img-src 'self' https://tile.openstreetmap.org; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+                                    "default-src 'self'; img-src 'self' blob: data: https://tile.openstreetmap.org; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
                                     "connect-src 'self' " + DATA + " " + STORES + "; frame-src 'none'; object-src 'none'; base-uri 'none'"));
                             return res;
                         } catch (IOException ignored) { }
@@ -254,6 +254,30 @@ public final class MainActivity extends Activity {
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                 runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},4));
         }
+        @JavascriptInterface public void budgetPermission() {
+            runOnUiThread(()->{
+                if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},10);
+                else changed();
+            });
+        }
+        @JavascriptInterface public void budgetAlert(String month,int level) {
+            runOnUiThread(()->BudgetNotice.update(MainActivity.this,month,level));
+        }
+        @JavascriptInterface public void shareImage(String png) {
+            if (png==null || png.length()>2000000 || appLock.hidden()) return;
+            try {
+                Uri uri=ShareImage.save(MainActivity.this,png);
+                runOnUiThread(()->{
+                    if(isFinishing()||appLock.hidden())return;
+                    Intent intent=new Intent(Intent.ACTION_SEND).setType("image/png")
+                        .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    intent.setClipData(android.content.ClipData.newRawUri("행운번호",uri));
+                    try {startActivity(Intent.createChooser(intent,"당첨 결과 공유"));}
+                    catch (android.content.ActivityNotFoundException e){notifyUser("공유할 앱을 찾을 수 없어요.");}
+                });
+            } catch(Exception e){runOnUiThread(()->notifyUser("이미지 저장에 실패했어요."));}
+        }
         @JavascriptInterface public void preview() {
             runOnUiThread(() -> {
                 if (!RefreshJob.permitted(MainActivity.this)) notifyUser("앱 알림 권한을 먼저 허용하세요.");
@@ -319,7 +343,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
-        if (code == 4 || code==8 || code==9) {
+        if (code == 4 || code==8 || code==9 || code==10) {
             changed();
             RefreshJob.worker.execute(()->ClaimAlerts.check(getApplicationContext()));
         }
