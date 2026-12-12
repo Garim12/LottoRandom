@@ -5,6 +5,8 @@ import { native } from './sync'
 import QuickGuide from './components/common/QuickGuide.vue'
 import Dashboard from './components/common/Dashboard.vue'
 import Preferences from './components/common/Preferences.vue'
+import OccurrenceChart from './components/common/OccurrenceChart.vue'
+import RoundDetail from './components/common/RoundDetail.vue'
 import Performance from './components/common/Performance.vue'
 import PurchaseBook from './components/common/PurchaseBook.vue'
 import { House, Settings, ArrowUpRight, Heart, History, TicketCheck, Dices, ChartNoAxesCombined } from 'lucide-vue-next'
@@ -23,6 +25,25 @@ import { useToast } from './composables/useToast'
 import { copyText } from './utils/clipboard'
 import type { LotteryTab, PensionTicket, StoredLottery } from './types/lottery'
 
+const destination=ref<{game:LotteryTab,round:number}>()
+const pendingDraw=ref<typeof destination.value>()
+function openNotification() {
+  const target=native?.takeDraw?.()
+  if(!target || !/^(lotto|pension):[1-9]\d{0,3}$/.test(target)) return
+  const parts=target.split(':')
+  pendingDraw.value={game:parts[0] as LotteryTab,round:Number(parts[1])}
+  showPendingDraw()
+}
+function showPendingDraw() {
+  if(!pendingDraw.value) return
+  page('home')
+  if(mode.value!=='home') return
+  guide.value=false
+  destination.value=pendingDraw.value
+  pendingDraw.value=undefined
+}
+onMounted(()=>{ window.addEventListener('lucky-status',openNotification);openNotification() })
+onUnmounted(()=>window.removeEventListener('lucky-status',openNotification))
 const production=import.meta.env.PROD
 const guideKey = 'lotto-random:guide:v1'
 const guide = ref(false)
@@ -37,6 +58,7 @@ function androidBack(event: Event) {
   else if (pendingClear.value) pendingClear.value = null
   else if (drawer.value) drawer.value = null
   else if (bookPanel.value) bookPanel.value.back()
+  else if (destination.value) destination.value=undefined
   else if (mode.value !== 'home') page('home')
   else return
   event.preventDefault()
@@ -50,6 +72,7 @@ const quick = ref(false)
 function page(target: Page, item?: StoredLottery, scan=false) {
   if (bookPanel.value && (target !== 'book' || item) && !bookPanel.value.canLeave()) return
   if (target === 'book' && mode.value === 'book' && !item) return
+  destination.value=undefined
   drawer.value = null
   purchase.value = item
   quick.value = scan
@@ -115,8 +138,18 @@ function clearConfirmed() {
           </button>
         </div>
       </nav>
+      <div v-if="pendingDraw" class="mb-3 flex gap-2">
+        <button class="secondary-button flex-1 justify-center" @click="showPendingDraw">
+          알림 열기 · {{pendingDraw.game==='lotto'?'로또':'연금복권'}} {{pendingDraw.round}}회
+        </button>
+        <button class="secondary-button" aria-label="대기 알림 닫기" @click="pendingDraw=undefined">닫기</button>
+      </div>
       <WebUpdate v-if="!native && production" />
-      <Dashboard v-if="mode==='home'" @generate="page('generate')" @scan="page('book', undefined, true)" />
+      <div v-if="destination" class="mx-auto max-w-lg text-slate-900 dark:text-white">
+        <button class="secondary-button" @click="destination=undefined">홈으로</button>
+        <RoundDetail :key="destination.game+destination.round" :target="destination"/>
+      </div>
+      <Dashboard v-else-if="mode==='home'" :favorites="storage.favorites.value" @register="item=>page('book',item)" @generate="page('generate')" @scan="page('book', undefined, true)" />
       <Preferences @guide="guide=true" v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
       <PurchaseBook ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
       <div v-show="mode==='generate' || comparing">
@@ -127,13 +160,14 @@ function clearConfirmed() {
       <LotteryTabs v-model="tab" class="mb-6 max-w-lg" />
       <DrawSummary v-if="!comparing" :game="tab" @compare="page('report')" @saved="drawer = 'favorites'" />
       <Performance v-if="comparing" :key="tab" :game="tab" />
+      <OccurrenceChart v-if="comparing" :game="tab"/>
       <StrategyReport v-if="comparing" :game="tab" @close="page('generate')" />
       <div v-show="!comparing">
       <section v-if="tab === 'lotto'" id="lotto-panel" role="tabpanel" aria-label="로또 6/45 생성기">
-        <LottoGenerator :restore="lottoRestore" @copy="copy" @save="(numbers: number[]) => save(createLottoEntry(numbers))" @remember="(numbers, strategy) => storage.remember({ ...createLottoEntry(numbers), strategy })" @notify="(message: string, tone: 'error' | 'info') => toast.show(message, tone)" />
+        <LottoGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="lottoRestore" @copy="copy" @save="(numbers: number[]) => save(createLottoEntry(numbers))" @remember="(numbers, strategy) => storage.remember({ ...createLottoEntry(numbers), strategy })" @notify="(message: string, tone: 'error' | 'info') => toast.show(message, tone)" />
       </section>
       <section v-else id="pension-panel" role="tabpanel" aria-label="연금복권 720+ 생성기">
-        <PensionGenerator :restore="pensionRestore" @copy="copy" @save-single="(ticket: PensionTicket) => save(createPensionEntry(ticket))" @save-set="(number: string) => save(createPensionSetEntry(number))" @save-spread="(tickets: PensionTicket[]) => save(createPensionSpreadEntry(tickets))" @remember-single="(ticket, strategy) => storage.remember({ ...createPensionEntry(ticket), strategy })" @remember-set="(number, strategy) => storage.remember({ ...createPensionSetEntry(number), strategy })" @remember-spread="(tickets, strategy) => storage.remember({ ...createPensionSpreadEntry(tickets), strategy })" @notify="(message: string) => toast.show(message, 'error')" />
+        <PensionGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="pensionRestore" @copy="copy" @save-single="(ticket: PensionTicket) => save(createPensionEntry(ticket))" @save-set="(number: string) => save(createPensionSetEntry(number))" @save-spread="(tickets: PensionTicket[]) => save(createPensionSpreadEntry(tickets))" @remember-single="(ticket, strategy) => storage.remember({ ...createPensionEntry(ticket), strategy })" @remember-set="(number, strategy) => storage.remember({ ...createPensionSetEntry(number), strategy })" @remember-spread="(tickets, strategy) => storage.remember({ ...createPensionSpreadEntry(tickets), strategy })" @notify="(message: string) => toast.show(message, 'error')" />
       </section>
       <section class="mt-9 grid gap-3 sm:grid-cols-2" aria-label="내 번호 보관함">
         <button type="button" class="group flex items-center justify-between rounded-[22px] border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-800" @click="drawer = 'favorites'"><span class="flex items-center gap-3"><span class="grid size-11 place-items-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300"><Heart :size="20" aria-hidden="true" /></span><span><strong class="block text-sm font-extrabold text-slate-900 dark:text-white">저장한 번호</strong><small class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">마음에 드는 조합 {{ storage.favorites.value.length }}개</small></span></span><ArrowUpRight :size="18" class="text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" /></button>

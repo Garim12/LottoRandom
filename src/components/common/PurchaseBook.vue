@@ -8,6 +8,7 @@ import { randomId } from '../../utils/random'
 import { latestPurchaseDay, assess, choices, totals, breakdown, dayKST, parseCode, parseQR, formatCode, type Purchase, type Strategy } from '../../utils/ledger'
 import MatchedNumbers from './MatchedNumbers.vue'
 import Claims from './Claims.vue'
+import {findPurchases,revise,batchCodes} from '../../utils/studio'
 import TicketHistory from "./TicketHistory.vue"
 import { budgetWarnings } from "../../utils/insights"
 import { budgets,commit, damaged, entries, latestBook } from '../../book'
@@ -29,20 +30,57 @@ async function recognize(video:HTMLVideoElement,current:()=>boolean) {
 }
 const scanner = ref<InstanceType<typeof QrScanner>>()
 const continuous = ref(false)
-const queue = ref<(ReturnType<typeof parseQR> & { date: string })[]>([])
+type Slip={game:LotteryTab,round:number,date:string,text:string,source:string}
+const queue=ref<Slip[]>([])
+const original=ref<Purchase>()
+const query=ref('')
+function batch(items:(ReturnType<typeof receipt>|null)[]) {
+  if(!editing.value || continuous.value || original.value) return
+  if(lines.value.trim() && !confirm('입력 중인 번호를 사진 묶음으로 교체할까요?')) return
+  lines.value=''
+  continuous.value=true
+  queue.value=items.map((v,i)=>({
+    source:'사진 '+(i+1)+(v?'':' · 인식 실패, 직접 입력하거나 빼세요'),
+    game:v?.game??kind.value, round:v?.round??0,
+    date:v?.date||'',text:v?.codes.map(code=>formatCode(v.game,code)).join('\n')??'',
+  }))
+  strategy.value='manual'
+  message.value='사진 '+items.length+'장 · 회차, 게임 수, 구매일, 번호를 모두 확인하세요. 빈칸은 직접 입력하세요.'
+}
+function editRow(p:Purchase) {
+  if(editing.value || busy.value)return
+  const source=entries.value.find(row=>row.id===p.id)
+  if(!source)return
+  original.value={...source}
+  kind.value=p.game
+  date.value=p.date
+  round.value=p.round
+  cost.value=p.cost
+  strategy.value=p.strategy
+  lines.value=formatCode(p.game,p.code)
+  message.value=''
+  editing.value=true
+  window.scrollTo({top:0})
+}
+function clearForm() {
+  original.value=undefined
+  lines.value=''
+  queue.value=[]
+  continuous.value=editing.value=false
+  strategy.value='manual'
+  cost.value=1000
+  date.value=dayKST()
+  round.value=suggested()
+}
 function canLeave() {
   if (busy.value) return false
-  return (!lines.value.trim() && !queue.value.length) || confirm('입력 중인 내용을 닫을까요?')
+  return (!uploading.value && !original.value && !lines.value.trim() && !queue.value.length) || confirm('입력 중인 내용을 닫을까요?')
 }
 function back() {
   if (busy.value || scanner.value?.closeCamera()) return
   if (editing.value) {
     if (!canLeave()) return
-    queue.value = []
-    continuous.value = false
-    editing.value = false
-    lines.value = ''
-    strategy.value = 'manual'
+    clearForm()
     message.value = ''
   } else emit('close')
 }
@@ -66,6 +104,8 @@ const summary = computed(() => totals(checked.value))
 const stats = computed(() => breakdown(checked.value, by.value))
 const peak=computed(()=>Math.max(1,...stats.value.map(s=>Math.abs(s.net))))
 const limit = ref(15)
+const found=computed(()=>findPurchases(checked.value,query.value))
+watch([filter,query],()=>limit.value=15)
 const money = (n: number) => n.toLocaleString('ko-KR') + '원'
 function readPhoto(data: ReturnType<typeof receipt>) {
   if (!editing.value || continuous.value) return
@@ -81,12 +121,12 @@ function readPhoto(data: ReturnType<typeof receipt>) {
 function scan(data: ReturnType<typeof parseQR>) {
   if (continuous.value) {
     if (data.round > nextDraw(data.game, Date.now()).round) { message.value = '회차가 올바르지 않아요.'; return }
-    if (queue.value.some(t => t.game === data.game && t.round === data.round && t.codes.join() === data.codes.join())) {
+    if (queue.value.some(t => t.game === data.game && t.round === data.round && t.text===data.codes.map(c=>formatCode(data.game,c)).join('\n'))) {
       message.value = '같은 번호 묶음은 한 번만 담아요. 다음 QR을 보여 주세요.'
       return
     }
     if (queue.value.length >= 50) { message.value = '한 번에 QR 50개까지 담을 수 있어요.'; return }
-    queue.value.push({ ...data, date: latestPurchaseDay(data.game, data.round) })
+    queue.value.push({ game:data.game,round:data.round,source:'QR',text:data.codes.map(c=>formatCode(data.game,c)).join('\n'),date: latestPurchaseDay(data.game, data.round) })
     message.value = 'QR을 담았어요. 다음 용지를 보여 주세요.'
     return
   }
@@ -110,38 +150,57 @@ function record(after:Purchase[]) {
 }
 function add() {
   try {
+    if (uploading.value) return
+    scanner.value?.closeCamera()
     if (continuous.value) {
-      scanner.value?.closeCamera()
       if (!queue.value.length) throw Error('QR을 먼저 담아 주세요.')
-      const rows = queue.value.flatMap(({ game, round, codes, date }) => {
+      const rows = queue.value.flatMap(({ game, round, text, date }) => {
+        if(!Number.isInteger(round)||round<1||round>nextDraw(game,Date.now()).round) throw Error('각 용지의 회차를 확인하세요.')
+        const codes=batchCodes(game,text)
         if (!date || date > latestPurchaseDay(game, round)) throw Error('구매일을 확인해 주세요.')
         return codes.map(code => ({ id: randomId(), game, round, code, date, cost: cost.value, strategy: strategy.value }))
       })
       const seen = new Set(entries.value.map(t => [t.game,t.round,t.code].join()))
-      if (rows.some(t => seen.has([t.game,t.round,t.code].join())) && !confirm('기존 구매와 겹치는 번호도 추가 구매로 기록할까요?')) return
+      for(const t of rows) {
+        const key=[t.game,t.round,t.code].join()
+        if(seen.has(key)) {
+          if(!confirm('기존 기록 또는 묶음 안에서 겹치는 번호가 있어요. 중복을 포함해 모두 저장할까요?'))return
+          break
+        }
+        seen.add(key)
+      }
       if (!record([...rows, ...entries.value])) return
       filter.value = 'all'
       message.value = rows.length + '장을 한 번에 저장했어요.'
-      queue.value = []
-      continuous.value = editing.value = false
-      strategy.value = 'manual'
+      clearForm()
+      query.value=''
       return
     }
     const codes = lines.value.trim().split(/\n+/).map(s => parseCode(kind.value, s))
     if (codes.length > 5) throw Error('한 번에 최대 5장씩 등록해 주세요.')
     if (round.value > suggested()) throw Error('구매 회차를 다시 확인해 주세요.')
-    if (codes.some(code => entries.value.some(p => p.game === kind.value && p.round === round.value && p.code === code))
+    if ((new Set(codes).size!==codes.length || codes.some(code => entries.value.some(p => p.id!==original.value?.id && p.game === kind.value && p.round === round.value && p.code === code)))
       && !confirm('같은 회차와 번호가 이미 있어요. 추가 구매로 기록할까요?')) return
     const rows = codes.map(code => ({ id: randomId(), game: kind.value, date: date.value, round: round.value,
       code, strategy: strategy.value, cost: cost.value }))
     const latest = latestPurchaseDay(kind.value, round.value)
     if (date.value > latest) throw Error('구매일은 ' + latest + '까지 선택할 수 있어요.')
-    if (!record([...rows, ...entries.value])) return
-    lines.value = ''
-    strategy.value = 'manual'
-    editing.value = false
-    filter.value = kind.value
-    message.value = codes.length + '장을 구매 기록에 저장했어요.'
+    if(original.value) {
+      if(rows.length!==1) throw Error('수정할 번호 한 장만 입력하세요.')
+      const old=original.value
+      const current=entries.value.find(p=>p.id===old.id)
+      if(!current || Object.keys(current).concat(Object.keys(old)).some(k=>current[k as keyof Purchase]!==old[k as keyof Purchase])) throw Error('다른 창에서 바뀐 기록이에요. 닫고 다시 확인하세요.')
+      const changed=revise(current,rows[0]!)
+      if((current.claimed||current.claimBy)&&!changed.claimed&&!changed.claimBy&&!confirm('복권 종류, 회차 또는 번호를 바꾸면 이 기록의 수령 정보가 초기화돼요. 계속할까요?'))return
+      if(!record(entries.value.map(p=>p.id===old.id?changed:p)))return
+      message.value='구매 기록을 수정했어요.'
+    } else {
+      if(!record([...rows,...entries.value]))return
+      message.value=codes.length+'장을 구매 기록에 저장했어요.'
+    }
+    clearForm()
+    query.value=''
+    filter.value=kind.value
   } catch (e) { message.value = (e as Error).message }
 }
 function remove(id: string) {
@@ -210,17 +269,24 @@ async function restore(e: Event) {
     <p v-if="damaged" role="alert">기록을 읽을 수 없어요. 백업을 복원해 주세요.</p>
     <button v-if="!editing" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR · 사진 인식</button>
     <form v-else class="book-card space-y-3" @submit.prevent="add">
+      <h2 v-if="original" class="font-black">구매 기록 수정 · 한 장</h2>
+      <template v-else>
       <label class="flex items-center gap-3"><input v-model="continuous" :disabled="uploading || !!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR 연속 스캔 · {{ queue.length }}개 담음</label>
       <QrScanner v-show="!uploading" ref="scanner" :recognize="recognize" @live="live=$event" :continuous="continuous" @scan="scan" />
-      <ReceiptReader ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" v-if="!continuous" @read="readPhoto" @qr="scan" />
+      <ReceiptReader @batch="batch" ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" v-if="!continuous" @read="readPhoto" @qr="scan" />
+      </template>
       <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
       <template v-if="continuous">
         <p class="text-xs">한 번에 QR 50개까지 담아요. 같은 회차·번호 묶음은 한 번만 담아요. 구매일과 공통 금액을 확인하세요.</p>
         <div v-for="(t, i) in queue" :key="i" class="border-t pt-2 text-sm">
           <button class="float-right icon-button" type="button" aria-label="묶음 빼기" @click="queue.splice(i,1)"><X /></button>
-          <b>{{ t.game === 'lotto' ? '로또' : '연금' }} {{ t.round }}회</b>
-          <p v-for="(code, j) in t.codes" :key="j">{{ formatCode(t.game,code) }}</p>
-          <label>구매일<input type="date" v-model="t.date" required :max="latestPurchaseDay(t.game,t.round)" /></label>
+          <b>{{t.source}}</b>
+          <div class="clear-both grid grid-cols-2 gap-2">
+            <label>복권 종류<select v-model="t.game"><option value="lotto">로또</option><option value="pension">연금복권</option></select></label>
+            <label>회차<input v-model.number="t.round" type="number" min="1" :max="nextDraw(t.game,Date.now()).round" required/></label>
+          </div>
+          <label>구매 번호<textarea v-model="t.text" required rows="2" maxlength="180"/></label>
+          <label>구매일<input type="date" v-model="t.date" required :max="t.round>0&&t.round<10000?latestPurchaseDay(t.game,t.round):dayKST()" /></label>
         </div>
       </template>
       <template v-else>
@@ -242,7 +308,7 @@ async function restore(e: Event) {
       <p class="text-xs leading-5">사진과 QR 원문은 저장하거나 전송하지 않아요. 실제 용지와 입력 내용을 확인해 주세요.</p>
       <div class="flex gap-2">
         <button type="button" class="secondary-button" @click="back">취소</button>
-        <button class="min-h-12 flex-1 rounded-xl bg-emerald-700 font-bold text-white">구매 기록 저장</button>
+        <button :disabled="uploading" class="min-h-12 flex-1 rounded-xl bg-emerald-700 font-bold text-white">{{original?'수정 저장':'구매 기록 저장'}}</button>
       </div>
     </form>
     <p v-if="!editing && message" role="status" class="text-sm font-semibold">{{ message }}</p>
@@ -289,7 +355,9 @@ async function restore(e: Event) {
       <h2 class="font-extrabold">구매 내역</h2>
       <p class="mt-1 text-xs">결과 기준 · 로또 {{ histories.lotto.draws.length }}회 / 연금 {{ histories.pension.draws.length }}회</p>
       <p class="my-2 text-xs leading-5">초록은 로또 본번호 또는 연금 끝자리 연속 일치, 보라는 조 일치, 노랑은 보너스예요. 당첨 등수는 아래 판정을 확인하세요.</p>
-      <article v-for="p in checked.slice(0, limit)" :key="p.id" class="mt-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs dark:border-slate-700">
+      <input v-model="query" type="search" aria-label="구매 내역 검색" class="my-2 min-h-11 w-full rounded-xl border px-3 text-sm" placeholder="회차, 번호, 구매일 또는 전략 검색"/>
+      <p v-if="query" role="status" class="text-xs">검색 결과 {{found.length}}장 · 위 통계는 검색 전 기준이에요.</p>
+      <article v-for="p in found.slice(0, limit)" :key="p.id" class="mt-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs dark:border-slate-700">
         <div class="space-y-1">
           <p>{{ p.date }} · {{ p.game === 'lotto' ? '로또' : '연금' }} {{ p.round }}회 · {{ money(p.cost) }}</p>
           <MatchedNumbers :item="p"/>
@@ -300,9 +368,10 @@ async function restore(e: Event) {
           <p>{{ choices.find(c => c.id === p.strategy)?.name }}</p>
           <p class="font-bold text-emerald-700 dark:text-emerald-300">{{ p.rank === null ? '결과 대기' : p.rank === 0 ? '미당첨' : (p.rank === 8 ? '보너스' : p.rank + '등') + ' · ' + (p.prize === null ? '금액 미확인' : money(p.prize)) }}</p>
         </div>
-        <button class="icon-button" aria-label="구매 기록 삭제" @click="remove(p.id)"><Trash2 :size="17" /></button>
+        <div class="shrink-0"><button class="icon-button text-sm" :disabled="editing||busy" @click="editRow(p)">수정</button>
+        <button :disabled="editing||busy" class="icon-button" aria-label="구매 기록 삭제" @click="remove(p.id)"><Trash2 :size="17" /></button></div>
       </article>
-      <button v-if="checked.length > limit" class="secondary-button mt-4" @click="limit += 15">더 보기</button>
+      <button v-if="found.length > limit" class="secondary-button mt-4" @click="limit += 15">더 보기</button>
     </div>
     <div class="book-card space-y-3">
     <h2 class="font-extrabold">구매 기록과 예산 백업</h2>

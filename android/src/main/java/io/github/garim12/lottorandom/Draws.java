@@ -88,6 +88,17 @@ final class Draws {
         }
         return matches >= 3;
     }
+    int latestWin(String game,int after,JSONArray tickets) throws JSONException {
+        JSONArray rows=rows(game);
+        int latest=0;
+        for(int i=0;i<tickets.length();i++) {
+            JSONArray t=tickets.getJSONArray(i);
+            int round=t.getInt(1);
+            if(game.equals(t.getString(0)) && round>Math.max(latest,after) && round<=rows.length() &&
+                wins(rows.getJSONObject(round-1),t.getString(2))) latest=round;
+        }
+        return latest;
+    }
     int countWins(String game, int after, JSONArray tickets) throws JSONException {
         JSONArray rows = rows(game);
         int count = 0;

@@ -1,3 +1,4 @@
+import { validReplay } from './ranges'
 import { shallowReactive, ref } from 'vue'
 import lottoData from '../data/lotto-history.json'
 import pensionData from '../data/pension-history.json'
@@ -16,6 +17,8 @@ export function validateSnapshot(value: unknown) {
   for (const game of ['lotto', 'pension'] as const) {
     const draws = games[game].draws
     const r = data.reports[game]
+    // A pre-1.6 Android cache has aggregate reports only.
+    const legacy = Array.isArray(r.results) && r.results.every(row => row.replay === undefined)
     if (draws[0]!.round !== 1 || draws.length < histories[game].draws.length ||
         Date.parse(games[game].retrievedAt) < Date.parse(histories[game].retrievedAt) ||
         r.end !== draws.length || r.start !== 101 || r.rounds !== r.end - 100 || r.samples !== 5 ||
@@ -24,7 +27,7 @@ export function validateSnapshot(value: unknown) {
           return Number.isInteger(n) && n >= 0 && n <= 10
         }) || r.weights.ml <= 0 ||
         !Array.isArray(r.results) || r.results.length !== STRATEGIES.length || !r.results.every((row, i) =>
-          row.id === STRATEGIES[i]!.id && [row.mean, row.margin, row.delta].every(Number.isFinite) &&
+          (legacy || validReplay(row.replay,r.rounds,game==='lotto')) && row.id === STRATEGIES[i]!.id && [row.mean, row.margin, row.delta].every(Number.isFinite) &&
           typeof row.significant === 'boolean' && Array.isArray(row.trend) && row.trend.length === Math.ceil(r.rounds / 25) &&
           row.trend.every(Number.isFinite) && Array.isArray(row.ranks) && row.ranks.length === 9 &&
           row.ranks.every(n => Number.isInteger(n) && n >= 0) && row.ranks.reduce((a, b) => a + b, 0) === r.rounds * r.samples)) throw Error('이력과 전략 보고서가 일치하지 않습니다.')

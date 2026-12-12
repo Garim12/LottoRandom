@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { sliceReport } from '../../utils/ranges'
+import { computed, ref, watch } from 'vue'
 import { windowMean } from '../../utils/insights'
 import { X } from 'lucide-vue-next'
 import { reports } from '../../utils/histories'
@@ -10,7 +11,31 @@ import type { LotteryTab } from '../../types/lottery'
 const props = defineProps<{ game: LotteryTab }>()
 defineEmits<{ close: [] }>()
 const index = ref(14)
-const report = computed(() => reports[props.game])
+const source=computed(()=>reports[props.game])
+const from=ref(source.value.start),to=ref(source.value.end)
+const range=ref<[number,number]>()
+const hasReplay=computed(()=>!!source.value.results[0]?.replay)
+const report=computed(()=>hasReplay.value && range.value?sliceReport(source.value,...range.value):source.value)
+const error=ref('')
+function reset() {
+  from.value=source.value.start
+  to.value=source.value.end
+  range.value=undefined
+  blocks.value=0
+  error.value=''
+}
+function apply() {
+  const a=from.value,b=to.value
+  if(!Number.isInteger(a)||!Number.isInteger(b)||a<source.value.start||b>source.value.end||a>b) {
+    error.value='101회부터 '+source.value.end+'회까지 순서대로 입력하세요.'
+    return
+  }
+  error.value=''
+  blocks.value=0
+  range.value=[a,b]
+}
+watch(()=>props.game,reset)
+watch(()=>source.value.end,()=>{if(!range.value)reset()})
 const rows = computed(() => report.value.results.map(row => ({
   ...row, name: STRATEGIES.find(s => s.id === row.id)!.name.replace(/^\d+\. /, '').replace(' (로컬)', ''),
 })))
@@ -31,6 +56,7 @@ const total = computed(() => report.value.rounds * report.value.samples)
 const rate = (mean: number) => (mean / 6 * 100).toFixed(2) + '%'
 const signed = (n: number) => (n > 0 ? '+' : '') + n.toFixed(3)
 const label = (i: number) => i === 8 ? '보너스' : i + '등'
+const scale = computed(() => Math.max(20, Math.ceil(Math.max(...rows.value.map(r=>r.mean)) / 6 * 10) * 10))
 const ceiling = computed(() => Math.max(1, ...chosen.value.trend, ...base.value.trend))
 const points = (values: number[]) => values.map((v, i) =>
   [i * 360 / Math.max(1, values.length - 1), 100 - 96 * v / ceiling.value].join(',')).join(' ')
@@ -46,7 +72,18 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       </div>
       <button class="icon-button" aria-label="전략 성적 닫기" @click="$emit('close')"><X :size="19" aria-hidden="true" /></button>
     </div>
-    <p class="mt-4 border-l-4 border-emerald-500 pl-3 text-sm font-semibold leading-6">{{ summary.length ? summary.join(', ') + '의 과거 일치율이 무작위보다 유의하게 높았습니다.' : '무작위보다 일치율이 유의하게 높은 전략은 없었습니다.' }} 미래 당첨을 보장하지 않아요.</p>
+    <form v-if="hasReplay" class="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900" @submit.prevent="apply">
+      <label v-for="(_,i) in 2" :key="i">{{i?'종료 회차':'시작 회차'}}
+        <input :value="i?to:from" @input="i?to=Number(($event.target as HTMLInputElement).value):from=Number(($event.target as HTMLInputElement).value)" type="number" required min="101" :max="source.end" class="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base font-bold"/>
+      </label>
+      <button class="secondary-button justify-center" type="button" @click="reset">전체 회차</button>
+      <button class="rounded-xl bg-emerald-700 font-bold text-white">기간 적용</button>
+      <p v-if="error" role="alert" class="col-span-2 text-rose-600">{{error}}</p>
+      <p class="col-span-2 text-xs">101~{{source.end}}회 중에서 선택하세요. 각 추첨 직전 자료로 생성한 결과를 집계해요.</p>
+    </form>
+    <p v-else class="my-3 text-xs">이전 버전의 전체 성적이에요. 최신 자료를 받아오면 회차를 선택할 수 있어요.</p>
+    <p v-if="report.rounds<100" class="my-3 text-xs">100회 미만 구간은 표본이 적어 통계적 유의성을 판단하지 않아요.</p>
+    <p v-else class="mt-4 border-l-4 border-emerald-500 pl-3 text-sm font-semibold leading-6">{{ summary.length ? summary.join(', ') + '의 과거 일치율이 무작위보다 유의하게 높았습니다.' : '무작위보다 일치율이 유의하게 높은 전략은 없었습니다.' }} 미래 당첨을 보장하지 않아요.</p>
     <section class="mt-5 space-y-3 rounded-2xl bg-emerald-950 p-4 text-white tabular-nums">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="font-black">AI 전략 비교</h3>
@@ -74,18 +111,19 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
           :class="index === i ? 'bg-emerald-50 font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100' : 'hover:bg-slate-100 dark:hover:bg-slate-700'" :aria-pressed="index === i" @click="index = i">
           <span>{{ row.name }}</span>
           <span class="relative h-2 rounded-full bg-slate-100 dark:bg-slate-600">
-            <span class="block h-full rounded-full" :class="!i ? 'bg-slate-400' : index === i ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-teal-400 dark:bg-teal-600'" :style="{ width: row.mean / 1.2 * 100 + '%' }"></span>
-            <span class="absolute -top-1 h-4 border-l border-slate-700 dark:border-white" :style="{ left: base.mean / 1.2 * 100 + '%' }"></span>
+            <span class="block h-full rounded-full" :class="!i ? 'bg-slate-400' : index === i ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-teal-400 dark:bg-teal-600'" :style="{ width: row.mean / 6 * 100 / scale * 100 + '%' }"></span>
+            <span class="absolute -top-1 h-4 border-l border-slate-700 dark:border-white" :style="{ left: base.mean / 6 * 100 / scale * 100 + '%' }"></span>
           </span>
           <span class="text-right tabular-nums">{{ rate(row.mean) }}</span>
         </button>
-        <p class="mt-2 text-xs text-slate-500 dark:text-slate-300">막대 범위 0~20% · 세로선은 무작위 일치율</p>
+        <p class="mt-2 text-xs text-slate-500 dark:text-slate-300">막대 범위 0~{{ scale }}% · 세로선은 무작위 일치율</p>
       </div>
       <div aria-live="polite" class="min-w-0 rounded-2xl bg-slate-50 p-4 sm:p-5 dark:bg-slate-900">
         <h3 class="font-extrabold">{{ chosen.name }}</h3>
         <p class="mt-2 text-xs leading-5">{{ (game === 'lotto' ? STRATEGIES : PENSION_STRATEGIES)[index]!.description }}</p>
         <p class="mt-2 text-sm">한 장당 평균 <strong class="text-lg tabular-nums">{{ chosen.mean.toFixed(3) }}</strong>개 일치</p>
-        <p v-if="index" class="text-xs leading-5">무작위 대비 {{ signed(chosen.delta) }}개 · {{ chosen.significant ? (chosen.delta > 0 ? '유의한 증가' : '유의한 감소') : '유의한 차이 없음' }}<br />보정 구간 {{ signed(chosen.delta - chosen.margin) }} ~ {{ signed(chosen.delta + chosen.margin) }}개</p>
+        <p v-if="index && report.rounds<100" class="text-xs">무작위 대비 {{signed(chosen.delta)}}개</p>
+        <p v-else-if="index" class="text-xs leading-5">무작위 대비 {{ signed(chosen.delta) }}개 · {{ chosen.significant ? (chosen.delta > 0 ? '유의한 증가' : '유의한 감소') : '유의한 차이 없음' }}<br />보정 구간 {{ signed(chosen.delta - chosen.margin) }} ~ {{ signed(chosen.delta + chosen.margin) }}개</p>
         <p v-else class="text-xs leading-5">다른 14개 전략의 비교 기준입니다.</p>
         <h4 class="mt-5 text-sm font-bold">25회 단위 평균 일치 개수</h4>
         <div class="my-2 flex flex-wrap gap-3 text-xs">
@@ -93,7 +131,8 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
         </div>
         <div class="flex items-stretch gap-2">
           <div class="flex flex-col justify-between text-[10px] tabular-nums"><span>{{ ceiling.toFixed(2) }}</span><span>0</span></div>
-          <svg viewBox="0 0 360 104" preserveAspectRatio="none" class="h-32 min-w-0 flex-1" role="img" :aria-label="chosen.name + ' 평균 일치 추이, 아래 표에서 수치 확인'">
+          <div v-if="chosen.trend.length===1" class="flex-1 py-2 text-center text-sm">선택 구간 평균 {{chosen.mean.toFixed(3)}}개</div>
+          <svg v-else viewBox="0 0 360 104" preserveAspectRatio="none" class="h-32 min-w-0 flex-1" role="img" :aria-label="chosen.name + ' 평균 일치 추이, 아래 표에서 수치 확인'">
             <path d="M0 4H360 M0 52H360 M0 100H360" stroke="currentColor" opacity=".14" />
             <polyline v-if="index" :points="points(base.trend)" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
             <polyline :points="points(chosen.trend)" fill="none" stroke="currentColor" class="text-emerald-600 dark:text-emerald-400" stroke-width="2.5" vector-effect="non-scaling-stroke" />

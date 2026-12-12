@@ -7,10 +7,11 @@ import MatchedNumbers from './MatchedNumbers.vue'
 import LottoBall from '../lotto/LottoBall.vue'
 import { CalendarRange, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import type { LotteryTab } from '../../types/lottery'
-const game=ref<LotteryTab>('lotto')
+const props=defineProps<{target?:{game:LotteryTab,round:number}}>()
+const game=ref<LotteryTab>(props.target?.game??'lotto')
 const history=computed(()=>histories[game.value])
 const last=computed(()=>history.value.draws.length)
-const chosen=ref(0)
+const chosen=ref(props.target?.round??0)
 const round=computed(()=>chosen.value || last.value)
 const input=ref(String(round.value))
 const error=ref('')
@@ -28,7 +29,7 @@ const purchases=computed(()=>results.value.filter(p=>p.game===game.value && p.ro
 const prizes=computed(()=>'numbers' in draw.value?draw.value.prizes??[]:pensionPrizes.slice(1))
 </script>
 <template>
-  <details class="mt-3 rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+  <details :open="!!target" class="mt-3 rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
     <summary class="cursor-pointer list-none px-4 py-4 text-sm font-bold"><CalendarRange :size="19" class="mr-2 inline text-emerald-600"/>회차별 당첨 결과</summary>
     <div class="space-y-4 p-4 pt-0 text-sm">
       <div class="grid grid-cols-2 gap-2">
@@ -39,9 +40,11 @@ const prizes=computed(()=>'numbers' in draw.value?draw.value.prizes??[]:pensionP
         <input v-model="input" inputmode="numeric" pattern="[0-9]{1,4}" required aria-label="조회 회차" class="h-11 w-16 rounded-lg border text-center font-bold"/>
         <button class="secondary-button">조회</button>
         <button type="button" class="text-xs underline" @click="show(last)">최신</button>
-        <button type="button" class="icon-button" aria-label="다음 회차" :disabled="round===last" @click="show(round+1)"><ChevronRight/></button>
+        <button type="button" class="icon-button" aria-label="다음 회차" :disabled="round>=last" @click="show(round+1)"><ChevronRight/></button>
       </form>
       <p v-if="error" role="alert">{{error}}</p>
+      <p v-if="!draw" role="status">{{round}}회 결과를 동기화하고 있어요. 연결 상태를 확인해 주세요.</p>
+      <template v-else>
       <div class="rounded-2xl bg-emerald-950 p-3 text-white" aria-live="polite">
         <p class="mb-3 flex justify-between"><b>제{{draw.round}}회</b><a :href="history.source" target="_blank" rel="noopener">{{draw.date}} 추첨 ↗</a></p>
         <div v-if="'numbers' in draw" class="numbers flex items-center justify-between">
@@ -60,6 +63,7 @@ const prizes=computed(()=>'numbers' in draw.value?draw.value.prizes??[]:pensionP
         <MatchedNumbers :item="p"/>{{p.rank===8?'보너스':p.rank?p.rank+'등':'미당첨'}}
       </div>
       <button v-if="purchases.length>count" class="secondary-button" @click="count+=20">구매 더 보기</button>
+      </template>
     </div>
   </details>
 </template>

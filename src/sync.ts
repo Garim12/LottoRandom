@@ -1,6 +1,7 @@
 import { histories, reports, syncStatus, validateSnapshot } from './utils/histories'
 
 interface Android {
+  takeDraw():string
   claimRows(data:string):void
   claimAlerts(on:boolean,data:string):void
   widgetSize(id:number,size:string):void

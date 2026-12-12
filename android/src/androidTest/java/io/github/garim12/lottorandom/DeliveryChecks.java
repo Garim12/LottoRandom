@@ -50,6 +50,12 @@ public final class DeliveryChecks extends Instrumentation {
             RefreshJob.deliverCached(c,false);
             Thread.sleep(700);
             check(p.getInt("winslotto",0)>=1253 && !p.contains("duewinslotto"),"Missing win");
+            for(StatusBarNotification n:manager.getActiveNotifications()) {
+                if(n.getTag().equals("winslotto")) check(n.getNotification().contentIntent.equals(RefreshJob.openDraw(c,"lotto",1253)),"Wrong win link");
+                if(n.getTag().equals("drawlotto")) check(n.getNotification().contentIntent.equals(RefreshJob.openDraw(c,"lotto",RefreshJob.current(c).rows("lotto").length())),"Wrong draw link");
+            }
+            check(MainActivity.destination(new Intent().putExtra("drawGame","pension").putExtra("drawRound",345)).equals("pension:345"),"Pension link");
+            check(MainActivity.destination(new Intent().putExtra("drawGame","lotto").putExtra("drawRound",0)).isEmpty(),"Invalid link");
             Map<String,Long> before = records(manager);
             check(before.containsKey("drawlotto") && before.containsKey("winslotto"),"Missing notifications");
             RefreshJob.deliverCached(c,false);

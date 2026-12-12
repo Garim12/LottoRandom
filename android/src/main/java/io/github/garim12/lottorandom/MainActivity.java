@@ -41,6 +41,18 @@ public final class MainActivity extends Activity {
     }
     private PermissionRequest camera;
     private ValueCallback<Uri[]> picker;
+    private boolean multiple;
+    private final java.util.concurrent.atomic.AtomicReference<String> target=new java.util.concurrent.atomic.AtomicReference<>("");
+    static String destination(Intent intent) {
+        String game=intent.getStringExtra("drawGame");
+        int round=intent.getIntExtra("drawRound",0);
+        return ("lotto".equals(game)||"pension".equals(game)) && round>0 && round<10000 ? game+":"+round : "";
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String draw=destination(intent);
+        if(!draw.isEmpty()) { target.set(draw); changed(); }
+    }
     private File pendingExport;
     private static final int EXCEL = 6, LOCATION = 7;
     private byte[] workbook;
@@ -52,11 +64,13 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putString("drawTarget",target.get());
         if (pendingExport != null) state.putString("exportFile",pendingExport.getName());
     }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        target.set(state==null?destination(getIntent()):state.getString("drawTarget",""));
         String saved = state == null ? null : state.getString("exportFile");
         if (saved != null && saved.matches("backup-[-0-9]+[.]json")) pendingExport = new File(getCacheDir(),saved);
         updater = new Updater(this);
@@ -149,7 +163,8 @@ public final class MainActivity extends Activity {
                 if (picker != null) return false;
                 picker = cb;
                 String mime = String.join(",", params.getAcceptTypes()).contains("image") ? "image/*" : "*/*";
-                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime), FILE); }
+                multiple=mime.equals("image/*") && params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE;
+                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multiple).addCategory(Intent.CATEGORY_OPENABLE).setType(mime), FILE); }
                 catch (android.content.ActivityNotFoundException e) { picker = null; return false; }
                 return true;
             }
@@ -228,6 +243,9 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void widgetSize(int id,String size) {
             DrawWidget.setSize(getApplicationContext(),id,size);
             runOnUiThread(MainActivity.this::changed);
+        }
+        @JavascriptInterface public String takeDraw() {
+            return appLock.hidden()?"":target.getAndSet("");
         }
         @JavascriptInterface public void tickets(String text) { RefreshJob.mirror(MainActivity.this,text); }
         @JavascriptInterface public void alerts(boolean draw, boolean wins, int lotto, int pension, String tickets) {
@@ -321,7 +339,19 @@ public final class MainActivity extends Activity {
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri != null && !"content".equals(uri.getScheme())) uri = null;
         if (code == FILE && picker != null) {
-            picker.onReceiveValue(uri == null ? null : new Uri[]{uri});
+            android.content.ClipData clip=result==RESULT_OK && data!=null && multiple?data.getClipData():null;
+            if(clip!=null && clip.getItemCount()>10) {
+                notifyUser("사진은 최대 10장까지 선택하세요.");
+                picker.onReceiveValue(null);
+            } else if(clip!=null) {
+                java.util.List<Uri> files=new java.util.ArrayList<>();
+                for(int i=0;i<clip.getItemCount();i++) {
+                    Uri image=clip.getItemAt(i).getUri();
+                    if(image!=null && "content".equals(image.getScheme())) files.add(image);
+                }
+                picker.onReceiveValue(files.isEmpty()?null:files.toArray(new Uri[0]));
+            } else picker.onReceiveValue(uri == null ? null : new Uri[]{uri});
+            multiple=false;
             picker = null;
         }
         if (code == EXCEL) {

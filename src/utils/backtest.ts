@@ -64,6 +64,7 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 // One paired observation per draw, not per ticket. Two-sided normal approximation.
 export function compare(scores: number[], baseline: number[]) {
   const n = scores.length
+  if (n===1) return {delta:(scores[0]!-baseline[0]!)/samples, margin:0, significant:false}
   const differences = scores.map((v, i) => (v - baseline[i]!) / samples)
   const delta = sum(differences) / n
   const se = Math.sqrt(sum(differences.map(d => (d - delta) ** 2)) / (n * (n - 1)))
@@ -75,7 +76,7 @@ export function compare(scores: number[], baseline: number[]) {
 export function backtest(draws: LottoDraw[] | PensionDraw[]) {
   if (draws.length < 102) throw Error('백테스트에 필요한 회차가 부족합니다.')
   const tuning: number[][] = []
-  const rows = STRATEGIES.map(({ id }) => ({ id, scores: [] as number[], ranks: Array<number>(9).fill(0) }))
+  const rows = STRATEGIES.map(({ id }) => ({ id, replay:"", scores: [] as number[], ranks: Array<number>(9).fill(0) }))
   for (let i = 100; i < draws.length; i++) {
     const prediction = simulateRound(draws.slice(i - 100, i), selectWeights(tuning))
     const actual = draws[i]!
@@ -87,6 +88,8 @@ export function backtest(draws: LottoDraw[] | PensionDraw[]) {
     rows.forEach((row, j) => {
       const results = prediction.tickets[j]!.map(score)
       row.scores.push(sum(results.map(r => r.matches)))
+      // One base-36 match count (0..30) and five ranks per round.
+      row.replay+=row.scores[row.scores.length-1]!.toString(36)+results.map(r=>r.rank).join('')
       for (const { rank } of results) row.ranks[rank]!++
     })
     // Only after grading this round can its candidate scores influence the next one.
@@ -95,13 +98,13 @@ export function backtest(draws: LottoDraw[] | PensionDraw[]) {
   }
   const baseline = rows[0]!.scores
   const rounds = baseline.length
-  const results = rows.map(({ id, scores, ranks }) => {
+  const results = rows.map(({ id, scores, ranks, replay }) => {
     const trend = []
     for (let i = 0; i < rounds; i += 25) {
       const segment = scores.slice(i, i + 25)
       trend.push(sum(segment) / (segment.length * samples))
     }
-    return { id, ranks, trend, mean: sum(scores) / (rounds * samples), ...compare(scores, baseline) }
+    return { id, replay, ranks, trend, mean: sum(scores) / (rounds * samples), ...compare(scores, baseline) }
   })
   return { start: draws[100]!.round, end: draws[draws.length - 1]!.round, rounds, samples, results, weights: selectWeights(tuning) }
 }

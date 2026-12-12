@@ -189,13 +189,14 @@ public final class RefreshJob extends JobService {
                 }
                 if (!permitted(c)) continue;
                 if (type.equals("draw")) {
-                    notify(c,key,Draws.label(game)+" "+round+"회 추첨 결과",Draws.numbers(rows.getJSONObject(round-1)));
+                    notify(c,key,Draws.label(game)+" "+round+"회 추첨 결과",Draws.numbers(rows.getJSONObject(round-1)),openDraw(c,game,round));
                 } else {
                     if (p.getBoolean("paused",false)) continue;
                     int wins = next.countWins(game,after,tickets);
                     if (wins > 0) {
-                        if (p.getBoolean("appLock",false)) notify(c,key,"행운번호","앱에서 새 소식을 확인하세요.");
-                        else notify(c,key,Draws.label(game)+" 당첨 "+wins+"장","내 복권에서 당첨 내역을 확인하세요.");
+                        PendingIntent link=openDraw(c,game,next.latestWin(game,after,tickets));
+                        if (p.getBoolean("appLock",false)) notify(c,key,"행운번호","앱에서 새 소식을 확인하세요.",link);
+                        else notify(c,key,Draws.label(game)+" 당첨 "+wins+"장","최근 당첨 회차를 확인하세요.",link);
                     }
                 }
                 if (!p.edit().putInt(key,round).remove(deadline).commit()) throw new JSONException("Unable to save notification progress");
@@ -209,11 +210,19 @@ public final class RefreshJob extends JobService {
         return PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
     }
-    @android.annotation.SuppressLint("MissingPermission")
+    static PendingIntent openDraw(Context c,String game,int round) {
+        return PendingIntent.getActivity(c,("lotto".equals(game)?10000:20000)+round,
+            new Intent(c,MainActivity.class).putExtra("drawGame",game).putExtra("drawRound",round)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
+    }
     static void notify(Context c,String key,String title,String text) {
+        notify(c,key,title,text,open(c));
+    }
+    @android.annotation.SuppressLint("MissingPermission")
+    private static void notify(Context c,String key,String title,String text,PendingIntent link) {
         if (!permitted(c)) return;
         Notification n = new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.notice)
-                .setContentTitle(title).setContentText(text).setContentIntent(open(c)).setOnlyAlertOnce(false)
+                .setContentTitle(title).setContentText(text).setContentIntent(link).setOnlyAlertOnce(false)
                 .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
         c.getSystemService(NotificationManager.class).notify(key,1,n);
     }
