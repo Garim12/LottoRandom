@@ -1,7 +1,7 @@
 import type { LotteryTab } from '../types/lottery'
 import { parseCode, type Checked, totals } from './ledger'
 
-export function receipt(text: string) {
+export function receipt(text: string):{game:LotteryTab,codes:string[],round:number,date:string,quality?:string} {
   const clean = text.normalize('NFKC').split(/\r?\n/).map(line=>{
     // Repair only digit-like glyphs within clearly labelled number fields.
     const label=line.match(/(?:[자수]\s*동|[1-5]\s*(?:조|GROUP))\s*/i)

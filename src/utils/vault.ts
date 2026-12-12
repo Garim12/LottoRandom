@@ -1,3 +1,4 @@
+import {validateExtras,type Extras} from './portable'
 import {strictFavorites} from '../composables/useLotteryStorage'
 import type {StoredLottery} from '../types/lottery'
 import { readBackup, type Purchase } from './ledger'
@@ -34,7 +35,7 @@ export async function seal(text: string, pass: string) {
   const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await derive(pass, salt), utf8.encode(text))
   return JSON.stringify({ version: 2, salt: encode(salt), iv: encode(iv), body: encode(new Uint8Array(body)) })
 }
-export async function openBook(text: string, pass: string):Promise<Book & {favorites?:StoredLottery[]}> {
+export async function openBook(text: string, pass: string):Promise<Book & {favorites?:StoredLottery[],extras?:Extras,skippedSettings?:boolean}> {
   const obj = JSON.parse(text)
   if (obj.version === 1) return parseBook(text)
   if (obj.version !== 2 || ![obj.salt, obj.iv, obj.body].every(v => typeof v === 'string')) throw Error()
@@ -44,6 +45,11 @@ export async function openBook(text: string, pass: string):Promise<Book & {favor
   const decoded=new TextDecoder().decode(body)
   const book=parseBook(decoded)
   const data=JSON.parse(decoded)
+  if('extras' in data){
+    const favorites=strictFavorites(data.favorites)
+    try{return {...book,favorites,extras:validateExtras(data.extras)}}
+    catch{return {...book,favorites,skippedSettings:true}}
+  }
   if(!('favorites' in data))return book
   return {...book,favorites:strictFavorites(data.favorites)}
 }

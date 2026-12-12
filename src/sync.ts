@@ -18,6 +18,8 @@ interface Android {
   refresh(): void
   tickets(text: string): void
   status(): string
+  restoreOptions(mask:number,lotto:number,pension:number,tickets:string,time:string,claims:boolean,data:string,updates:boolean,style:string):void
+  selectChannels(mask:number,lotto:number,pension:number,tickets:string):void
   alerts(draw: boolean, wins: boolean, lotto: number, pension: number, tickets: string): void
   lock(): void
   delivery(time: string): void

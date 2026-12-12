@@ -205,7 +205,7 @@ public final class MainActivity extends Activity {
             SharedPreferences p = RefreshJob.prefs(MainActivity.this);
             try {
                 return new JSONObject().put("draw",p.getBoolean("draw",false)).put("wins",p.getBoolean("wins",false))
-                    .put("locked",appLock.enabled()).put("time",p.getString("time",""))
+                    .put("channels",RefreshJob.channels(p)).put("locked",appLock.enabled()).put("time",p.getString("time",""))
                     .put("style",p.getString("style","green")).put("widgets",DrawWidget.styles(MainActivity.this))
                     .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
                     .put("scheduled",getSystemService(JobScheduler.class).getPendingJob(RefreshJob.ID) != null)
@@ -224,7 +224,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(MainActivity.this::changed);
         }
         @JavascriptInterface public void design(String style) {
-            if (!"green".equals(style) && !"paper".equals(style) && !"night".equals(style)) return;
+            if (!DrawWidget.custom(style) && !"green".equals(style) && !"paper".equals(style) && !"night".equals(style)) return;
             RefreshJob.prefs(MainActivity.this).edit().putString("style",style).apply();
             DrawWidget.update(getApplicationContext());
             runOnUiThread(MainActivity.this::changed);
@@ -259,6 +259,22 @@ public final class MainActivity extends Activity {
             return appLock.hidden()?"":target.getAndSet("");
         }
         @JavascriptInterface public void tickets(String text) { RefreshJob.mirror(MainActivity.this,text); }
+        @JavascriptInterface public void restoreOptions(int mask,int lotto,int pension,String tickets,String time,
+                boolean claims,String data,boolean updates,String style) {
+            if(appLock.hidden()||!Delivery.valid(time)||mask<0||mask>15)throw new IllegalStateException();
+            Context c=getApplicationContext();
+            RefreshJob.selectChannels(c,mask,lotto,pension,tickets);
+            if(!time.equals(RefreshJob.prefs(c).getString("time",""))) RefreshJob.setTime(c,time);
+            ClaimAlerts.save(c,claims,data);
+            ReleaseAlerts.enable(c,updates);
+            design(style);
+        }
+        @JavascriptInterface public void selectChannels(int mask,int lotto,int pension,String tickets) {
+            if(appLock.hidden())return;
+            RefreshJob.selectChannels(getApplicationContext(),mask,lotto,pension,tickets);
+            if(mask>0)budgetPermission();
+            runOnUiThread(MainActivity.this::changed);
+        }
         @JavascriptInterface public void alerts(boolean draw, boolean wins, int lotto, int pension, String tickets) {
             RefreshJob.configure(MainActivity.this,draw,wins,lotto,pension,tickets);
             if ((draw || wins) && Build.VERSION.SDK_INT >= 33 &&
