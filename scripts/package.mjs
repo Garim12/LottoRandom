@@ -6,6 +6,7 @@ const snapshot = { lotto: await json('lotto-history'), pension: await json('pens
 await writeFile('dist/results-v1.json', JSON.stringify(snapshot))
 
 const files = ['index.html', 'icon-192.png', 'icon-512.png', 'app.webmanifest',
+  ...(await readdir('dist/ocr')).map(f => 'ocr/' + f),
   ...(await readdir('dist/assets')).map(f => 'assets/' + f)]
 const template = await readFile('scripts/offline.js', 'utf8')
 const hash = createHash('sha256').update(template)

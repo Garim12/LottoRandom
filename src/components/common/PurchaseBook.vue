@@ -9,6 +9,9 @@ import { latestPurchaseDay, assess, choices, totals, breakdown, dayKST, parseCod
 import { commit, damaged, entries, latestBook } from '../../book'
 import { native } from '../../sync'
 import { seal, openBook } from '../../utils/vault'
+import ReceiptReader from './ReceiptReader.vue'
+import PersonalStats from './PersonalStats.vue'
+import type { receipt } from '../../utils/receipt'
 import QrScanner from './QrScanner.vue'
 
 const props = defineProps<{ game: LotteryTab, quick: boolean, entry?: StoredLottery }>()
@@ -51,6 +54,16 @@ const summary = computed(() => totals(checked.value))
 const stats = computed(() => breakdown(checked.value, by.value))
 const limit = ref(15)
 const money = (n: number) => n.toLocaleString('ko-KR') + '원'
+function readPhoto(data: ReturnType<typeof receipt>) {
+  if (!editing.value || continuous.value || (lines.value.trim() && !confirm('입력 중인 내용을 인식한 번호로 교체할까요?'))) return
+  scanner.value?.closeCamera()
+  kind.value = data.game
+  round.value = data.round
+  date.value = data.date
+  strategy.value = 'manual'
+  lines.value = data.codes.map(c => formatCode(data.game,c)).join('\n')
+  message.value = '사진에서 ' + data.codes.length + '장을 읽었어요. 누락된 줄이 없는지 장수와 번호를 확인하고 회차·날짜·금액을 맞춰 주세요.'
+}
 function scan(data: ReturnType<typeof parseQR>) {
   if (continuous.value) {
     if (data.round > nextDraw(data.game, Date.now()).round) { message.value = '회차가 올바르지 않아요.'; return }
@@ -171,10 +184,11 @@ async function restore(e: Event) {
       <button class="icon-button" :disabled="busy" aria-label="구매 기록 닫기" @click="back"><X /></button>
     </div>
     <p v-if="damaged" role="alert">기록을 읽을 수 없어요. 백업을 복원해 주세요.</p>
-    <button v-if="!editing" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR 스캔</button>
+    <button v-if="!editing" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR · 사진 인식</button>
     <form v-else class="book-card space-y-3" @submit.prevent="add">
       <label class="flex items-center gap-3"><input v-model="continuous" :disabled="!!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR 연속 스캔 · {{ queue.length }}개 담음</label>
       <QrScanner ref="scanner" :continuous="continuous" @scan="scan" />
+      <ReceiptReader v-if="!continuous" @read="readPhoto" />
       <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
       <template v-if="continuous">
         <p class="text-xs">한 번에 QR 50개까지 담아요. 같은 회차·번호 묶음은 한 번만 담아요. 구매일과 공통 금액을 확인하세요.</p>
@@ -220,6 +234,7 @@ async function restore(e: Event) {
       </div>
       <p v-if="summary.pending || summary.unknown" class="mt-3 text-xs">결과 대기 {{ summary.pending }}장 · 금액 미확인 {{ summary.unknown }}장도 구매액에 포함했어요.</p>
     </div>
+    <PersonalStats :rows="checked" />
     <div class="book-card">
       <div class="grid grid-cols-3 gap-1">
         <button v-for="(title, id) in {month:'월별', year:'연도별', strategy:'전략별'}" :key="id" class="selector-mode" :class="{ 'selector-mode-active': by === id }" :aria-pressed="by === id" @click="by = id">{{ title }}</button>

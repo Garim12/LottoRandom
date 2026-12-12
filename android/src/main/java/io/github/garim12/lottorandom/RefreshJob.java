@@ -6,6 +6,7 @@ import android.content.*;
 import android.os.*;
 import org.json.*;
 import java.io.*;
+import java.time.ZoneId;
 import java.net.*;
 import java.util.concurrent.*;
 import javax.net.ssl.HttpsURLConnection;
@@ -84,7 +85,7 @@ public final class RefreshJob extends JobService {
                 if (!prefs(c).edit().putString("snapshot",text)
                         .putInt("latestlotto",next.rows("lotto").length())
                         .putInt("latestpension",next.rows("pension").length()).commit()) throw new IOException();
-                sendResults(c, next);
+                pending(c,next,false);
             }
             DrawWidget.render(c,next);
             sync = "공개 이력 확인 완료";
@@ -106,6 +107,11 @@ public final class RefreshJob extends JobService {
                 }
                 edit.putBoolean(type,enabled);
             }
+            if (!wins) edit.remove("duewinslotto").remove("duewinspension");
+            if (!draw) edit.remove("duedrawlotto").remove("duedrawpension");
+            if (!wins && !draw) {
+                c.getSystemService(AlarmManager.class).cancel(alarm(c));
+            }
             if (!wins) edit.remove("tickets").remove("paused");
             else setTickets(edit,tickets);
             edit.apply();
@@ -121,9 +127,11 @@ public final class RefreshJob extends JobService {
         synchronized (lock) {
             SharedPreferences p = prefs(c);
             if (p.getBoolean("wins",false)) {
+                boolean retry = p.getBoolean("paused",false) && text != null && !text.isEmpty();
                 SharedPreferences.Editor edit = p.edit();
                 setTickets(edit,text);
                 edit.apply();
+                if (retry) worker.execute(() -> deliverCached(c.getApplicationContext(),false));
             }
         }
     }
@@ -132,9 +140,31 @@ public final class RefreshJob extends JobService {
         NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
         return manager.areNotificationsEnabled() && channel != null && channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
-    private static void sendResults(Context c, Draws next) throws JSONException {
+    private static PendingIntent alarm(Context c) {
+        return PendingIntent.getBroadcast(c,722,new Intent(c,DeliveryReceiver.class),PendingIntent.FLAG_IMMUTABLE);
+    }
+    static void clearPersonal(Context c) {
+        for (String game : Draws.GAMES) c.getSystemService(NotificationManager.class).cancel("wins"+game,1);
+    }
+    static void setTime(Context c,String time) {
+        synchronized (lock) {
+            SharedPreferences.Editor editor = prefs(c).edit().putString("time",time);
+            for (String game : Draws.GAMES) editor.remove("duedraw"+game).remove("duewins"+game);
+            editor.apply();
+            c.getSystemService(AlarmManager.class).cancel(alarm(c));
+        }
+        worker.execute(() -> deliverCached(c,false));
+    }
+    static void deliverCached(Context c,boolean changed) {
+        try {
+            synchronized (lock) { pending(c,current(c),changed); }
+        } catch (Exception ignored) { /* retry with next sync */ }
+    }
+    private static void pending(Context c,Draws next,boolean changed) throws JSONException {
         SharedPreferences p = prefs(c);
-        if (!permitted(c)) return;
+        long now = System.currentTimeMillis();
+        String time = p.getString("time","");
+        long earliest = Long.MAX_VALUE;
         JSONArray tickets = new JSONArray(p.getString("tickets","[]"));
         for (String game : Draws.GAMES) {
             JSONArray rows = next.rows(game);
@@ -143,16 +173,34 @@ public final class RefreshJob extends JobService {
                 String key = type+game;
                 int after = p.getInt(key,round);
                 if (!p.getBoolean(type,false) || after >= round) continue;
+                // Deadlines are per channel and game. A paused win must not release another result early.
+                String deadline = "due"+key;
+                long due = p.getLong(deadline,0);
+                if (due == 0 || (changed && due > now)) {
+                    due = Delivery.due(time,now,ZoneId.systemDefault());
+                    p.edit().putLong(deadline,due).apply();
+                }
+                if (due > now) {
+                    earliest = Math.min(earliest,due);
+                    continue;
+                }
+                if (!permitted(c)) continue;
                 if (type.equals("draw")) {
                     notify(c,key,Draws.label(game)+" "+round+"회 추첨 결과",Draws.numbers(rows.getJSONObject(round-1)));
                 } else {
                     if (p.getBoolean("paused",false)) continue;
                     int wins = next.countWins(game,after,tickets);
-                    if (wins > 0) notify(c,key,Draws.label(game)+" 당첨 "+wins+"장","내 복권에서 당첨 내역을 확인하세요.");
+                    if (wins > 0) {
+                        if (p.getBoolean("appLock",false)) notify(c,key,"행운번호","앱에서 새 소식을 확인하세요.");
+                        else notify(c,key,Draws.label(game)+" 당첨 "+wins+"장","내 복권에서 당첨 내역을 확인하세요.");
+                    }
                 }
-                p.edit().putInt(key,round).apply();
+                if (!p.edit().putInt(key,round).remove(deadline).commit()) throw new JSONException("Unable to save notification progress");
             }
         }
+        AlarmManager manager = c.getSystemService(AlarmManager.class);
+        if (earliest == Long.MAX_VALUE) manager.cancel(alarm(c));
+        else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,earliest,alarm(c));
     }
     static PendingIntent open(Context c) {
         return PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class)
