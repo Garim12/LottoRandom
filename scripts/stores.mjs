@@ -1,7 +1,9 @@
-// Release-time import only. Pass the government CSV converted to JSON, followed by
-// store-map-data.json and store-map-all.json from lottodraw.kr (see README).
-import { readFile,writeFile } from 'node:fs/promises'
-const [sales,winners,others] = await Promise.all(process.argv.slice(2).map(async path=>JSON.parse(await readFile(path,'utf8'))))
+import { readFile,writeFile,rename } from 'node:fs/promises'
+import { officialStores } from './store-source.mjs'
+import { checkDirectory } from '../src/utils/shops.ts'
+const target = 'src/data/stores.json'
+const previous = JSON.parse(await readFile(target,'utf8'))
+const { date,sales,winners,others } = await officialStores()
 const points = new Map(), listings = new Map()
 const key = (name,region,district) => [name.replace(/\s/g,'').toLowerCase(),region,region==='세종'?'':district].join('|')
 function add(name,id,district,lat,lng,regions) {
@@ -29,8 +31,11 @@ for (const [k,matches] of listings) {
   const [name,address,flags] = [...matches.values()][0]
   if ([1,2,3].includes(flags)) shops.push([name,address,...position,flags])
 }
-const counts = [1,2].map(flag=>shops.filter(s=>s[4]&flag).length)
-const provinces = '서울 부산 대구 인천 광주 대전 울산 세종 경기 강원 충북 충남 전북 전남 경북 경남 제주'.split(' ')
-if (Math.min(...counts)<5000 || provinces.some(p=>shops.filter(s=>s[1].startsWith(p+' ')).length < (p==='세종'?10:50))) throw Error('판매점 누락')
-await writeFile('src/data/stores.json',JSON.stringify({date:'2026-08-20',shops}))
-console.log(shops.length,counts)
+const directory = {date,coordinates:[winners.updated,others.updated],shops}
+checkDirectory(directory,previous)
+const json=JSON.stringify(directory)
+if (json!==JSON.stringify(previous)) {
+  await writeFile(target+'.tmp',json)
+  await rename(target+'.tmp',target)
+}
+console.log('판매점 검증 완료',date,directory.coordinates,shops.length)

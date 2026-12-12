@@ -6,7 +6,9 @@ import { nextDraw, pensionTickets } from '../../utils/results'
 import { histories } from '../../utils/histories'
 import { randomId } from '../../utils/random'
 import { latestPurchaseDay, assess, choices, totals, breakdown, dayKST, parseCode, parseQR, formatCode, type Purchase, type Strategy } from '../../utils/ledger'
-import { commit, damaged, entries, latestBook } from '../../book'
+import TicketHistory from "./TicketHistory.vue"
+import { budgetWarnings } from "../../utils/insights"
+import { budgets,commit, damaged, entries, latestBook } from '../../book'
 import { native } from '../../sync'
 import { seal, openBook } from '../../utils/vault'
 import ReceiptReader from './ReceiptReader.vue'
@@ -85,6 +87,15 @@ function scan(data: ReturnType<typeof parseQR>) {
   lines.value = data.codes.map(c => formatCode(data.game, c)).join('\n')
   message.value = '회차와 번호를 확인하고 구매일을 맞춰 주세요. 이전 회차는 추첨일로 채웠어요.'
 }
+function record(after:Purchase[]) {
+  const warnings=budgetWarnings(entries.value,after,budgets.value)
+  if (warnings.length) {
+    const text=warnings.map(w=>w.month+' 예산 '+money(w.limit)+' · 저장 후 '+money(w.over)+' 초과').join('\n')
+    if (!confirm(text+'\n지출을 확인하고 구매 기록을 저장할까요?')) return false
+  }
+  commit(after)
+  return true
+}
 function add() {
   try {
     if (continuous.value) {
@@ -96,7 +107,7 @@ function add() {
       })
       const seen = new Set(entries.value.map(t => [t.game,t.round,t.code].join()))
       if (rows.some(t => seen.has([t.game,t.round,t.code].join())) && !confirm('기존 구매와 겹치는 번호도 추가 구매로 기록할까요?')) return
-      commit([...rows, ...entries.value])
+      if (!record([...rows, ...entries.value])) return
       filter.value = 'all'
       message.value = rows.length + '장을 한 번에 저장했어요.'
       queue.value = []
@@ -113,7 +124,7 @@ function add() {
       code, strategy: strategy.value, cost: cost.value }))
     const latest = latestPurchaseDay(kind.value, round.value)
     if (date.value > latest) throw Error('구매일은 ' + latest + '까지 선택할 수 있어요.')
-    commit([...rows, ...entries.value])
+    if (!record([...rows, ...entries.value])) return
     lines.value = ''
     strategy.value = 'manual'
     editing.value = false
@@ -131,7 +142,7 @@ function correctDate(p: Purchase, event: Event) {
   const date = input.value
   try {
     if (!date || date > latestPurchaseDay(p.game, p.round)) throw Error('구매일을 확인해 주세요.')
-    commit(entries.value.map(e => e.id === p.id ? { ...e, date } : e))
+    if (!record(entries.value.map(e => e.id === p.id ? { ...e, date } : e))) { input.value=p.date; return }
     message.value = '구매일을 수정했어요.'
   } catch (e) { input.value = p.date; message.value = (e as Error).message }
 }
@@ -189,7 +200,7 @@ async function restore(e: Event) {
     <form v-else class="book-card space-y-3" @submit.prevent="add">
       <label class="flex items-center gap-3"><input v-model="continuous" :disabled="!!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR 연속 스캔 · {{ queue.length }}개 담음</label>
       <QrScanner ref="scanner" :continuous="continuous" @scan="scan" />
-      <ReceiptReader v-if="!continuous" @read="readPhoto" />
+      <ReceiptReader v-if="!continuous" @read="readPhoto" @qr="scan" />
       <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
       <template v-if="continuous">
         <p class="text-xs">한 번에 QR 50개까지 담아요. 같은 회차·번호 묶음은 한 번만 담아요. 구매일과 공통 금액을 확인하세요.</p>
@@ -259,6 +270,7 @@ async function restore(e: Event) {
           <label v-if="p.date > latestPurchaseDay(p.game, p.round)" class="block text-amber-700 dark:text-amber-300">구매일 수정 필요
             <input type="date" :value="p.date" :max="latestPurchaseDay(p.game, p.round)" @change="correctDate(p, $event)" />
           </label>
+          <TicketHistory :item="p" :rows="checked" />
           <p>{{ choices.find(c => c.id === p.strategy)?.name }}</p>
           <p class="font-bold text-emerald-700 dark:text-emerald-300">{{ p.rank === null ? '결과 대기' : p.rank === 0 ? '미당첨' : (p.rank === 8 ? '보너스' : p.rank + '등') + ' · ' + (p.prize === null ? '금액 미확인' : money(p.prize)) }}</p>
         </div>

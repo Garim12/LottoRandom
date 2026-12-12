@@ -41,12 +41,20 @@ jobs:
       - name: Fetch and validate official draw histories
         id: update
         run: npm run data:update:all
+      - name: Refresh store directory when draw data is available
+        if: steps.update.outputs.deferred != 'true' && (github.event_name != 'schedule' || github.event.schedule == '17 13,23 * * *')
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          if ! timeout 90s npm run stores:update; then
+            echo "::warning::판매점 갱신 실패. 마지막 정상 목록을 사용합니다."
+          fi
       - run: npm run build
       - run: npm run test
       - name: Commit validated history changes
         if: steps.update.outputs.deferred != 'true'
         run: |
-          git add src/data/lotto-history.json src/data/pension-history.json src/data/backtests.json
+          git add src/data/lotto-history.json src/data/pension-history.json src/data/backtests.json src/data/stores.json
           if ! git diff --cached --quiet; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

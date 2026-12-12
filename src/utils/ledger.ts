@@ -89,7 +89,7 @@ export function readBackup(json: string): Purchase[] {
   })
 }
 
-const pensionPrizes = [0, 1680000000, 120000000, 1000000, 100000, 50000, 5000, 1000, 120000000]
+export const pensionPrizes = [0, 1680000000, 120000000, 1000000, 100000, 50000, 5000, 1000, 120000000]
 export function assess(p: Purchase) {
   const draw = histories[p.game].draws[p.round - 1]
   if (!draw || draw.round !== p.round) return { ...p, rank: null, prize: null }

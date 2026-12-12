@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
+import WebUpdate from './components/common/WebUpdate.vue'
+import { native } from './sync'
 import QuickGuide from './components/common/QuickGuide.vue'
 import Dashboard from './components/common/Dashboard.vue'
 import Preferences from './components/common/Preferences.vue'
@@ -22,6 +24,7 @@ import { useToast } from './composables/useToast'
 import { copyText } from './utils/clipboard'
 import type { LotteryTab, PensionTicket, StoredLottery } from './types/lottery'
 
+const production=import.meta.env.PROD
 const guideKey = 'lotto-random:guide:v1'
 const guide = ref(false)
 try { guide.value = !localStorage.getItem(guideKey) } catch { /* available in settings */ }
@@ -114,6 +117,7 @@ function clearConfirmed() {
           </button>
         </div>
       </nav>
+      <WebUpdate v-if="!native && production" />
       <Dashboard v-if="mode==='home'" @generate="page('generate')" @scan="page('book', undefined, true)" />
       <Preferences @guide="guide=true" v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
       <PurchaseBook ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />

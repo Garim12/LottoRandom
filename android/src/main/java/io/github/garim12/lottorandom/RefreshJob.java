@@ -32,6 +32,7 @@ public final class RefreshJob extends JobService {
     @Override public boolean onStartJob(JobParameters p) {
         task = worker.submit(() -> {
             boolean success = refresh(getApplicationContext());
+            if (!Thread.currentThread().isInterrupted()) ReleaseAlerts.check(getApplicationContext());
             if (!Thread.currentThread().isInterrupted()) jobFinished(p,!success);
         });
         return true;

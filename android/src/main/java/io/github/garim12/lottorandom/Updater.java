@@ -38,7 +38,7 @@ final class Updater {
         show("GitHub에서 확인 중…");
         new Thread(() -> {
             try {
-                String json = RefreshJob.fetch("https://api.github.com/repos/Garim12/LottoRandom/releases/latest");
+                String json = RefreshJob.fetch(ReleaseAlerts.URL);
                 Release r = Release.parse(json,version());
                 activity.runOnUiThread(() -> {
                     if (!active()) return;

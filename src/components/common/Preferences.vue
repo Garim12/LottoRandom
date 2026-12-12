@@ -5,7 +5,7 @@ import { damaged, ticketData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
 defineEmits<{ theme: [], book: [], guide: [] }>()
-const status = ref({ draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string}[] })
+const status = ref({ updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string}[] })
 const designs = [
   {key:'green',label:'포레스트',color:'bg-emerald-900 text-white'},
   {key:'paper',label:'크림',color:'bg-amber-50 text-emerald-950'},
@@ -88,6 +88,11 @@ function toggle(field: 'draw'|'wins') {
       </article>
       <article>
         <h2>앱 업데이트 · v{{ status.version }}</h2>
+        <label class="flex min-h-12 items-center justify-between font-bold">새 버전 알림
+          <input type="checkbox" class="size-6 accent-emerald-700" :checked="status.updates" @change="native?.releaseAlerts(!status.updates)"/>
+        </label>
+        <p>알림을 켜면 하루 한 번 새 버전을 확인하고, 새 APK가 공개되면 버전별로 한 번 알려드려요. 설치는 직접 선택해요. Android의 ‘추첨 결과와 당첨’ 알림 채널을 함께 사용해요.</p>
+        <p v-if="status.updates && !status.granted">기기 설정에서 앱 알림을 허용하세요.</p>
         <p>GitHub Releases에서 버전을 확인하고 동의하면 APK를 내려받아요. 서명을 확인한 뒤 Android 설치 화면에서 직접 업데이트하세요.</p>
         <button class="secondary-button" @click="native.update()">새 버전 확인</button>
         <p role="status">{{ status.update }}</p>
