@@ -2,6 +2,7 @@ export interface LottoDraw {
   round: number
   date: string
   numbers: number[]
+  prizes?: number[]
   bonus: number
 }
 
@@ -24,6 +25,8 @@ export function validateHistory(value: unknown): LottoHistory {
       typeof draw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(draw.date) ||
       !Number.isFinite(Date.parse(draw.date)) || new Date(draw.date).toISOString().slice(0, 10) !== draw.date ||
       !Array.isArray(draw.numbers) || draw.numbers.length !== 6 || new Set(draw.numbers).size !== 6 ||
+      (draw.prizes !== undefined && (!Array.isArray(draw.prizes) || draw.prizes.length !== 5 ||
+        draw.prizes.some(amount => !Number.isSafeInteger(amount) || amount < 0 || amount > 1e12))) ||
       !Number.isInteger(draw.bonus) || draw.bonus < 1 || draw.bonus > 45 || draw.numbers.includes(draw.bonus) ||
       draw.numbers.some((number) => !Number.isInteger(number) || number < 1 || number > 45) ||
       (index > 0 && (draw.round !== history.draws[index - 1]!.round + 1 || draw.date <= history.draws[index - 1]!.date))) {

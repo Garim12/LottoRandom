@@ -9,22 +9,22 @@ import { DEFAULT_STRATEGY_WEIGHTS, strategyPlan, summarizeHistory, trainLottoMod
 import { defaultLottoFilters, formatLotto, generateLottoGames, regenerateLottoGame } from '../../utils/lotto'
 import type { GameCount, LottoSelection } from '../../types/lottery'
 
+import type { Strategy } from '../../utils/ledger'
 const props = defineProps<{ restore: number[] | null }>()
 const emit = defineEmits<{
   copy: [text: string]
   save: [numbers: number[]]
-  remember: [numbers: number[]]
+  remember: [numbers: number[], choice: Strategy]
   notify: [message: string, tone: 'error' | 'info']
 }>()
 const count = ref<GameCount>(5)
 const mode = ref<'random' | 'spread' | 'filtered' | 'strategies'>('random')
-const history = histories.lotto
 const strategy = ref<StrategyId>('random')
 const historyWindow = ref(100)
 const customWeights = ref<StrategyWeights>({ ...DEFAULT_STRATEGY_WEIGHTS })
-const draws = computed(() => historyWindow.value ? history.draws.slice(-historyWindow.value) : history.draws)
+const draws = computed(() => historyWindow.value ? histories.lotto.draws.slice(-historyWindow.value) : histories.lotto.draws)
 const historyStats = computed(() => summarizeHistory(draws.value))
-const model = computed(() => mode.value === 'strategies' && (strategy.value === 'ml' || strategy.value === 'custom') ? trainLottoModel(draws.value) : null)
+const model = computed(() => mode.value === 'strategies' && ['ml', 'custom', 'ensemble'].includes(strategy.value) ? trainLottoModel(draws.value) : null)
 const spread = ref(false)
 const filters = ref(defaultLottoFilters())
 const showAnalysis = ref(false)
@@ -41,11 +41,12 @@ watch(() => props.restore, (numbers) => {
   count.value = 1
 }, { immediate: true })
 
+const choice = computed(() => mode.value === 'strategies' ? strategy.value : mode.value)
 function generate() {
   try {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value) : { filters: activeFilters.value }
     games.value = generateLottoGames(count.value, selection.value, useSpread.value, plan.filters, plan.rules)
-    games.value.forEach((numbers) => emit('remember', [...numbers]))
+    games.value.forEach((numbers) => emit('remember', [...numbers], choice.value))
   } catch (error) {
     emit('notify', error instanceof Error ? error.message : '번호를 생성하지 못했습니다.', 'error')
   }
@@ -55,7 +56,7 @@ function regenerate(index: number) {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value) : { filters: activeFilters.value }
     const numbers = regenerateLottoGame(games.value, index, selection.value, useSpread.value, plan.filters, plan.rules)
     games.value[index] = numbers
-    emit('remember', [...numbers])
+    emit('remember', [...numbers], choice.value)
   } catch (error) {
     emit('notify', error instanceof Error ? error.message : '번호를 생성하지 못했습니다.', 'error')
   }
@@ -91,9 +92,9 @@ function selectMode(value: typeof mode.value) {
             <button type="button" class="count-button" :class="mode === 'random' ? 'count-button-active' : ''" :aria-pressed="mode === 'random'" @click="selectMode('random')">기본 무작위</button>
             <button type="button" class="count-button" :class="mode === 'spread' ? 'count-button-active' : ''" :aria-pressed="mode === 'spread'" @click="selectMode('spread')">게임 간 분산</button>
             <button type="button" class="count-button" :class="mode === 'filtered' ? 'count-button-active' : ''" :aria-pressed="mode === 'filtered'" @click="selectMode('filtered')">조건 생성</button>
-            <button type="button" class="count-button" :class="mode === 'strategies' ? 'count-button-active' : ''" :aria-pressed="mode === 'strategies'" @click="selectMode('strategies')">10가지 전략</button>
+            <button type="button" class="count-button" :class="mode === 'strategies' ? 'count-button-active' : ''" :aria-pressed="mode === 'strategies'" @click="selectMode('strategies')">15가지 전략</button>
           </div>
-          <p id="lotto-mode-help" class="mt-3 text-xs leading-5 text-emerald-100" aria-live="polite">{{ mode === 'strategies' ? '통계·수열·로컬 학습 등 10가지 방식으로 조합을 만들어요. 선택 방식마다 다른 번호 선호도나 조건을 적용해요.' : mode === 'filtered' ? '합계·홀짝·연속 번호·구간 조건을 만족하는 조합을 찾아요. 번호 고정·제외도 함께 적용돼요.' : mode === 'spread' ? '고정·제외 조건을 지키며 덜 사용한 번호부터 골라요. 1게임에는 분산 효과가 없고, 조건이 좁으면 번호가 겹칠 수 있어요.' : '조건에 맞는 조합을 무작위로 만들고, 완전히 같은 게임은 제외해요.' }} 당첨 확률을 높이는 기능은 아닙니다.</p>
+          <p id="lotto-mode-help" class="mt-3 text-xs leading-5 text-emerald-100" aria-live="polite">{{ mode === 'strategies' ? '통계·수열·로컬 학습 등 15가지 방식으로 조합을 만들어요. 선택 방식마다 다른 번호 선호도나 조건을 적용해요.' : mode === 'filtered' ? '합계·홀짝·연속 번호·구간 조건을 만족하는 조합을 찾아요. 번호 고정·제외도 함께 적용돼요.' : mode === 'spread' ? '고정·제외 조건을 지키며 덜 사용한 번호부터 골라요. 1게임에는 분산 효과가 없고, 조건이 좁으면 번호가 겹칠 수 있어요.' : '조건에 맞는 조합을 무작위로 만들고, 완전히 같은 게임은 제외해요.' }} 당첨 확률을 높이는 기능은 아닙니다.</p>
           <LottoStrategies v-if="mode === 'strategies'" v-model:strategy="strategy" v-model:window="historyWindow" v-model:weights="customWeights" :draws="draws" :stats="historyStats" :model="model" />
           <fieldset v-if="mode === 'filtered'" class="mt-4 rounded-2xl border border-white/20 p-4">
             <legend class="px-2 text-sm font-bold">조합 조건</legend>

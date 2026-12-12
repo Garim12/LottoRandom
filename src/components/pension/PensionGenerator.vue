@@ -10,15 +10,16 @@ import { DEFAULT_STRATEGY_WEIGHTS, type StrategyId, type StrategyWeights } from 
 import { histories } from '../../utils/histories'
 import type { PensionOptions, PensionSet as PensionSetType, PensionTicket as PensionTicketType, StoredLottery } from '../../types/lottery'
 
+import type { Strategy } from '../../utils/ledger'
 const props = defineProps<{ restore: StoredLottery | null }>()
 const emit = defineEmits<{
   copy: [text: string]
   saveSingle: [ticket: PensionTicketType]
   saveSet: [number: string]
   saveSpread: [tickets: PensionTicketType[]]
-  rememberSingle: [ticket: PensionTicketType]
-  rememberSet: [number: string]
-  rememberSpread: [tickets: PensionTicketType[]]
+  rememberSingle: [ticket: PensionTicketType, choice: Strategy]
+  rememberSet: [number: string, choice: Strategy]
+  rememberSpread: [tickets: PensionTicketType[], choice: Strategy]
   notify: [message: string]
 }>()
 const mode = ref<'single' | 'set' | 'spread'>('single')
@@ -27,10 +28,9 @@ const filters = ref(defaultPensionFilters())
 const strategy = ref<StrategyId>('random')
 const historyWindow = ref(100)
 const customWeights = ref<StrategyWeights>({ ...DEFAULT_STRATEGY_WEIGHTS })
-const history = histories.pension
-const draws = computed(() => historyWindow.value ? history.draws.slice(-historyWindow.value) : history.draws)
+const draws = computed(() => historyWindow.value ? histories.pension.draws.slice(-historyWindow.value) : histories.pension.draws)
 const stats = computed(() => summarizePensionHistory(draws.value))
-const model = computed(() => method.value === 'strategies' && ['ml', 'custom'].includes(strategy.value) ? trainPensionModel(draws.value) : null)
+const model = computed(() => method.value === 'strategies' && ['ml', 'custom', 'ensemble'].includes(strategy.value) ? trainPensionModel(draws.value) : null)
 const freshSelection = () => ({ group: null as number | null, fixedDigits: Array<number | null>(6).fill(null), excludedDigits: [] as number[] })
 const selection = ref(freshSelection())
 const showAnalysis = ref(false)
@@ -64,21 +64,22 @@ watch(() => props.restore, (item) => {
 function makeSingle() {
   safely(() => {
     ticket.value = generatePensionNumber(options())
-    emit('rememberSingle', { ...ticket.value })
+    emit('rememberSingle', { ...ticket.value }, choice.value)
   })
 }
 function makeSet() {
   safely(() => {
     set.value = generatePensionSet(options())
-    emit('rememberSet', set.value.number)
+    emit('rememberSet', set.value.number, choice.value)
   })
 }
 function makeSpread() {
   safely(() => {
     spread.value = generatePensionSpread(options())
-    emit('rememberSpread', spread.value.map((ticket) => ({ ...ticket })))
+    emit('rememberSpread', spread.value.map((ticket) => ({ ...ticket })), choice.value)
   })
 }
+const choice = computed(() => method.value === 'strategies' ? strategy.value : method.value === 'random' && mode.value === 'spread' ? 'spread' : method.value)
 function generate() {
   if (mode.value === 'single') makeSingle()
   else if (mode.value === 'set') makeSet()
@@ -88,14 +89,14 @@ function changeGroup() {
   if (!ticket.value) return
   safely(() => {
     ticket.value = regenerateGroup(ticket.value!, options())
-    emit('rememberSingle', { ...ticket.value })
+    emit('rememberSingle', { ...ticket.value }, choice.value)
   })
 }
 function changeDigits() {
   if (!ticket.value) return
   safely(() => {
     ticket.value = { ...ticket.value!, number: generatePensionDigits(options()) }
-    emit('rememberSingle', { ...ticket.value })
+    emit('rememberSingle', { ...ticket.value }, choice.value)
   })
 }
 function changeSetDigits() {
@@ -135,7 +136,7 @@ function saveCurrent() {
             </div>
             <p id="pension-mode-help" class="mt-3 text-xs leading-5 text-violet-100" aria-live="polite">{{ mode === 'spread' ? '끝자리가 서로 다른 5장을 만들어요. 조는 중복될 수 있어요. 당첨 결과를 분산하는 방식이며, 같은 장수의 1등 확률이나 기대 당첨금을 높이지 않아요.' : mode === 'set' ? '같은 6자리 번호를 1~5조로 만들어요. 당첨 시 여러 장이 함께 맞는 구성이에요.' : '1~5조와 000000~999999 사이의 번호를 무작위로 만들어요.' }}</p>
             <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="연금복권 번호 선택 방식">
-              <button v-for="item in ([['random', '기본 무작위'], ['filtered', '조건 생성'], ['strategies', '10가지 전략']] as const)" :key="item[0]" type="button" class="count-button" :class="method === item[0] ? 'count-button-active' : ''" :aria-pressed="method === item[0]" @click="method = item[0]">{{ item[1] }}</button>
+              <button v-for="item in ([['random', '기본 무작위'], ['filtered', '조건 생성'], ['strategies', '15가지 전략']] as const)" :key="item[0]" type="button" class="count-button" :class="method === item[0] ? 'count-button-active' : ''" :aria-pressed="method === item[0]" @click="method = item[0]">{{ item[1] }}</button>
             </div>
             <fieldset v-if="method === 'filtered'" class="mt-4 rounded-2xl border border-white/20 p-4">
               <legend class="px-2 text-sm font-bold">연금복권 조합 조건</legend>

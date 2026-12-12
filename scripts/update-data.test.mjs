@@ -16,7 +16,7 @@ describe.each(games)('$name history updater', ({ name, source, run }) => {
   const draw = (round) => ({
     round,
     date: new Date(Date.UTC(2024, 0, 1 + (round - 1) * 7)).toISOString().slice(0, 10),
-    ...(name === 'lotto' ? { bonus: 13, numbers: [1, 2, 3, 4, 5, 6] } : { group: 1, number: '001122', bonus: '010019' }),
+    ...(name === 'lotto' ? { prizes: [5000000000, 50000000, 1300000, 50000, 5000], bonus: 13, numbers: [1, 2, 3, 4, 5, 6] } : { group: 1, number: '001122', bonus: '010019' }),
   })
   let previous
   let request
@@ -25,6 +25,7 @@ describe.each(games)('$name history updater', ({ name, source, run }) => {
     request.mockResolvedValueOnce(new Response(`<input id="opt_val" value="${latest}">`))
     const rows = draws.map((entry) => name === 'lotto'
       ? { ltEpsd: entry.round, bnsWnNo: entry.bonus, ltRflYmd: entry.date.replaceAll('-', ''),
+          ...Object.fromEntries(entry.prizes.map((amount, i) => [`rnk${i+1}WnAmt`, amount])),
           ...Object.fromEntries(entry.numbers.map((number, index) => [`tm${index + 1}WnNo`, number])) }
       : { psltEpsd: entry.round, psltRflYmd: entry.date.replaceAll('-', ''),
           wnBndNo: String(entry.group), wnRnkVl: entry.number, bnsRnkVl: entry.bonus })
@@ -112,6 +113,14 @@ describe.each(games)('$name history updater', ({ name, source, run }) => {
     expect(wait.mock.calls).toEqual([[5_000], [10_000]])
     expect(writeFile).not.toHaveBeenCalled()
     expect(rename).not.toHaveBeenCalled()
+  })
+
+  if (name === 'lotto') it('rejects incomplete prize rows before writing', async () => {
+    const entry = draw(61)
+    entry.prizes.pop()
+    respond(61, [entry])
+    await expect(run()).rejects.toThrow()
+    expect(writeFile).not.toHaveBeenCalled()
   })
 
   it('refuses a missing or malformed official bonus', async () => {

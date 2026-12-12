@@ -9,7 +9,7 @@ describe('walk-forward replay', () => {
     it(game + ' uses only the prior window and grades all independent tickets', () => {
       const draws = histories[game].draws.slice(0, 103)
       const report = backtest(draws)
-      expect(report.results).toHaveLength(10)
+      expect(report.results).toHaveLength(15)
       expect(report.rounds).toBe(3)
       expect(report.weights).toEqual(DEFAULT_STRATEGY_WEIGHTS)
       const counts = report.results.map(() => Array<number>(9).fill(0))
@@ -40,7 +40,7 @@ describe('walk-forward replay', () => {
     const scores = base.map((n, i) => n + (i % 2 ? 1 : -1))
     const same = compare(scores, base)
     expect(same.delta).toBeCloseTo(0)
-    expect(same.margin).toBeCloseTo(2.773 / (5 * Math.sqrt(99)))
+    expect(same.margin).toBeCloseTo(2.915 / (5 * Math.sqrt(99)))
     expect(same.significant).toBe(false)
     expect(compare(base.map(n => n + 1), base).significant).toBe(false)
     expect(compare(base, base).significant).toBe(false)

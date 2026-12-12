@@ -1,3 +1,4 @@
+import { advanced, analyzeSeries, blend } from './advanced.ts'
 import type { LottoFilters, LottoRules } from '../types/lottery'
 import type { LottoDraw } from './lottoHistory.ts'
 import { analyzeLottoNumbers, defaultLottoFilters, LotteryError } from './lotto.ts'
@@ -13,6 +14,7 @@ export const STRATEGIES = [
   { id: 'fibonacci', name: '8. 황금비율 (피보나치)', description: '1·2·3·5·8·13·21·34 중 2개, 나머지에서 4개를 고르는 수열 테마입니다. 황금비에 의한 예측 근거는 없습니다.' },
   { id: 'sum', name: '9. 합계 범위', description: '분석 기간의 당첨번호 합계에서 20~80백분위 범위를 적용합니다.' },
   { id: 'custom', name: '10. AI 커스텀 (로컬)', description: '네 가지 기준을 원하는 비율로 섞어 번호를 골라요. 아래 슬라이더로 나만의 선택 방식을 만들어 보세요.' },
+  ...advanced,
 ] as const
 export type StrategyId = typeof STRATEGIES[number]['id']
 export interface StrategyWeights { ml: number; frequency: number; gap: number; fibonacci: number }
@@ -38,7 +40,8 @@ export function summarizeHistory(draws: readonly LottoDraw[]) {
   const stats = draws.map((draw) => analyzeLottoNumbers(draw.numbers))
   const sums = stats.map((value) => value.sum).sort((a, b) => a - b)
   const pattern = mostCommon(stats.map((value, i) => `${value.odd},${draws[i]!.numbers.filter((n) => n <= 22).length},${value.longestRun}`)).split(',').map(Number)
-  return { frequency, gaps, ordered, oddCount: Number(mostCommon(stats.map((value) => String(value.odd)))),
+  const series = analyzeSeries(draws.map(d => d.numbers.map(n => n - 1)), 45, draws[draws.length - 1]!.round)
+  return { series, frequency, gaps, ordered, oddCount: Number(mostCommon(stats.map((value) => String(value.odd)))),
     pattern: { oddCount: pattern[0]!, lowCount: pattern[1]!, maxConsecutive: pattern[2]! },
     sumMin: sums[Math.floor((sums.length - 1) * 0.2)]!, sumMax: sums[Math.ceil((sums.length - 1) * 0.8)]! }
 }
@@ -109,6 +112,8 @@ export function strategyPlan(id: StrategyId, stats: ReturnType<typeof summarizeH
   custom: StrategyWeights): { filters?: LottoFilters; rules?: LottoRules } {
   const filters = defaultLottoFilters()
   switch (id) {
+    case 'ensemble': case 'bayes': case 'monte': case 'recent': case 'adaptive':
+      return { rules: { weights: blend(id, stats.series, model?.scores) } }
     case 'random': return {}
     case 'frequency': return { rules: { quotas: [0, 15, 30].map((start) => ({ numbers: stats.ordered.slice(start, start + 15), count: 2 })) } }
     case 'ranges': return { filters: { ...filters, minRanges: 5 } }

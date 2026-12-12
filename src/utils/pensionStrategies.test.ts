@@ -11,7 +11,7 @@ const fixture = (count = 100): PensionDraw[] => Array.from({ length: count }, (_
   round: i + 1, date: new Date(Date.UTC(2020, 4, 7 + i * 7)).toISOString().slice(0, 10), group: 2, number: '003817', bonus: '000091',
 }))
 
-describe('pension analysis and ten strategies', () => {
+describe('pension analysis and fifteen strategies', () => {
   it('validates complete official history without stripping leading zeroes or repeated digits', () => {
     expect(history.draws[0]!.round).toBe(1)
     expect(history.draws[history.draws.length - 1]!.round).toBe(history.draws.length)
@@ -35,8 +35,8 @@ describe('pension analysis and ten strategies', () => {
     expect([stats.sumMin, stats.sumMax]).toEqual([19, 19])
     for (const invalid of ['12345', '1234567', 'abcdef', '１２３４５６']) expect(() => analyzePensionNumber(invalid)).toThrow()
   })
-  it('runs all ten strategies in every purchase mode and history window', () => {
-    expect(PENSION_STRATEGIES).toHaveLength(10)
+  it('runs all fifteen strategies in every purchase mode and history window', () => {
+    expect(PENSION_STRATEGIES).toHaveLength(15)
     for (const window of [100, 300, history.draws.length]) {
       const draws = history.draws.slice(-window)
       const stats = summarizePensionHistory(draws)

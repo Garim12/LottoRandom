@@ -1,6 +1,34 @@
+import { shallowReactive, ref } from 'vue'
 import lottoData from '../data/lotto-history.json'
 import pensionData from '../data/pension-history.json'
+import initial from '../data/backtests.json'
 import { validateHistory } from './lottoHistory'
 import { validatePensionHistory } from './pensionHistory'
+import { STRATEGIES } from './lottoStrategies'
 
-export const histories = { lotto: validateHistory(lottoData), pension: validatePensionHistory(pensionData) }
+export const histories = shallowReactive({ lotto: validateHistory(lottoData), pension: validatePensionHistory(pensionData) })
+export const reports = shallowReactive({ ...initial })
+export const syncStatus = ref('')
+
+export function validateSnapshot(value: unknown) {
+  const data = value as { lotto: typeof lottoData, pension: typeof pensionData, reports: typeof initial }
+  const games = { lotto: validateHistory(data.lotto), pension: validatePensionHistory(data.pension) }
+  for (const game of ['lotto', 'pension'] as const) {
+    const draws = games[game].draws
+    const r = data.reports[game]
+    if (draws[0]!.round !== 1 || draws.length < histories[game].draws.length ||
+        Date.parse(games[game].retrievedAt) < Date.parse(histories[game].retrievedAt) ||
+        r.end !== draws.length || r.start !== 101 || r.rounds !== r.end - 100 || r.samples !== 5 ||
+        !['ml', 'frequency', 'gap', 'fibonacci'].every(k => {
+          const n = r.weights[k as keyof typeof r.weights]
+          return Number.isInteger(n) && n >= 0 && n <= 10
+        }) || r.weights.ml <= 0 ||
+        !Array.isArray(r.results) || r.results.length !== STRATEGIES.length || !r.results.every((row, i) =>
+          row.id === STRATEGIES[i]!.id && [row.mean, row.margin, row.delta].every(Number.isFinite) &&
+          typeof row.significant === 'boolean' && Array.isArray(row.trend) && row.trend.length === Math.ceil(r.rounds / 25) &&
+          row.trend.every(Number.isFinite) && Array.isArray(row.ranks) && row.ranks.length === 9 &&
+          row.ranks.every(n => Number.isInteger(n) && n >= 0) && row.ranks.reduce((a, b) => a + b, 0) === r.rounds * r.samples)) throw Error('이력과 전략 보고서가 일치하지 않습니다.')
+  }
+  if (games.lotto.draws.some(d => !d.prizes)) throw Error('당첨금 누락')
+  return { ...games, reports: data.reports }
+}
