@@ -30,6 +30,85 @@ export function paper(gray: Uint8Array, w:number, h:number) {
   return { x,y,width:width*1.05,height:height*1.06,angle:Math.atan(slope) }
 }
 
+type Point={x:number,y:number}
+type Quad=[Point,Point,Point,Point]
+const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y)
+
+// Four extrema of a high-contrast document. Reject cropped or irregular silhouettes.
+export function corners(gray:Uint8Array,w:number,h:number):Quad|null {
+  const edge:number[]=[]
+  for(let x=0;x<w;x++)edge.push(gray[x]!,gray[(h-1)*w+x]!)
+  for(let y=0;y<h;y++)edge.push(gray[y*w]!,gray[y*w+w-1]!)
+  const bg=edge.sort((a,b)=>a-b)[Math.floor(edge.length/2)]!
+  let peak=0
+  for(const n of gray)peak=Math.max(n,peak)
+  if(peak-bg<38)return null
+  const threshold=bg+(peak-bg)*.55
+  const points:Point[]=[]
+  const scores=[-Infinity,-Infinity,-Infinity,-Infinity]
+  let count=0
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x
+    if(gray[i]!<threshold||gray[i-1]!+gray[i+1]!+gray[i+w]!+gray[i-w]!<threshold*3)continue
+    count++
+    const values=[-x-y,x-y,x+y,y-x]
+    for(let k=0;k<4;k++)if(values[k]!>scores[k]!){
+      scores[k]=values[k]!
+      points[k]={x,y}
+    }
+  }
+  if(points.length!==4||points.some(p=>p.x<=1||p.y<=1||p.x>=w-2||p.y>=h-2))return null
+  let area=0
+  for(let i=0;i<4;i++){
+    const a=points[i]!,b=points[(i+1)%4]!,c=points[(i+2)%4]!
+    const ab=distance(a,b),bc=distance(b,c)
+    const cross=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x)
+    if(ab<Math.min(w,h)*.18||cross<.72*ab*bc)return null
+    area+=(a.x*b.y-a.y*b.x)/2
+  }
+  if(area<w*h*.14||count<area*.53||count>area*1.12)return null
+  return points as Quad
+}
+
+// Project a unit square onto the detected quadrilateral.
+export function projection([a,b,c,d]:Quad){
+  const dx=b.x-c.x,dy=b.y-c.y,ex=d.x-c.x,ey=d.y-c.y
+  const sx=a.x-b.x+c.x-d.x,sy=a.y-b.y+c.y-d.y
+  const det=dx*ey-ex*dy
+  if(Math.abs(det)<1e-6)throw Error('용지 모서리를 확인하세요.')
+  const g=(sx*ey-ex*sy)/det,k=(dx*sy-sx*dy)/det
+  return (u:number,v:number)=>{
+    const z=1+g*u+k*v
+    return {x:(a.x+(b.x*(1+g)-a.x)*u+(d.x*(1+k)-a.x)*v)/z,
+      y:(a.y+(b.y*(1+g)-a.y)*u+(d.y*(1+k)-a.y)*v)/z}
+  }
+}
+function rectify(img:ImageBitmap,quad:Quad,ratio:number,ctx:CanvasRenderingContext2D){
+  const scale=Math.min(1,2400/Math.max(img.width,img.height))
+  const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale))
+  ctx.canvas.width=w;ctx.canvas.height=h
+  ctx.drawImage(img,0,0,w,h)
+  const pixels=ctx.getImageData(0,0,w,h).data
+  const [a,b,c,d]=quad
+  const width=Math.max(distance(a,b),distance(c,d)),height=Math.max(distance(a,d),distance(b,c))
+  const zoom=Math.min(3/ratio,2200/Math.max(width,height))
+  const W=Math.round(width*zoom),H=Math.round(height*zoom)
+  ctx.canvas.width=W;ctx.canvas.height=H
+  const output=ctx.createImageData(W,H)
+  const map=projection(quad)
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const p=map((x/W-.5)*1.025+.5,(y/H-.5)*1.025+.5)
+    const col=Math.min(w-1,Math.max(0,Math.round(p.x*scale/ratio)))
+    const row=Math.min(h-1,Math.max(0,Math.round(p.y*scale/ratio)))
+    const src=4*(row*w+col),dest=4*(y*W+x)
+    output.data[dest]=pixels[src]!
+    output.data[dest+1]=pixels[src+1]!
+    output.data[dest+2]=pixels[src+2]!
+    output.data[dest+3]=255
+  }
+  ctx.putImageData(output,0,0)
+}
+
 function luminance(data:Uint8ClampedArray) {
   const gray = new Uint8Array(data.length/4)
   for (let i=0;i<gray.length;i++) {
@@ -46,7 +125,11 @@ export function prepare(img:ImageBitmap,auto:boolean) {
   canvas.width=Math.max(1,Math.round(img.width*ratio))
   canvas.height=Math.max(1,Math.round(img.height*ratio))
   ctx.drawImage(img,0,0,canvas.width,canvas.height)
-  const sheet=auto && paper(luminance(ctx.getImageData(0,0,canvas.width,canvas.height).data),canvas.width,canvas.height)
+  const small=auto?luminance(ctx.getImageData(0,0,canvas.width,canvas.height).data):null
+  const quad=small&&corners(small,canvas.width,canvas.height)
+  const sheet=!quad && small && paper(small,canvas.width,canvas.height)
+  if(quad)rectify(img,quad,ratio,ctx)
+  else {
   const width=sheet?sheet.width/ratio:img.width, height=sheet?sheet.height/ratio:img.height
   const scale=Math.min(3,2200/Math.max(width,height))
   canvas.width=Math.max(1,Math.round(width*scale))
@@ -57,6 +140,7 @@ export function prepare(img:ImageBitmap,auto:boolean) {
   if (sheet) ctx.rotate(sheet.angle)
   ctx.scale(scale,scale)
   ctx.drawImage(img,sheet?-sheet.x/ratio:-width/2,sheet?-sheet.y/ratio:-height/2)
+  }
   if (auto) {
     const {width:w,height:h}=canvas
     const pixels=ctx.getImageData(0,0,w,h)
@@ -84,5 +168,5 @@ export function prepare(img:ImageBitmap,auto:boolean) {
     }
     ctx.putImageData(pixels,0,0)
   }
-  return {canvas,cropped:!!sheet}
+  return {canvas,cropped:!!sheet||!!quad,perspective:!!quad}
 }

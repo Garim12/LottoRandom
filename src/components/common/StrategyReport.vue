@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PresetReplay from './PresetReplay.vue'
 import { sliceReport } from '../../utils/ranges'
 import { computed, ref, watch } from 'vue'
 import { windowMean } from '../../utils/insights'
@@ -40,7 +41,9 @@ const rows = computed(() => report.value.results.map(row => ({
   ...row, name: STRATEGIES.find(s => s.id === row.id)!.name.replace(/^\d+\. /, '').replace(' (로컬)', ''),
 })))
 const blocks=ref(0)
-const all=ref(false)
+const all=ref(true)
+const peer=ref(0)
+const other=computed(()=>rows.value[peer.value]!)
 const comparison=computed(()=>{
   const ranked=rows.value.map((row,i)=>({
     ...row,i,...windowMean(row.trend,report.value.rounds,blocks.value || row.trend.length),
@@ -57,7 +60,7 @@ const rate = (mean: number) => (mean / 6 * 100).toFixed(2) + '%'
 const signed = (n: number) => (n > 0 ? '+' : '') + n.toFixed(3)
 const label = (i: number) => i === 8 ? '보너스' : i + '등'
 const scale = computed(() => Math.max(20, Math.ceil(Math.max(...rows.value.map(r=>r.mean)) / 6 * 10) * 10))
-const ceiling = computed(() => Math.max(1, ...chosen.value.trend, ...base.value.trend))
+const ceiling = computed(() => Math.max(1, ...chosen.value.trend, ...other.value.trend))
 const points = (values: number[]) => values.map((v, i) =>
   [i * 360 / Math.max(1, values.length - 1), 100 - 96 * v / ceiling.value].join(',')).join(' ')
 const summary = computed(() => rows.value.filter(r => r.significant && r.delta > 0).map(r => r.name))
@@ -82,11 +85,12 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       <p class="col-span-2 text-xs">101~{{source.end}}회 중에서 선택하세요. 각 추첨 직전 자료로 생성한 결과를 집계해요.</p>
     </form>
     <p v-else class="my-3 text-xs">이전 버전의 전체 성적이에요. 최신 자료를 받아오면 회차를 선택할 수 있어요.</p>
+    <PresetReplay :key="game+report.start+'-'+report.end" :game="game" :start="report.start" :end="report.end"/>
     <p v-if="report.rounds<100" class="my-3 text-xs">100회 미만 구간은 표본이 적어 통계적 유의성을 판단하지 않아요.</p>
     <p v-else class="mt-4 border-l-4 border-emerald-500 pl-3 text-sm font-semibold leading-6">{{ summary.length ? summary.join(', ') + '의 과거 일치율이 무작위보다 유의하게 높았습니다.' : '무작위보다 일치율이 유의하게 높은 전략은 없었습니다.' }} 미래 당첨을 보장하지 않아요.</p>
     <section class="mt-5 space-y-3 rounded-2xl bg-emerald-950 p-4 text-white tabular-nums">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="font-black">AI 전략 비교</h3>
+        <h3 class="font-black">AI 전략 순위</h3>
         <select v-model="blocks" aria-label="전략 비교 구간" class="min-h-11 rounded-xl bg-emerald-900 px-3 text-xs">
           <option :value="0">전체 기간</option><option :value="2">최근 2구간</option><option :value="4">최근 4구간</option>
         </select>
@@ -94,9 +98,9 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       <p class="text-xs leading-5">{{report.end-comparison[0]!.count+1}}~{{report.end}}회 · 전략당 {{comparison[0]!.count*report.samples}}장 · 25회씩 묶고 마지막은 발표분까지 계산해요.</p>
       <div class="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-1 text-xs">
         <b>전략</b><b>일치율</b><b>{{blocks?'랜덤 대비':'당첨 장수'}}</b>
-        <button v-for="r in comparison" :key="r.id" class="col-span-3 grid min-h-11 grid-cols-subgrid items-center rounded-lg text-left aria-pressed:bg-emerald-800"
+        <button v-for="(r,rank) in comparison" :key="r.id" class="col-span-3 grid min-h-11 grid-cols-subgrid items-center rounded-lg text-left aria-pressed:bg-emerald-800"
           :aria-pressed="index===r.i" @click="index=r.i">
-          <span class="pl-1">{{r.name}}<span class="mt-1 block h-1 rounded bg-white/15"><i class="block h-1 rounded bg-emerald-300" :style="{width:r.mean/6*100+'%'}"></i></span></span>
+          <span class="pl-1"><b class="mr-2 text-emerald-300">{{rank+1}}</b>{{r.name}}<span class="mt-1 block h-1 rounded bg-white/15"><i class="block h-1 rounded bg-emerald-300" :style="{width:r.mean/6*100+'%'}"></i></span></span>
           <b>{{ rate(r.mean) }}</b><span class="pr-1 text-right text-emerald-200">{{blocks?(r.diff>0?'+':'')+r.diff.toFixed(2)+'%p':r.wins+'장'}}</span>
         </button>
       </div>
@@ -126,15 +130,20 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
         <p v-else-if="index" class="text-xs leading-5">무작위 대비 {{ signed(chosen.delta) }}개 · {{ chosen.significant ? (chosen.delta > 0 ? '유의한 증가' : '유의한 감소') : '유의한 차이 없음' }}<br />보정 구간 {{ signed(chosen.delta - chosen.margin) }} ~ {{ signed(chosen.delta + chosen.margin) }}개</p>
         <p v-else class="text-xs leading-5">다른 14개 전략의 비교 기준입니다.</p>
         <h4 class="mt-5 text-sm font-bold">25회 단위 평균 일치 개수</h4>
+        <label class="mt-2 block text-xs">그래프 비교 전략
+          <select v-model="peer" class="my-2 block min-h-11 w-full rounded-lg border px-2 dark:bg-slate-900">
+            <option v-for="(r,i) in rows" :value="i" :key="r.id">{{r.name}}</option>
+          </select>
+        </label>
         <div class="my-2 flex flex-wrap gap-3 text-xs">
-          <span class="text-emerald-700 dark:text-emerald-300">━ {{ chosen.name }}</span><span v-if="index" class="text-slate-500 dark:text-slate-300">┄ 랜덤 생성</span>
+          <span class="text-emerald-700 dark:text-emerald-300">━ {{ chosen.name }}</span><span v-if="index!==peer" class="text-slate-500 dark:text-slate-300">┄ {{other.name}}</span>
         </div>
         <div class="flex items-stretch gap-2">
           <div class="flex flex-col justify-between text-[10px] tabular-nums"><span>{{ ceiling.toFixed(2) }}</span><span>0</span></div>
-          <div v-if="chosen.trend.length===1" class="flex-1 py-2 text-center text-sm">선택 구간 평균 {{chosen.mean.toFixed(3)}}개</div>
+          <div v-if="chosen.trend.length===1" class="flex-1 py-2 text-center text-sm">선택 구간 평균 {{chosen.mean.toFixed(3)}}개 · 비교 {{other.mean.toFixed(3)}}개</div>
           <svg v-else viewBox="0 0 360 104" preserveAspectRatio="none" class="h-32 min-w-0 flex-1" role="img" :aria-label="chosen.name + ' 평균 일치 추이, 아래 표에서 수치 확인'">
             <path d="M0 4H360 M0 52H360 M0 100H360" stroke="currentColor" opacity=".14" />
-            <polyline v-if="index" :points="points(base.trend)" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
+            <polyline v-if="index!==peer" :points="points(other.trend)" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
             <polyline :points="points(chosen.trend)" fill="none" stroke="currentColor" class="text-emerald-600 dark:text-emerald-400" stroke-width="2.5" vector-effect="non-scaling-stroke" />
           </svg>
         </div>
@@ -142,8 +151,8 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
         <details class="mt-2 text-xs">
           <summary class="cursor-pointer py-2">구간별 수치 보기</summary>
           <div class="max-h-44 overflow-auto"><table class="w-full text-right leading-6 tabular-nums">
-            <thead><tr><th>회차</th><th>선택 전략</th><th>무작위</th></tr></thead>
-            <tbody><tr v-for="(mean, i) in chosen.trend" :key="i"><td>{{ report.start + i * 25 }}~{{ Math.min(report.end, report.start + i * 25 + 24) }}</td><td>{{ mean.toFixed(3) }}</td><td>{{ base.trend[i]!.toFixed(3) }}</td></tr></tbody>
+            <thead><tr><th>회차</th><th>선택 전략</th><th>비교 전략</th></tr></thead>
+            <tbody><tr v-for="(mean, i) in chosen.trend" :key="i"><td>{{ report.start + i * 25 }}~{{ Math.min(report.end, report.start + i * 25 + 24) }}</td><td>{{ mean.toFixed(3) }}</td><td>{{ other.trend[i]!.toFixed(3) }}</td></tr></tbody>
           </table></div>
         </details>
         <h4 class="mt-3 text-sm font-bold">등수별 당첨 횟수</h4>

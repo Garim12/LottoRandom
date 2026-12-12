@@ -95,7 +95,7 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
       }
       const photo=prepare(img,auto.value)
       canvas=live?photo.canvas:orient(photo.canvas)
-      correction.value=photo.cropped?'용지 영역과 기울기, 밝기를 보정했어요.':auto.value?'사진 전체의 밝기와 대비를 보정했어요.':'원본 사진을 사용했어요.'
+      correction.value=photo.perspective?'용지 네 모서리를 찾아 원근과 밝기를 보정했어요.':photo.cropped?'용지 영역과 기울기, 밝기를 보정했어요.':auto.value?'사진 전체의 밝기와 대비를 보정했어요.':'원본 사진을 사용했어요.'
     } finally { img.close() }
     const { createWorker, OEM, PSM } = await import('tesseract.js')
     if (canceled || !current()) return
@@ -150,7 +150,7 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
 </script>
 <template>
   <div class="space-y-2">
-    <label class="flex min-h-10 items-center gap-2 text-sm"><input v-model="auto" type="checkbox" class="size-5 accent-emerald-700" :disabled="working || live" />QR 우선 인식 · 기울기와 그림자 보정</label>
+    <label class="flex min-h-10 items-center gap-2 text-sm"><input v-model="auto" type="checkbox" class="size-5 accent-emerald-700" :disabled="working || live" />QR 우선 인식 · 용지 테두리와 원근 자동 보정</label>
     <label class="flex items-center justify-between gap-2">사진 회전
       <select v-model="rotate" :disabled="working || live" class="max-w-44">
         <option v-for="n in [0,90,180,270]" :key="n" :value="n">{{n?'시계 방향 '+n+'°':'원래 방향'}}</option>

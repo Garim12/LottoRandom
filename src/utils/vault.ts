@@ -1,3 +1,5 @@
+import {strictFavorites} from '../composables/useLotteryStorage'
+import type {StoredLottery} from '../types/lottery'
 import { readBackup, type Purchase } from './ledger'
 
 export type Book = { purchases: Purchase[], budgets: Record<string, number> }
@@ -32,12 +34,16 @@ export async function seal(text: string, pass: string) {
   const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await derive(pass, salt), utf8.encode(text))
   return JSON.stringify({ version: 2, salt: encode(salt), iv: encode(iv), body: encode(new Uint8Array(body)) })
 }
-export async function openBook(text: string, pass: string) {
+export async function openBook(text: string, pass: string):Promise<Book & {favorites?:StoredLottery[]}> {
   const obj = JSON.parse(text)
   if (obj.version === 1) return parseBook(text)
   if (obj.version !== 2 || ![obj.salt, obj.iv, obj.body].every(v => typeof v === 'string')) throw Error()
   const salt = decode(obj.salt), iv = decode(obj.iv)
   if (salt.length !== 16 || iv.length !== 12) throw Error()
   const body = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await derive(pass, salt), decode(obj.body))
-  return parseBook(new TextDecoder().decode(body))
+  const decoded=new TextDecoder().decode(body)
+  const book=parseBook(decoded)
+  const data=JSON.parse(decoded)
+  if(!('favorites' in data))return book
+  return {...book,favorites:strictFavorites(data.favorites)}
 }

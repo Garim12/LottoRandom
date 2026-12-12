@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch,shallowRef,onUnmounted } from 'vue'
 import { ArrowDownToLine, Upload, Trash2, TicketCheck, Plus, X } from 'lucide-vue-next'
-import type { LotteryTab, StoredLottery } from '../../types/lottery'
+import { KEY,strictFavorites } from '../../composables/useLotteryStorage'
+import type { LotteryStore, LotteryTab, StoredLottery } from '../../types/lottery'
 import { nextDraw, pensionTickets } from '../../utils/results'
 import { histories } from '../../utils/histories'
 import { randomId } from '../../utils/random'
@@ -16,13 +17,14 @@ import { budgets,commit, damaged, entries, latestBook } from '../../book'
 import { native } from '../../sync'
 import { seal, openBook } from '../../utils/vault'
 import ReceiptReader from './ReceiptReader.vue'
+import Spending from './Spending.vue'
 import MonthlyReport from './MonthlyReport.vue'
 import PersonalStats from './PersonalStats.vue'
 import type { receipt } from '../../utils/receipt'
 import QrScanner from './QrScanner.vue'
 
-const props = defineProps<{ game: LotteryTab, quick: boolean, entry?: StoredLottery }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ saved:LotteryStore,game: LotteryTab, quick: boolean, entry?: StoredLottery }>()
+const emit = defineEmits<{ restored:[items:StoredLottery[]],close: [] }>()
 const reader=ref<InstanceType<typeof ReceiptReader>>()
 const live=ref(false)
 const uploading=ref(false)
@@ -277,7 +279,18 @@ async function download() {
   busy.value = true
   notice.value = ''
   try {
-    const json = await seal(latestBook(), password.value)
+    let favorites:StoredLottery[]|undefined
+    try {
+      const stored=localStorage.getItem(KEY)
+      const items=strictFavorites(stored===null?[]:JSON.parse(stored).favorites)
+      if(JSON.stringify(items)!==JSON.stringify(props.saved.favorites))throw Error()
+      favorites=items
+    } catch {
+      if(!confirm('즐겨찾기를 확인할 수 없거나 다른 창에서 변경됐어요. 즐겨찾기를 제외하고 구매 기록과 월 예산만 백업할까요?'))return
+      notice.value='이 백업에는 구매 기록과 월 예산만 포함해요.'
+    }
+    const json=await seal(JSON.stringify({...JSON.parse(latestBook()),favorites}),password.value)
+    if(json.length>3000000)throw Error()
     password.value = ''
     if (native) native.exportJson(json)
     else saveFile(json)
@@ -299,14 +312,31 @@ async function restore(e: Event) {
   busy.value = true
   const start = entries.value
   try {
+    const previous=localStorage.getItem(KEY)
     if (file.size > 3000000) throw Error()
     const book = await openBook(await file.text(), password.value)
-    if (start !== entries.value) throw Error()
-    if (!confirm('기존 구매 기록과 월 예산을 파일의 ' + book.purchases.length + '장 및 예산으로 교체할까요? 이전 기록은 되돌릴 수 없어요.')) return
-    commit(book.purchases, book.budgets, true)
+    if (start!==entries.value || previous!==localStorage.getItem(KEY))throw Error()
+    const favorites=book.favorites
+    const info=favorites?'즐겨찾기도 '+favorites.length+'개로 교체합니다.':'기존 즐겨찾기는 유지합니다.'
+    if(!confirm('기존 장부를 백업 파일의 구매 '+book.purchases.length+'장과 월 예산으로 교체할까요? '+info+' 이 작업은 취소할 수 없어요.'))return
+    if(start!==entries.value || previous!==localStorage.getItem(KEY))throw Error()
+    if(favorites){
+      const stored=previous===null?{version:1,history:[],favorites:[]}:JSON.parse(previous)
+      if(stored.version!==1||JSON.stringify(stored.favorites)!==JSON.stringify(props.saved.favorites)||JSON.stringify(stored.history)!==JSON.stringify(props.saved.history))throw Error()
+      localStorage.setItem(KEY,JSON.stringify({...props.saved,favorites}))
+    }
+    try {commit(book.purchases,book.budgets,true)}
+    catch(error){
+      if(favorites){
+        if(previous===null)localStorage.removeItem(KEY)
+        else localStorage.setItem(KEY,previous)
+      }
+      throw error
+    }
+    if(favorites)emit('restored',favorites)
     password.value = ''
     filter.value = 'all'
-    notice.value = '구매 기록과 월 예산을 복원했어요.'
+    notice.value = favorites?'구매 기록과 월 예산, 즐겨찾기를 복원했어요.':'구매 기록과 월 예산을 복원했어요.'
   } catch { notice.value = '복원 실패 · 비밀번호와 파일, 저장 공간, 다른 창의 변경을 확인해 주세요.' }
   finally { busy.value = false }
 }
@@ -385,6 +415,7 @@ async function restore(e: Event) {
       <p v-if="summary.pending || summary.unknown" class="mt-3 text-xs">결과 대기 {{ summary.pending }}장 · 금액 미확인 {{ summary.unknown }}장도 구매액에 포함했어요.</p>
     </div>
     <Claims :rows="checked" />
+    <Spending :rows="entries"/>
     <MonthlyReport :rows="checked" />
     <PersonalStats :rows="checked" />
     <div class="book-card">
@@ -452,7 +483,7 @@ async function restore(e: Event) {
       <button v-if="found.length > limit" class="secondary-button mt-4" @click="limit += 15">더 보기</button>
     </div>
     <div class="book-card space-y-3">
-    <h2 class="font-extrabold">구매 기록과 예산 백업</h2>
+    <h2 class="font-extrabold">구매 기록 · 월 예산 · 즐겨찾기 통합 백업</h2>
     <label class="block text-sm">백업·복원 비밀번호
       <input v-model="password" :disabled="busy" autocomplete="off" class="mt-2 min-h-11 w-full rounded-xl border p-2" type="password" maxlength="256" placeholder="8자 이상 입력" />
     </label>
@@ -463,7 +494,7 @@ async function restore(e: Event) {
     </div>
     <p role="status" class="text-sm">{{ busy ? '처리 중…' : editing ? '구매 등록을 마친 뒤 복원할 수 있어요.' : notice }}</p>
     </div>
-    <p class="text-xs leading-5">이 기기의 앱 또는 브라우저에만 저장해요. 앱 삭제나 데이터 초기화 전에는 JSON으로 백업하세요. 백업에는 구매 번호와 금액이 포함돼요.</p>
+    <p class="text-xs leading-5">이 기기의 앱 또는 브라우저에만 저장해요. 앱 삭제나 데이터 초기화 전에는 JSON으로 백업하세요. 백업에는 구매 번호와 금액, 즐겨찾기가 포함돼요. 생성 이력과 프리셋은 기기에 남아요.</p>
   </section>
 </template>
 

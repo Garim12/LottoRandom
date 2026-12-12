@@ -16,7 +16,7 @@ const candidates: StrategyWeights[] = [
 ]
 
 // Deterministic Mulberry32 streams for replay only. Live tickets still use Web Crypto.
-function stream(seed: number) {
+export function stream(seed: number) {
   return (min: number, max: number) => {
     seed = (seed + 0x6D2B79F5) | 0
     let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
