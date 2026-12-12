@@ -7,7 +7,7 @@ import type { LotteryStore, LotteryTab, StoredLottery } from '../../types/lotter
 import { nextDraw, pensionTickets } from '../../utils/results'
 import { histories } from '../../utils/histories'
 import { randomId } from '../../utils/random'
-import { latestPurchaseDay, assess, choices, totals, breakdown, dayKST, parseCode, parseQR, formatCode, type Purchase, type Strategy } from '../../utils/ledger'
+import { latestPurchaseDay, choices, totals, breakdown, dayKST, parseCode, parseQR, formatCode, type Purchase, type Strategy } from '../../utils/ledger'
 import MatchedNumbers from './MatchedNumbers.vue'
 import Claims from './Claims.vue'
 import {inspect} from '../../utils/analysis'
@@ -15,9 +15,12 @@ import {editMany} from '../../utils/personal'
 import {findPurchases,revise,batchCodes} from '../../utils/studio'
 import TicketHistory from "./TicketHistory.vue"
 import { budgetWarnings } from "../../utils/insights"
-import { ticketData,claimData,budgets,commit, damaged, entries, latestBook } from '../../book'
+import { ticketData,claimData,budgets,commit, damaged, entries, results, latestBook } from '../../book'
 import { native } from '../../sync'
 import { seal, openBook } from '../../utils/vault'
+import MergeBook from './MergeBook.vue'
+import DigitCheck from './DigitCheck.vue'
+import ZoomPhoto from './ZoomPhoto.vue'
 import ReceiptReader from './ReceiptReader.vue'
 import Spending from './Spending.vue'
 import MonthlyReport from './MonthlyReport.vue'
@@ -36,7 +39,8 @@ async function recognize(video:HTMLVideoElement,current:()=>boolean) {
 }
 const scanner = ref<InstanceType<typeof QrScanner>>()
 const continuous = ref(false)
-type Slip={quality?:string,preview?:string,game:LotteryTab,round:number,date:string,text:string,source:string}
+const alternate=ref<string[]>()
+type Slip={alternate?:string[],quality?:string,preview?:string,game:LotteryTab,round:number,date:string,text:string,source:string}
 const queue=ref<Slip[]>([])
 const original=ref<Purchase>()
 const query=ref('')
@@ -47,6 +51,7 @@ function discardPhotos(){
   previews.value.forEach(url=>URL.revokeObjectURL(url))
   previews.value=[]
   preview.value=''
+  alternate.value=undefined
   expanded.value=''
 }
 function photos(files:File[]){
@@ -93,7 +98,7 @@ function batch(items:(ReturnType<typeof receipt>|null)[]) {
   lines.value=''
   continuous.value=true
   queue.value=items.map((v,i)=>({
-    quality:v?.quality,preview:previews.value[i],source:'사진 '+(i+1)+(v?'':' · 인식 실패, 직접 입력하거나 빼세요'),
+    alternate:v?.alternate,quality:v?.quality,preview:previews.value[i],source:'사진 '+(i+1)+(v?'':' · 인식 실패, 직접 입력하거나 빼세요'),
     game:v?.game??kind.value, round:v?.round??0,
     date:v?.date||'',text:v?.codes.map(code=>formatCode(v.game,code)).join('\n')??'',
   }))
@@ -117,6 +122,7 @@ function editRow(p:Purchase) {
   window.scrollTo({top:0})
 }
 function clearForm() {
+  entryCodes.length=0
   discardPhotos()
   original.value=undefined
   lines.value=''
@@ -148,13 +154,14 @@ const cost = ref(1000)
 const strategy = ref<Strategy>(props.entry?.strategy ?? 'manual')
 const lines = ref(props.entry ? props.entry.type === 'lotto' ? props.entry.numbers.join(' ') :
   pensionTickets(props.entry).map(t => t.group + '조 ' + t.number).join('\n') : '')
+const entryCodes=lines.value?lines.value.split('\n').map(line=>parseCode(kind.value,line)):[]
 const inspection=computed(()=>inspect(continuous.value?queue.value:[{game:kind.value,round:round.value,date:date.value,text:lines.value}],entries.value,original.value?.id))
 const message = ref('')
 const editing = ref(Boolean(props.entry || props.quick))
 watch(editing,open=>{if(!open)uploading.value=false},{flush:'sync'})
 const by = ref<'month' | 'year' | 'strategy'>('month')
 const filter = ref<LotteryTab | 'all'>('all')
-const checked = computed(() => entries.value.filter(p => filter.value === 'all' || p.game === filter.value).map(assess)
+const checked = computed(() => results.value.filter(p => filter.value === 'all' || p.game === filter.value)
   .sort((a, b) => b.date.localeCompare(a.date)))
 const summary = computed(() => totals(checked.value))
 const stats = computed(() => breakdown(checked.value, by.value))
@@ -174,7 +181,7 @@ function readPhoto(data: ReturnType<typeof receipt>) {
     const text=data.codes.map(c=>formatCode(data.game,c)).join('\n')
     if(!text||queue.value.some(s=>s.game===data.game&&s.round===data.round&&s.text===text))return
     if(queue.value.length>=50){scanner.value?.closeCamera();return}
-    queue.value.push({game:data.game,round:data.round,date:data.date,text,quality:data.quality,source:'실시간 인식'})
+    queue.value.push({preview:data.preview,alternate:data.alternate,game:data.game,round:data.round,date:data.date,text,quality:data.quality,source:'실시간 인식'})
     message.value='번호를 담았어요. 용지를 바꾸고 저장 전 각 줄을 대조하세요.'
     if(queue.value.length>=50)scanner.value?.closeCamera()
     return
@@ -183,8 +190,10 @@ function readPhoto(data: ReturnType<typeof receipt>) {
   if (lines.value.trim() && !confirm('입력 중인 내용을 인식한 번호로 교체할까요?')) {discardPhotos();return}
   kind.value = data.game
   round.value = data.round
-  date.value = data.date
+  date.value = data.date || (data.quality?.startsWith("QR")?latestPurchaseDay(data.game,data.round):"")
   strategy.value = 'manual'
+  alternate.value=data.alternate
+  if(data.preview)preview.value=data.preview
   lines.value = data.codes.map(c => formatCode(data.game,c)).join('\n')
   message.value = (data.quality??'')+' · 사진에서 ' + data.codes.length + '장을 읽었어요. 누락된 줄이 없는지 장수와 번호를 확인하고 회차·날짜·금액을 맞춰 주세요.'
 }
@@ -253,7 +262,7 @@ function add() {
     if ((new Set(codes).size!==codes.length || codes.some(code => entries.value.some(p => p.id!==original.value?.id && p.game === kind.value && p.round === round.value && p.code === code)))
       && !confirm('같은 회차와 번호가 이미 있어요. 추가 구매로 기록할까요?')) return
     const rows = codes.map(code => ({ id: randomId(), game: kind.value, date: date.value, round: round.value,
-      code, strategy: strategy.value, cost: cost.value }))
+      code, strategy: strategy.value, cost: cost.value, ...(props.entry?.trace&&props.entry.type===kind.value&&props.entry.strategy===strategy.value&&!original.value&&entryCodes.includes(code)?{trace:props.entry.trace}:{}) }))
     const latest = latestPurchaseDay(kind.value, round.value)
     if (date.value > latest) throw Error('구매일은 ' + latest + '까지 선택할 수 있어요.')
     if(original.value) {
@@ -413,7 +422,7 @@ async function restore(e: Event|File) {
           <b>{{t.source}}</b><p class="text-xs font-bold text-amber-800 dark:text-amber-300">{{t.quality}}</p>
           <div v-if="t.preview" class="my-2">
             <button type="button" class="secondary-button" :aria-expanded="expanded===t.preview" @click="expanded=expanded===t.preview?'':t.preview">{{expanded===t.preview?'원본 닫기':'원본과 대조'}}</button>
-            <div v-if="expanded===t.preview" class="mt-2 max-h-64 overflow-auto"><img :src="t.preview" loading="lazy" decoding="async" class="w-full" :alt="t.source+' 원본'"/></div>
+            <ZoomPhoto v-if="expanded===t.preview" :src="t.preview" :alt="t.source+' 원본'"/>
           </div>
           <div class="clear-both grid grid-cols-2 gap-2">
             <label>복권 종류<select v-model="t.game"><option value="lotto">로또</option><option value="pension">연금복권</option></select></label>
@@ -421,6 +430,7 @@ async function restore(e: Event|File) {
           </div>
           <p v-for="issue in issues(i)" :key="issue" class="rounded bg-amber-100 px-2 py-1 text-xs font-bold text-amber-950">{{issue}}</p>
           <label>구매 번호<textarea :class="{problem:issues(i).some(s=>s.includes('줄')||s.includes('최대'))}" v-model="t.text" required rows="2" maxlength="180"/></label>
+          <DigitCheck v-if="t.preview" v-model:text="t.text" :game="t.game" :alternate="t.alternate"/>
           <label>구매일<input :class="{problem:issues(i).includes('구매일 확인')}" type="date" v-model="t.date" required :max="t.round>0&&t.round<10000?latestPurchaseDay(t.game,t.round):dayKST()" /></label>
         </div>
       </template>
@@ -431,8 +441,9 @@ async function restore(e: Event|File) {
       </div>
       <details v-if="preview" open>
         <summary class="cursor-pointer text-sm font-bold">원본과 대조 · 번호를 확인하고 수정하세요</summary>
-        <div class="max-h-72 overflow-auto"><img decoding="async" :src="preview" class="w-full" alt="구매 용지 원본"/></div>
+        <ZoomPhoto :src="preview" alt="구매 용지 원본"/>
       </details>
+      <DigitCheck v-if="preview&&lines" :game="kind" v-model:text="lines" :alternate="alternate"/>
       <label class="block">구매 번호 · 한 줄에 한 장씩 최대 5장
         <textarea :class="{problem:lines.trim()&&issues(0).some(s=>s.includes('줄'))}" v-model="lines" required rows="2" maxlength="180" :placeholder="kind === 'lotto' ? '예) 1 7 12 23 31 45' : '예) 2조 001234'"></textarea>
       </label>
@@ -528,6 +539,7 @@ async function restore(e: Event|File) {
           <label v-if="p.date > latestPurchaseDay(p.game, p.round)" class="block text-amber-700 dark:text-amber-300">구매일 수정 필요
             <input type="date" :value="p.date" :max="latestPurchaseDay(p.game, p.round)" @change="correctDate(p, $event)" />
           </label>
+          <details v-if="p.trace||p.strategy==='custom'"><summary>생성 당시 설정</summary>{{p.trace||'세부 설정 기록 없음'}}</details>
           <TicketHistory :item="p" :rows="checked" />
           <p>{{ choices.find(c => c.id === p.strategy)?.name }}</p>
           <p class="font-bold text-emerald-700 dark:text-emerald-300">{{ p.rank === null ? '결과 대기' : p.rank === 0 ? '미당첨' : (p.rank === 8 ? '보너스' : p.rank + '등') + ' · ' + (p.prize === null ? '금액 미확인' : money(p.prize)) }}</p>
@@ -559,6 +571,7 @@ async function restore(e: Event|File) {
         <button class="min-h-11" :disabled="busy" @click="removeCopy(time)">삭제</button>
       </div>
     </section>
+    <MergeBook v-model:busy="busy" :password="password" :disabled="editing||damaged"/>
     <p role="status" class="text-sm">{{ busy ? '처리 중…' : editing ? '구매 등록을 마친 뒤 복원할 수 있어요.' : notice }}</p>
     </div>
     <p class="text-xs leading-5">이 기기의 앱 또는 브라우저에만 저장해요. 앱 삭제나 데이터 초기화 전에는 JSON으로 백업하세요. 기본 백업은 장부와 예산, 번호 즐겨찾기를 담아요. 전체 백업에는 최근 생성 이력, 전략 프리셋, 화면 설정, 판매점 즐겨찾기와 예산 알림도 포함해요. Android 간에는 알림 설정과 기본 위젯 디자인도 복원해요. 기기 권한, 앱 잠금, 개별 위젯과 보관함, 오프라인 자료는 기기에 남아요.</p>

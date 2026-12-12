@@ -4,6 +4,8 @@ import {useLocalStorage} from '../../composables/useLocalStorage'
 import {homeSettings} from '../../utils/studio'
 import type {StoredLottery} from '../../types/lottery'
 import {accent,colors} from './palette'
+import RoundDesk from './RoundDesk.vue'
+import {simple} from '../../display'
 import HomeEditor from './HomeEditor.vue'
 import FavoriteChecklist from './FavoriteChecklist.vue'
 import RoundDetail from './RoundDetail.vue'
@@ -16,9 +18,9 @@ import { dayKST, formatCode } from '../../utils/ledger'
 import { countdown, nextDraw } from '../../utils/results'
 import LottoBall from '../lotto/LottoBall.vue'
 defineProps<{favorites:StoredLottery[]}>()
-defineEmits<{ book:[], generate: [], scan: [], register:[item:StoredLottery] }>()
+defineEmits<{ desk:[game:'lotto'|'pension'],book:[], generate: [], scan: [], register:[item:StoredLottery] }>()
 const layout=useLocalStorage('lotto-random:home:v1',homeSettings(null),homeSettings)
-const visible=computed(()=>layout.value.order.filter(k=>!layout.value.hidden.includes(k)))
+const visible=computed(()=>simple.value?(['draws','actions','desk','mine'] as const):layout.value.order.filter(k=>!layout.value.hidden.includes(k)))
 const now = ref(Date.now())
 const timer = setInterval(() => { now.value = Date.now() }, 1000)
 onUnmounted(() => clearInterval(timer))
@@ -30,6 +32,7 @@ const next = computed(() => [...draws.value].sort((a,b) => a.next.time - b.next.
 const today = computed(() => dayKST(now.value))
 import {totals} from '../../utils/ledger'
 const filter=useLocalStorage<'all'|'lotto'|'pension'>('lotto-random:home-filter','all',v=>v==='lotto'||v==='pension'?v:'all')
+const pendingCount=computed(()=>results.value.filter(p=>p.rank===null).length)
 const mine=computed(()=>totals(results.value.filter(p=>p.date.startsWith(today.value.slice(0,7))&&(filter.value==='all'||p.game===filter.value))))
 const selected = ref(today.value)
 const month = computed(() => selected.value.slice(0,7))
@@ -81,7 +84,7 @@ const details = computed(() => events.value.map.get(selected.value))
       <section v-if="key==='draws'" class="ticket overflow-hidden rounded-3xl bg-white ring-1 ring-emerald-900/10 dark:bg-slate-800 dark:ring-white/10">
         <div :style="{background:'linear-gradient(110deg,#102844 18%,'+colors[accent].color+')'}" class="flex items-center justify-between bg-linear-to-r from-emerald-950 via-emerald-900 to-teal-700 px-5 py-4 text-white dark:from-slate-950 dark:to-teal-900">
           <div><p class="mb-1 text-xs font-semibold text-emerald-200">{{today.replaceAll('-','.')}} · 한국 시간</p><h1 class="text-xl font-black">최근 당첨번호</h1></div>
-          <div class="text-right"><strong class="block text-xl font-black">{{results.filter(p=>p.rank===null).length}}장</strong><span class="text-xs text-emerald-100">추첨 대기</span></div>
+          <div class="text-right"><strong class="block text-xl font-black">{{pendingCount}}장</strong><span class="text-xs text-emerald-100">추첨 대기</span></div>
         </div>
         <div class="px-4 sm:px-6">
           <article v-for="{ draw, game, label, next: upcoming } in draws" :key="game" class="border-b border-slate-200 py-4 last:border-0 dark:border-slate-700">
@@ -126,6 +129,7 @@ const details = computed(() => events.value.map.get(selected.value))
         </div>
         <p class="mt-4 border-t border-slate-400/25 pt-3 text-sm">당첨 {{mine.wins}}장 · 확인된 세전 당첨금 {{money(mine.prize)}}</p>
       </section>
+      <RoundDesk v-else-if="key==='desk'" :now="now" @open="$emit('desk',$event)"/>
       <FavoriteChecklist v-else-if="key==='check'" :now="now" :favorites="favorites" @register="$emit('register',$event)" />
       <RoundDetail v-else-if="key==='rounds'" class="!mt-0"/>
       <StoreMap v-else-if="key==='stores'" class="!mt-0"/>
@@ -164,7 +168,7 @@ const details = computed(() => events.value.map.get(selected.value))
       </div>
     </section>
     </template>
-    <HomeEditor v-model="layout"/>
+    <HomeEditor v-if="!simple" v-model="layout"/>
     <p v-if="syncStatus" class="text-center text-xs text-slate-500 dark:text-slate-300">{{ syncStatus }}</p>
   </div>
 </template>

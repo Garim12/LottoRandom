@@ -44,6 +44,7 @@ export function findPurchases<T extends Purchase>(rows:T[],query:string) {
 export function revise(before:Purchase,next:Purchase) {
   const changed=before.game!==next.game||before.round!==next.round||before.code!==next.code
   const row={...before,...next,id:before.id}
+  if(changed||before.strategy!==next.strategy)delete row.trace
   if(changed) {delete row.claimBy;delete row.claimed}
   return row
 }
@@ -52,7 +53,7 @@ export function batchCodes(game:LotteryTab,text:string) {
   if(rows.length>5) throw Error('용지 한 장은 최대 5게임입니다.')
   return rows.map(s=>parseCode(game,s))
 }
-export const homeLabels={draws:'최근 당첨번호',actions:'번호 생성과 사진 등록',mine:'이달의 내 복권',check:'즐겨찾기 구매 체크',rounds:'회차별 당첨 결과',stores:'주변 판매점',tax:'세후 계산기',calendar:'구매 달력과 예산'}
+export const homeLabels={draws:'최근 당첨번호',actions:'번호 생성과 사진 등록',mine:'이달의 내 복권',desk:'회차별 내 번호',check:'즐겨찾기 구매 체크',rounds:'회차별 당첨 결과',stores:'주변 판매점',tax:'세후 계산기',calendar:'구매 달력과 예산'}
 export type Panel=keyof typeof homeLabels
 export const panels=Object.keys(homeLabels) as Panel[]
 export function homeSettings(input:unknown) {

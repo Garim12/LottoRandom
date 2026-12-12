@@ -52,6 +52,7 @@ function dateFor(item: StoredLottery): string {
             <div class="flex items-start justify-between gap-2"><span class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">{{ labelFor(item) }}</span><time class="text-[11px] text-slate-500 dark:text-slate-400" :datetime="item.createdAt">{{ dateFor(item) }}</time></div>
             <TicketResult v-if="kind === 'favorites'" :item="item" />
             <p v-else class="mt-2 whitespace-pre-line break-words text-sm font-bold leading-7 text-slate-900 dark:text-white">{{ textFor(item) }}</p>
+            <details v-if="item.trace" class="my-2 break-words text-xs leading-relaxed"><summary class="cursor-pointer py-2 font-bold">생성 당시 설정</summary>{{item.trace}}</details>
             <div class="mt-3 flex flex-wrap gap-2">
               <button type="button" class="secondary-button" @click="emit('purchase', item)">구매 등록</button>
               <button type="button" class="secondary-button" @click="emit('load', item)"><RotateCcw :size="15" aria-hidden="true" /> 불러오기</button>

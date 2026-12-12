@@ -1,4 +1,5 @@
-import { histories, reports, syncStatus, validateSnapshot } from './utils/histories'
+import {validTrials} from './utils/trial'
+import { trials, histories, reports, syncStatus, validateSnapshot } from './utils/histories'
 
 interface Android {
   archive(picks:boolean):string
@@ -12,6 +13,7 @@ interface Android {
   claimAlerts(on:boolean,data:string):void
   widgetSize(id:number,size:string):void
   exportPdf(data:string):void
+  widgetMode(id:number,mode:string):void
   widgetLayout(id:number,layout:string):void
   exportExcel(data: string): void
   widgetStyle(id:number, style:string): void
@@ -34,10 +36,17 @@ interface Android {
 export const native = location.hostname === 'appassets.androidplatform.net'
   ? (window as Window & { Lucky?: Android }).Lucky : undefined
 
+let applied:string|undefined
 function apply(text: string) {
-  const { lotto, pension, reports: latest } = validateSnapshot(JSON.parse(text))
+  if(text===applied)return
+  const data=JSON.parse(text)
+  const { lotto, pension, reports: latest } = validateSnapshot(data)
+  const registered=validTrials(data.trials)
+  if(registered.length>=trials.value.length && registered.length===data.trials?.length &&
+    trials.value.every((r,i)=>JSON.stringify(registered[i])===JSON.stringify(r)))trials.value=registered
   Object.assign(histories, { lotto, pension })
   Object.assign(reports, latest)
+  applied=text
 }
 export const offlineKey='lotto-random:offline-v1'
 export async function saveOffline(){
@@ -47,19 +56,44 @@ export async function saveOffline(){
   apply(text)
   localStorage.setItem(offlineKey,text)
 }
+import {reactive} from 'vue'
+const logKey='lotto-random:sync-log'
+export const webLog=reactive({attempt:0,success:0,latest:[] as number[],reason:'저장된 이력 사용 중',events:[] as string[]})
+try{
+  const l=JSON.parse(localStorage.getItem(logKey)??'null')
+  if(Array.isArray(l?.events)&&Array.isArray(l?.latest))Object.assign(webLog,l)
+}catch{}
+let inflight:Promise<void>|undefined
+async function fetchLatest(){
+  webLog.attempt=Date.now()
+  try{
+    const response=await fetch(import.meta.env.BASE_URL+'results-v1.json',{cache:'no-cache'})
+    if(!response.ok)throw Error('HTTP '+response.status)
+    const text=await response.text()
+    apply(text)
+    webLog.success=Date.now()
+    webLog.latest=[histories.lotto.draws.length,histories.pension.draws.length]
+    webLog.reason='당첨 이력 및 전략 보고서 확인 완료'
+    try{if(localStorage.getItem(offlineKey)!==null)localStorage.setItem(offlineKey,text)}
+    catch{webLog.reason+=' · 오프라인 사본 저장 실패'}
+  }catch(e){
+    webLog.reason=!navigator.onLine?'오프라인 · 저장된 이력 사용':e instanceof TypeError?'네트워크 확인 필요':e instanceof Error&&e.message.startsWith('HTTP')?e.message:'응답 형식 또는 이력 검증 실패'
+  }
+  webLog.events=[new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · '+webLog.reason,...webLog.events].slice(0,10)
+  try{localStorage.setItem(logKey,JSON.stringify(webLog))}catch{}
+}
+export async function checkNow(){
+  if(native){native.refresh();return}
+  inflight??=fetchLatest().finally(()=>{inflight=undefined})
+  await inflight
+}
 function syncWeb() {
   try{const stored=localStorage.getItem(offlineKey);if(stored)apply(stored)}catch{/* bundled history remains available */}
   let last=0
   async function refresh() {
     if (document.hidden || Date.now()-last<60000) return
     last=Date.now()
-    try {
-      const response=await fetch(import.meta.env.BASE_URL+'results-v1.json',{cache:'no-cache'})
-      if (!response.ok) return
-      const text=await response.text()
-      apply(text)
-      if(localStorage.getItem(offlineKey)!==null)localStorage.setItem(offlineKey,text)
-    } catch { /* keep the most recent validated snapshot while offline */ }
+    await checkNow()
   }
   void refresh()
   window.addEventListener('online',refresh)

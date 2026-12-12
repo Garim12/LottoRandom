@@ -75,6 +75,7 @@ public final class DrawWidget extends AppWidgetProvider {
         for (int id : ids(c)) {
             String style=p.getString("widget-"+id,p.getString("style","green"));
             list.put(new JSONObject().put("id",id)
+            .put("mode",p.getString("mode-"+id,"draw"))
             .put("layout",p.getString("layout-"+id,"night".equals(style)?"both-center":"both"))
             .put("size",RefreshJob.prefs(c).getString("size-"+id,"auto"))
             .put("style",RefreshJob.prefs(c).getString("widget-"+id,"")));
@@ -83,6 +84,44 @@ public final class DrawWidget extends AppWidgetProvider {
     }
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,android.os.Bundle options) {
         onUpdate(c,m,new int[]{id});
+    }
+    static void setMode(Context c,int id,String mode) {
+        if(mode==null||!mode.matches("draw|private|status|mine|wins|next"))return;
+        for(int active:ids(c))if(active==id){
+            RefreshJob.prefs(c).edit().putString("mode-"+id,mode).apply();
+            update(c);
+            return;
+        }
+    }
+    static String detail(SharedPreferences p,String mode,String game,JSONArray rows) throws JSONException {
+        boolean lotto="lotto".equals(game);
+        int n=rows.length();
+        JSONObject latest=rows.getJSONObject(n-1);
+        if("draw".equals(mode))return Draws.numbers(latest).replace(" · 보너스 "," + ");
+        if("status".equals(mode)){
+            long stamp=p.getLong("checkedAt",0);
+            return stamp==0?"갱신 대기":"갱신 "+stampText(java.time.Instant.ofEpochMilli(stamp));
+        }
+        if("next".equals(mode)){
+            java.time.LocalDate day=java.time.LocalDate.parse(latest.getString("date")).plusWeeks(1);
+            java.time.Instant due=day.atTime(lotto?20:19,lotto?35:5).atZone(java.time.ZoneId.of("Asia/Seoul")).toInstant();
+            return due.isAfter(java.time.Instant.now())?stampText(due)+" 예정":"결과 대기";
+        }
+        if("private".equals(mode)||p.getBoolean("appLock",false))return "정보 숨김";
+        if((RefreshJob.channels(p)&(lotto?4:8))==0||p.getBoolean("paused",false))return "당첨 알림 설정 확인";
+        boolean mine="mine".equals(mode);
+        int count=0;
+        JSONArray list=new JSONArray(p.getString("tickets","[]"));
+        for(int i=0;i<list.length();i++){
+            JSONArray ticket=list.getJSONArray(i);
+            if(game.equals(ticket.getString(0))&&ticket.getInt(1)==(mine?n+1:n)
+                &&(mine||Draws.wins(latest,ticket.getString(2))))count++;
+        }
+        return (mine?"내 복권 ":"당첨 ")+count+"장";
+    }
+    private static String stampText(java.time.Instant instant){
+        return java.time.format.DateTimeFormatter.ofPattern("MM.dd HH:mm",java.util.Locale.KOREA)
+                .withZone(java.time.ZoneId.of("Asia/Seoul")).format(instant);
     }
     static void setLayout(Context c,int id,String layout) {
         if(layout==null || !layout.matches("(both|lotto|pension)(-center)?"))return;
@@ -121,16 +160,18 @@ public final class DrawWidget extends AppWidgetProvider {
     }
     @Override public void onDeleted(Context c,int[] removed) {
         SharedPreferences.Editor editor = RefreshJob.prefs(c).edit();
-        for (int id : removed) editor.remove("widget-"+id).remove("size-"+id).remove("layout-"+id);
+        for (int id : removed) editor.remove("widget-"+id).remove("size-"+id).remove("layout-"+id).remove("mode-"+id);
         editor.apply();
     }
     static void render(Context c, Draws draws) throws JSONException {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         SharedPreferences p = RefreshJob.prefs(c);
-        for (int id : ids(c)) {
+        int[] active=ids(c);
+        for (int id : active) {
             String style = p.getString("widget-"+id,p.getString("style","green"));
             manager.updateAppWidget(id,views(c,draws,style,size(c,id),id));
         }
+        if(active.length>0)p.edit().putLong("widgetAt",System.currentTimeMillis()).apply();
     }
     private static int size(Context c,int id) {
         android.os.Bundle bounds=AppWidgetManager.getInstance(c).getAppWidgetOptions(id);
@@ -156,12 +197,18 @@ public final class DrawWidget extends AppWidgetProvider {
         int alignment = (arrangement.isEmpty()?night:arrangement.endsWith("-center")) ? android.view.Gravity.CENTER : android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL;
         views.setInt(R.id.lotto,"setGravity",alignment);
         views.setInt(R.id.pension,"setGravity",alignment);
+        SharedPreferences p=RefreshJob.prefs(c);
+        String mode=p.getString("mode-"+id,"draw");
+        boolean future="next".equals(mode)||"mine".equals(mode);
+        int pick="draw".equals(mode)?android.view.View.VISIBLE:android.view.View.GONE;
+        views.setViewVisibility(R.id.pick_lotto,pick);
+        views.setViewVisibility(R.id.pick_pension,pick);
         for (String game : Draws.GAMES) {
             JSONArray rows = draws.rows(game);
             JSONObject latest=rows.getJSONObject(rows.length()-1);
-            String date=size==17?" · "+latest.getString("date").substring(5).replace('-','.'):"";
+            String date=!future&&size==17?" · "+latest.getString("date").substring(5).replace('-','.'):"";
             views.setTextViewText(game.equals("lotto") ? R.id.lotto : R.id.pension,
-                    (paper ? "▸ " : "")+Draws.label(game)+" "+rows.length()+"회"+date+"\n"+Draws.numbers(latest).replace(" · 보너스 "," + "));
+                    (paper ? "▸ " : "")+Draws.label(game)+" "+(future?rows.length()+1:rows.length())+"회"+date+"\n"+detail(p,mode,game,rows));
         }
         views.setViewVisibility(R.id.save_lotto,android.view.View.GONE);
         views.setViewVisibility(R.id.save_pension,android.view.View.GONE);

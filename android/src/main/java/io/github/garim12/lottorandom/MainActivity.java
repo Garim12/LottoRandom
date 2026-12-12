@@ -8,6 +8,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.SharedPreferences;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import org.json.JSONException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -32,6 +33,7 @@ public final class MainActivity extends Activity {
     private long last;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs,key) -> {
         if ("snapshot".equals(key)) syncComplete();
+        if ("events21".equals(key)||"widgetAt".equals(key)||"posted".equals(key)) changed();
     };
     void changed() {
         if (!isDestroyed()) web.evaluateJavascript("window.dispatchEvent(new Event('lucky-status'))",null);
@@ -208,6 +210,11 @@ public final class MainActivity extends Activity {
                     .put("channels",RefreshJob.channels(p)).put("locked",appLock.enabled()).put("time",p.getString("time",""))
                     .put("style",p.getString("style","green")).put("widgets",DrawWidget.styles(MainActivity.this))
                     .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
+                    .put("events",new JSONArray(p.getString("events21","[]")))
+                    .put("latest",new JSONArray().put(p.getInt("latestlotto",0)).put(p.getInt("latestpension",0)))
+                    .put("attempt",p.getLong("attempt",0)).put("success",p.getLong("success",0))
+                    .put("widgetAt",p.getLong("widgetAt",0)).put("posted",p.getLong("posted",0))
+                    .put("reason",p.getString("reason",""))
                     .put("scheduled",getSystemService(JobScheduler.class).getPendingJob(RefreshJob.ID) != null)
                     .put("claims",p.getBoolean("claims",false))
                     .put("updates",p.getBoolean("updates",false)).put("update",updater.status).put("sync",RefreshJob.sync).toString();
@@ -334,6 +341,10 @@ public final class MainActivity extends Activity {
         // Never persist a plain spreadsheet in the backup cache.
         @JavascriptInterface public void exportExcel(String data) { exportDocument(data,false); }
         @JavascriptInterface public void exportPdf(String data) { exportDocument(data,true); }
+        @JavascriptInterface public void widgetMode(int id,String mode){
+            DrawWidget.setMode(getApplicationContext(),id,mode);
+            runOnUiThread(MainActivity.this::changed);
+        }
         @JavascriptInterface public void widgetLayout(int id,String layout) {
             DrawWidget.setLayout(getApplicationContext(),id,layout);
             runOnUiThread(MainActivity.this::changed);

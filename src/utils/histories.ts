@@ -1,5 +1,5 @@
 import { validReplay } from './ranges'
-import { shallowReactive, ref } from 'vue'
+import { shallowReactive, shallowRef, ref } from 'vue'
 import lottoData from '../data/lotto-history.json'
 import pensionData from '../data/pension-history.json'
 import initial from '../data/backtests.json'
@@ -7,6 +7,9 @@ import { validateHistory } from './lottoHistory'
 import { validatePensionHistory } from './pensionHistory'
 import { STRATEGIES } from './lottoStrategies'
 
+import registry from '../data/trials.json'
+import {validTrials} from './trial'
+export const trials=shallowRef(validTrials(registry))
 export const histories = shallowReactive({ lotto: validateHistory(lottoData), pension: validatePensionHistory(pensionData) })
 export const reports = shallowReactive({ ...initial })
 export const syncStatus = ref('')

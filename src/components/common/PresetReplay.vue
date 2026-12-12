@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref,onUnmounted,computed} from 'vue'
+import {ref,onUnmounted,computed,watch} from 'vue'
 import type {LotteryTab} from '../../types/lottery'
 import {histories} from '../../utils/histories'
 import {readPresets,type Preset} from '../../utils/personal'
@@ -10,6 +10,7 @@ try{presets.value=readPresets(JSON.parse(localStorage.getItem('lotto-random:pres
 const progress=ref(new Map<string,number>()),message=ref('')
 const scores=ref(new Map<string,ReturnType<typeof replay>>())
 const selected=ref<string[]>([])
+const cache=new Map<string,ReturnType<typeof replay>>()
 const tasks=new Map<string,Worker>()
 const queue:Preset[]=[]
 const ranking=computed(()=>[...scores.value.entries()].sort((a,b)=>b[1].mean-a[1].mean||a[0].localeCompare(b[0],'ko')))
@@ -20,6 +21,7 @@ function stop(){
   progress.value.clear()
 }
 onUnmounted(stop)
+watch(()=>histories[props.game],()=>{stop();cache.clear();scores.value.clear()})
 function run(list:Preset[]){
   stop()
   message.value=''
@@ -31,6 +33,9 @@ function run(list:Preset[]){
 function pump(){
   while(tasks.size<2&&queue.length){
     const p=queue.shift()!
+    const key=JSON.stringify([props.game,histories[props.game].retrievedAt,props.start,props.end,p])
+    const hit=cache.get(key)
+    if(hit){scores.value.set(p.name,hit);progress.value.delete(p.name);continue}
     function fail(text:string){message.value=text;stop()}
     try{
       const task=new Worker(new URL('../../preset.worker.ts',import.meta.url),{type:'module'})
@@ -40,6 +45,7 @@ function pump(){
         if(tasks.get(p.name)!==task)return
         if(data.error)fail(data.error)
         else if(data.result){
+          cache.set(key,data.result)
           scores.value.set(p.name,data.result)
           task.terminate()
           tasks.delete(p.name)
@@ -75,6 +81,7 @@ function pump(){
       <progress v-if="progress.has(p.name)" :max="end-start+1" :value="progress.get(p.name)" class="w-full" aria-label="계산 진행률"/>
       <div v-if="scores.has(p.name)" class="mt-2 space-y-1 text-xs" role="status">
         <b>일치율 {{(scores.get(p.name)!.mean/6*100).toFixed(2)}}% · {{scores.get(p.name)!.count}}장 중 {{scores.get(p.name)!.count-scores.get(p.name)!.ranks[0]!}}장 당첨</b>
+        <p>무작위 대비 {{scores.get(p.name)!.delta.toFixed(3)}}개 · {{scores.get(p.name)!.blocks.length?'이동 검증 '+scores.get(p.name)!.blocks.length+'구간 중 '+scores.get(p.name)!.blocks.filter(b=>b.delta>0).length+'구간 우위':'이동 검증은 125회부터'}}</p>
         <div class="flex flex-wrap gap-2"><span v-for="n in game==='lotto'?5:8" :key="n">{{n===8?'보너스':n+'등'}} {{scores.get(p.name)!.ranks[n]}}장</span></div>
       </div>
     </div>

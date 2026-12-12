@@ -49,12 +49,17 @@ jobs:
           if ! timeout 90s npm run stores:update; then
             echo "::warning::판매점 갱신 실패. 마지막 정상 목록을 사용합니다."
           fi
-      - run: npm run build
+      - run: npm run backtest
+      - name: Register pre-draw test tickets
+        if: github.event_name == 'schedule' && steps.update.outputs.deferred != 'true'
+        run: node scripts/trials.mjs
+      - run: npm run prebuild && npm run bundle
       - run: npm run test
       - name: Commit validated history changes
         if: steps.update.outputs.deferred != 'true'
         run: |
-          git add src/data/lotto-history.json src/data/pension-history.json src/data/backtests.json src/data/stores.json
+          node scripts/check-trials.mjs
+          git add src/data/lotto-history.json src/data/pension-history.json src/data/backtests.json src/data/stores.json src/data/trials.json
           if ! git diff --cached --quiet; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

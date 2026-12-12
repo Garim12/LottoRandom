@@ -110,6 +110,7 @@ final class AppLock {
             if (configuring) {
                 boolean turnOn = !enabled();
                 RefreshJob.prefs(activity).edit().putBoolean("appLock",turnOn).apply();
+                DrawWidget.update(activity);
                 if (turnOn) RefreshJob.clearPersonal(activity);
             }
             blocked = false;

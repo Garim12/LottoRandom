@@ -1,7 +1,7 @@
 import type { LotteryTab } from '../types/lottery'
 import { parseCode, type Checked, totals } from './ledger'
 
-export function receipt(text: string):{game:LotteryTab,codes:string[],round:number,date:string,quality?:string} {
+export function receipt(text: string):{game:LotteryTab,codes:string[],round:number,date:string,quality?:string,alternate?:string[],preview?:string} {
   const clean = text.normalize('NFKC').split(/\r?\n/).map(line=>{
     // Repair only digit-like glyphs within clearly labelled number fields.
     const label=line.match(/(?:[자수]\s*동|[1-5]\s*(?:조|GROUP))\s*/i)
@@ -37,6 +37,12 @@ export function receipt(text: string):{game:LotteryTab,codes:string[],round:numb
   return { game: game as LotteryTab, codes: games[game], round: Number(round?.[1] ?? round?.[2] ?? 0), date }
 }
 
+export function tokens(game:LotteryTab,line:string){
+  try{
+    const code=parseCode(game,line)
+    return game==='lotto'?code.match(/../g)!:[...code]
+  }catch{return []}
+}
 type Reading = ReturnType<typeof receipt>
 export function combineReadings(first:Reading|null,second:Reading|null) {
   if (!first) return second

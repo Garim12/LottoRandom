@@ -154,7 +154,16 @@ public final class DeliveryChecks extends Instrumentation {
             RefreshJob.selectChannels(c,0,1253,345,"[]");
             check(!p.contains("tickets")&&RefreshJob.channels(p)==0,"Disable channels");
             check(DrawWidget.custom("#ffeeAA")&&!DrawWidget.custom("#XYZ")&&DrawWidget.contrast(0xffffffff)==0xff000000,"Custom widget");
-            RefreshJob.prefs(c).edit().remove("layout-42").apply();
+            p.edit().putString("mode-42","private").apply();
+            android.widget.RemoteViews masked=DrawWidget.views(c,widgetData,"night",14,42);
+            runOnMainSync(()->{
+                android.view.View root=masked.apply(c,new android.widget.FrameLayout(c));
+                android.widget.TextView label=root.findViewById(R.id.lotto);
+                check(label.getText().toString().endsWith("정보 숨김"),"Privacy mode");
+                check(root.findViewById(R.id.pick_lotto).getVisibility()==android.view.View.GONE,"Privacy controls");
+            });
+            check(DrawWidget.detail(p,"mine","lotto",widgetData.rows("lotto")).contains("설정"),"Missing opt-in");
+            p.edit().remove("layout-42").remove("mode-42").apply();
             android.widget.RemoteViews colored=DrawWidget.views(c,widgetData,"#0a1736",14,42);
             runOnMainSync(()->{
                 android.view.View root=colored.apply(c,new android.widget.FrameLayout(c));
