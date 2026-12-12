@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
+import {useLocalStorage} from '../../composables/useLocalStorage'
+import {homeSettings} from '../../utils/studio'
+import type {StoredLottery} from '../../types/lottery'
+import HomeEditor from './HomeEditor.vue'
+import FavoriteChecklist from './FavoriteChecklist.vue'
 import RoundDetail from './RoundDetail.vue'
 import PrizeCalculator from './PrizeCalculator.vue'
 import StoreMap from './StoreMap.vue'
@@ -9,7 +14,10 @@ import { histories, syncStatus } from '../../utils/histories'
 import { dayKST, formatCode } from '../../utils/ledger'
 import { countdown, nextDraw } from '../../utils/results'
 import LottoBall from '../lotto/LottoBall.vue'
-defineEmits<{ generate: [], scan: [] }>()
+defineProps<{favorites:StoredLottery[]}>()
+defineEmits<{ generate: [], scan: [], register:[item:StoredLottery] }>()
+const layout=useLocalStorage('lotto-random:home:v1',homeSettings(null),homeSettings)
+const visible=computed(()=>layout.value.order.filter(k=>!layout.value.hidden.includes(k)))
 const now = ref(Date.now())
 const timer = setInterval(() => { now.value = Date.now() }, 1000)
 onUnmounted(() => clearInterval(timer))
@@ -64,9 +72,9 @@ const events = computed(() => {
 const details = computed(() => events.value.map.get(selected.value))
 </script>
 <template>
-  <div class="grid items-start gap-5 text-slate-900 tabular-nums md:grid-cols-2 dark:text-slate-50">
-    <div>
-      <section class="ticket overflow-hidden rounded-3xl bg-white dark:bg-slate-800">
+  <div class="grid items-start gap-3 text-slate-900 tabular-nums md:grid-cols-2 dark:text-slate-50">
+    <template v-for="key in visible" :key="key">
+      <section v-if="key==='draws'" class="ticket overflow-hidden rounded-3xl bg-white dark:bg-slate-800">
         <div class="flex items-center justify-between bg-emerald-900 px-5 py-4 text-white">
           <h1 class="text-lg font-black">최근 당첨번호</h1><span class="barcode" aria-hidden="true"></span>
         </div>
@@ -94,16 +102,15 @@ const details = computed(() => events.value.map.get(selected.value))
           <strong class="text-lg">{{ countdown(next.next.time-now) }}</strong>
         </div>
       </section>
-      <div class="mt-4 grid grid-cols-2 gap-3">
+      <div v-else-if="key==='actions'" class="grid grid-cols-2 gap-3">
         <button class="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="$emit('generate')"><Dices :size="20" />번호 생성</button>
         <button class="secondary-button justify-center rounded-2xl text-base" @click="$emit('scan')"><ScanLine :size="20" />QR · 사진 등록</button>
       </div>
-      <RoundDetail />
-      <StoreMap />
-      <PrizeCalculator />
-      <p v-if="syncStatus" class="mt-2 text-center text-xs text-slate-500 dark:text-slate-300">{{ syncStatus }}</p>
-    </div>
-    <section class="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-700 dark:bg-slate-800">
+      <FavoriteChecklist v-else-if="key==='check'" :now="now" :favorites="favorites" @register="$emit('register',$event)" />
+      <RoundDetail v-else-if="key==='rounds'" class="!mt-0"/>
+      <StoreMap v-else-if="key==='stores'" class="!mt-0"/>
+      <PrizeCalculator v-else-if="key==='tax'" class="!mt-0"/>
+    <section v-else class="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-700 dark:bg-slate-800">
       <div class="flex items-center justify-between">
         <h2 class="flex items-center gap-2 text-lg font-black"><CalendarDays :size="20"/>{{ month.replace('-', '년 ') }}월</h2>
         <div class="flex"><button class="icon-button" aria-label="이전 달" @click="shift(-1)"><ChevronLeft /></button><button class="icon-button" aria-label="다음 달" @click="shift(1)"><ChevronRight /></button></div>
@@ -136,6 +143,9 @@ const details = computed(() => events.value.map.get(selected.value))
         <p v-for="(line,i) in details?.won" :key="'w'+i">당첨 · {{ line }}</p>
       </div>
     </section>
+    </template>
+    <HomeEditor v-model="layout"/>
+    <p v-if="syncStatus" class="text-center text-xs text-slate-500 dark:text-slate-300">{{ syncStatus }}</p>
   </div>
 </template>
 <style scoped>

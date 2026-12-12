@@ -7,10 +7,23 @@ import LottoStrategies from './LottoStrategies.vue'
 import { histories } from '../../utils/histories'
 import { DEFAULT_STRATEGY_WEIGHTS, strategyPlan, summarizeHistory, trainLottoModel, type StrategyId, type StrategyWeights } from '../../utils/lottoStrategies'
 import { defaultLottoFilters, formatLotto, generateLottoGames, regenerateLottoGame } from '../../utils/lotto'
-import type { GameCount, LottoSelection } from '../../types/lottery'
+import type { StoredLottery, GameCount, LottoSelection } from '../../types/lottery'
 
+import Diversity from '../common/Diversity.vue'
+import { entries } from '../../book'
+import { nextDraw } from '../../utils/results'
+import { lottoCode } from '../../utils/studio'
 import type { Strategy } from '../../utils/ledger'
-const props = defineProps<{ restore: number[] | null }>()
+const props = defineProps<{ saved?:StoredLottery[],restore: number[] | null }>()
+const excludeKnown=ref(true)
+function blocked() {
+  const round=nextDraw('lotto',Date.now()).round
+  if(!excludeKnown.value || selection.value.fixed.length===6) return []
+  return [
+    ...(props.saved??[]).filter(i=>i.type==='lotto').map(i=>i.numbers),
+    ...entries.value.filter(p=>p.game==='lotto'&&p.round===round).map(p=>p.code.match(/../g)!.map(Number)),
+  ]
+}
 const emit = defineEmits<{
   copy: [text: string]
   save: [numbers: number[]]
@@ -45,7 +58,7 @@ const choice = computed(() => mode.value === 'strategies' ? strategy.value : mod
 function generate() {
   try {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value) : { filters: activeFilters.value }
-    games.value = generateLottoGames(count.value, selection.value, useSpread.value, plan.filters, plan.rules)
+    games.value = generateLottoGames(count.value, selection.value, useSpread.value, plan.filters, plan.rules,undefined,blocked())
     games.value.forEach((numbers) => emit('remember', [...numbers], choice.value))
   } catch (error) {
     emit('notify', error instanceof Error ? error.message : '번호를 생성하지 못했습니다.', 'error')
@@ -54,7 +67,7 @@ function generate() {
 function regenerate(index: number) {
   try {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value) : { filters: activeFilters.value }
-    const numbers = regenerateLottoGame(games.value, index, selection.value, useSpread.value, plan.filters, plan.rules)
+    const numbers = regenerateLottoGame(games.value, index, selection.value, useSpread.value, plan.filters, plan.rules,blocked())
     games.value[index] = numbers
     emit('remember', [...numbers], choice.value)
   } catch (error) {
@@ -113,6 +126,7 @@ function selectMode(value: typeof mode.value) {
             </div>
             <p class="mt-2 text-xs leading-5 text-emerald-100">예시는 취향에 따른 설정입니다. 조건 변경은 다음 생성부터 적용되며, 고정·제외 번호는 유지됩니다.</p>
           </fieldset>
+          <label class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" v-model="excludeKnown" :disabled="selection.fixed.length===6" class="size-5"/>{{selection.fixed.length===6?'6개 직접 고정 시 중복 제외를 적용하지 않아요':'저장한 번호 · 최근 생성 기록 · 이번 회차 구매와 중복 제외'}}</label>
           <button type="button" class="primary-button mt-4 w-full" @click="generate"><Dices :size="21" aria-hidden="true" /> 번호 생성하기</button>
         </div>
       </div>
@@ -131,6 +145,7 @@ function selectMode(value: typeof mode.value) {
           </div>
         </div>
         <p v-if="showAnalysis" class="px-1 text-xs leading-5 text-slate-600 dark:text-slate-300">현재 번호의 구성을 계산합니다. 합계의 이론 평균은 138이며, 평균에 가깝다고 더 유리하지는 않습니다.<span v-if="games.length"> {{ games.length }}게임에서 서로 다른 번호 {{ new Set(games.flat()).size }}개를 사용했습니다.</span></p>
+        <Diversity game="lotto" :codes="games.map(lottoCode)"/>
         <div v-if="games.length" class="space-y-3" aria-live="polite">
           <LottoGame v-for="(numbers, index) in games" :key="`${index}-${numbers.join('-')}`" :numbers="numbers" :index="index" :analysis="showAnalysis" @regenerate="regenerate(index)" @copy="copyGame(index)" @save="emit('save', [...numbers])" />
         </div>

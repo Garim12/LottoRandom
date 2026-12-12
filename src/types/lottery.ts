@@ -33,6 +33,7 @@ export interface PensionFilters {
 }
 
 export interface PensionOptions {
+  blockedCodes?: ReadonlySet<string>
   group?: number | null
   fixedDigits?: (number | null)[]
   excludedDigits?: number[]

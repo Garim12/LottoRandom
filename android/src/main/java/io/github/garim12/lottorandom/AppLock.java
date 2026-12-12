@@ -18,7 +18,8 @@ final class AppLock {
     private final WebView web;
     private final Button cover;
     private final KeyguardManager keyguard;
-    private boolean blocked, resumed, prompting, configuring, credential, interrupted, canceled;
+    private volatile boolean blocked, resumed;
+    private boolean prompting, configuring, credential, interrupted, canceled;
     private CancellationSignal signal;
 
     AppLock(MainActivity activity,WebView web,Button cover) {

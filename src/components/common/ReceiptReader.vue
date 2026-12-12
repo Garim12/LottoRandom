@@ -5,7 +5,8 @@ import { prepare } from '../../utils/photo'
 import { parseQR } from '../../utils/ledger'
 import { combineReadings, receipt } from '../../utils/receipt'
 const props=defineProps<{live:boolean}>()
-const emit = defineEmits<{ stop:[], uploading:[value:boolean], read: [data: ReturnType<typeof receipt>], qr:[data:ReturnType<typeof parseQR>] }>()
+type Reading=ReturnType<typeof receipt>
+const emit = defineEmits<{ batch:[items:(Reading|null)[]], stop:[], uploading:[value:boolean], read: [data: ReturnType<typeof receipt>], qr:[data:ReturnType<typeof parseQR>] }>()
 const rotate=ref(0)
 function orient(input:HTMLCanvasElement) {
   if (!rotate.value) return input
@@ -37,15 +38,32 @@ onUnmounted(() => { canceled = true; release() })
 
 async function upload(e: Event) {
   const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
+  const files=Array.from(input.files??[])
+  const file=files[0]
   input.value = ''
   if (!file || props.live || working.value) return
+  if(files.length>10) {error.value='사진은 한 번에 10장까지 선택하세요.';return}
   emit('uploading',true)
-  try { await read(file,()=>!props.live) }
+  try {
+    if(files.length===1) await read(file,()=>!props.live)
+    else {
+      const items:(Reading|null)[]=[]
+      for(const image of files) {
+        if(canceled) return
+        progress.value=(items.length+1)+' / '+files.length
+        let found:Reading|null=null
+        await read(image,()=>!props.live,data=>{found=data})
+        items.push(found)
+      }
+      progress.value=''
+      if(!canceled) emit('batch',items)
+    }
+  }
   finally { emit('uploading',false) }
 }
+const progress=ref('')
 defineExpose({read})
-async function read(file:File|HTMLVideoElement,current:()=>boolean) {
+async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(data:Reading)=>void) {
   if (working.value || canceled || !current()) return
   correction.value = ''
   working.value = true
@@ -68,7 +86,8 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean) {
           try {
             const parsed=parseQR(qr.data)
             correction.value='용지 QR에서 번호를 읽었어요.'
-            emit('qr',parsed)
+            if(collect) collect({...parsed,date:''})
+            else emit('qr',parsed)
             return
           } catch { /* fall through to printed text */ }
         }
@@ -111,7 +130,8 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean) {
       result=combineReadings(result,parse(second.data.text))
     }
     if (!current()) return
-    if (result) emit('read',result)
+    if (result && collect) collect(result)
+    else if (result) emit('read',result)
     else error.value=live?'번호를 찾지 못했어요. 용지를 더 가까이 비춰 주세요.':'번호를 찾지 못했어요. 사진 방향을 바꾸거나 번호 부분을 잘라 다시 선택하세요.'
   } catch {
     release()
@@ -136,8 +156,8 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean) {
       </select>
     </label>
     <label class="secondary-button relative w-full cursor-pointer justify-center focus-within:ring">
-      <ScanText :size="18" />{{ working ? '기기에서 읽는 중…' : '영수증 사진으로 번호 읽기 · OCR' }}
-      <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="working || live" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="upload" />
+      <ScanText :size="18" />{{ working ? '기기에서 읽는 중… '+progress : '영수증 사진 읽기 · 최대 10장' }}
+      <input type="file" multiple accept="image/jpeg,image/png,image/webp" :disabled="working || live" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="upload" />
     </label>
     <p class="text-xs leading-5" role="status">{{ correction }} {{ error || '어두운 바닥에 용지 한 장을 펴고 회차와 번호를 함께 찍어 주세요. 잘리면 보정을 끄고 다시 시도하세요.' }}</p>
   </div>

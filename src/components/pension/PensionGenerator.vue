@@ -10,8 +10,20 @@ import { DEFAULT_STRATEGY_WEIGHTS, type StrategyId, type StrategyWeights } from 
 import { histories } from '../../utils/histories'
 import type { PensionOptions, PensionSet as PensionSetType, PensionTicket as PensionTicketType, StoredLottery } from '../../types/lottery'
 
+import Diversity from '../common/Diversity.vue'
+import { entries } from '../../book'
+import { nextDraw } from '../../utils/results'
+import { savedCodes,pensionCode } from '../../utils/studio'
 import type { Strategy } from '../../utils/ledger'
-const props = defineProps<{ restore: StoredLottery | null }>()
+const props = defineProps<{ saved?:StoredLottery[],restore: StoredLottery | null }>()
+const excludeKnown=ref(true)
+function blocked() {
+  const round=nextDraw('pension',Date.now()).round
+  return new Set(excludeKnown.value?[
+    ...(props.saved??[]).filter(i=>i.type==='pension').flatMap(savedCodes),
+    ...entries.value.filter(p=>p.game==='pension'&&p.round===round).map(p=>p.code),
+  ]:[])
+}
 const emit = defineEmits<{
   copy: [text: string]
   saveSingle: [ticket: PensionTicketType]
@@ -39,7 +51,7 @@ watch(method, (value) => { if (value !== 'random') showAnalysis.value = true })
 function options(): PensionOptions {
   const plan = method.value === 'strategies' ? pensionStrategyPlan(strategy.value, stats.value, model.value, customWeights.value) :
     method.value === 'filtered' ? { filters: filters.value } : {}
-  return { ...plan, ...selection.value, group: mode.value === 'set' ? null : selection.value.group }
+  return { ...plan, ...selection.value, blockedCodes:blocked(), group: mode.value === 'set' ? null : selection.value.group }
 }
 const ticket = ref<PensionTicketType | null>(null)
 const set = ref<PensionSetType | null>(null)
@@ -95,7 +107,7 @@ function changeGroup() {
 function changeDigits() {
   if (!ticket.value) return
   safely(() => {
-    ticket.value = { ...ticket.value!, number: generatePensionDigits(options()) }
+    ticket.value = { ...ticket.value!, number: generatePensionDigits({...options(),group:ticket.value!.group}) }
     emit('rememberSingle', { ...ticket.value }, choice.value)
   })
 }
@@ -152,6 +164,8 @@ function saveCurrent() {
             </fieldset>
             <PensionStrategies v-if="method === 'strategies'" v-model:strategy="strategy" v-model:window="historyWindow" v-model:weights="customWeights" :draws="draws" :stats="stats" :model="model" />
             <p class="mt-3 text-xs leading-5 text-violet-100">전략·조건은 다음 생성과 재생성부터 적용됩니다. 부분 재생성은 선택한 부분만 바꿉니다. 당첨 확률을 높이는 기능은 아닙니다.</p>
+            <label class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" v-model="excludeKnown" class="size-5"/>저장한 번호 · 최근 생성 기록 · 이번 회차 구매와 중복 제외</label>
+            <p v-if="excludeKnown && selection.fixedDigits.every(n=>n!==null)" class="mt-1 text-xs">여섯 자리를 모두 고정해도 이미 사용한 조는 제외돼요. 같은 번호와 조를 다시 만들려면 중복 제외를 꺼 주세요.</p>
             <button type="button" class="primary-button mt-4 w-full bg-white text-violet-800 hover:bg-violet-50" @click="generate"><Dices :size="21" aria-hidden="true" /> {{ modeLabel }} 생성</button>
           </div>
         </div>
@@ -166,6 +180,7 @@ function saveCurrent() {
         </div>
         <p v-if="showAnalysis" class="px-1 text-xs leading-5 text-slate-500 dark:text-slate-400">현재 6자리 번호의 구성을 계산합니다. 합계의 이론 평균은 27이며 예측 점수가 아닙니다. 세트는 같은 번호의 분석을 한 번 표시합니다.</p>
         <div v-if="current" class="space-y-4">
+          <Diversity game="pension" :codes="(mode==='single'?[ticket!]:mode==='set'?set!.tickets:spread).map(pensionCode)"/>
           <PensionTicket v-if="mode === 'single' && ticket" :ticket="ticket" :analysis="showAnalysis" />
           <PensionSet v-if="mode === 'set' && set" :set="set" :analysis="showAnalysis" />
           <div v-if="mode === 'spread'" class="space-y-2" aria-label="끝자리가 서로 다른 분산 5장">

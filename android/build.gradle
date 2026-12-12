@@ -7,8 +7,8 @@ android {
         applicationId = 'io.github.garim12.lottorandom'
         minSdk = 28
         targetSdk = 36
-        versionCode = 6
-        versionName = '1.5.0'
+        versionCode = 7
+        versionName = '1.6.0'
         testInstrumentationRunner = 'io.github.garim12.lottorandom.DeliveryChecks'
     }
     buildTypes.debug.applicationIdSuffix = '.debug'
