@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from 'vue'
+import LocalSettings from './LocalSettings.vue'
+import type {StoredLottery} from '../../types/lottery'
 import {budgetEnabled} from './budget'
 import { native } from '../../sync'
 import { damaged, ticketData, claimData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
-defineEmits<{ theme: [], book: [], guide: [] }>()
+defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [] }>()
 const status = ref({ claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string}[] })
 const changes={
+  '1.8.0':'전략 순위 및 비교 그래프, 프리셋 백테스트, 역대 당첨 조회, 통합 백업, 복권별 지출, 원근 보정, 알림 및 위젯 보관함, 테마와 오프라인 관리',
   '1.7.0':'전략 프리셋, 번호 선택 이유, 유사도 비교, 예산 알림, 사진 원본 대조와 인식 개선, 구매 일괄 수정·삭제와 실행 취소, 결과 이미지 공유, Android 위젯 뽑기, 홈과 다크 모드 개선, 업데이트 내역',
   '1.6.0':'회차 지정 백테스트, 출현 통계, 영수증 묶음 등록, 구매 검색·수정, 홈 편집과 알림 회차 이동',
   '1.5.0':'실시간 용지 인식, 수령 기한 관리와 위젯 크기 설정',
@@ -44,6 +47,7 @@ function toggle(field: 'draw'|'wins') {
       <button class="secondary-button mr-2" @click="$emit('guide')">사용 가이드 다시 보기</button>
       <button class="secondary-button" @click="$emit('book')">내 복권 · 암호화 백업과 복원</button>
     </article>
+    <LocalSettings @save="$emit('saveWidget',$event)"/>
     <article>
       <label class="flex min-h-11 items-center justify-between gap-3 font-bold">월 구매 예산 자동 알림
         <input type="checkbox" v-model="budgetEnabled" class="size-5 accent-emerald-700" @change="($event.target as HTMLInputElement).checked && native?.budgetPermission()"/>
@@ -53,8 +57,8 @@ function toggle(field: 'draw'|'wins') {
     </article>
     <article>
       <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='1.7.0'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='1.7.0'?'· 현재 버전':''}}</summary>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='1.8.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='1.8.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>
@@ -90,7 +94,7 @@ function toggle(field: 'draw'|'wins') {
         <button class="secondary-button" @click="native.preview()">테스트 알림 보내기</button>
       </article>
       <article>
-        <h2>당첨 이력과 위젯</h2><p>위젯의 뽑기를 누르면 해당 복권 무작위 조합을 표시해요. 결과를 누르거나 위젯이 갱신되면 당첨번호로 돌아와요. 생성한 조합은 저장하지 않아요.</p>
+        <h2>당첨 이력과 위젯</h2><p>위젯의 뽑기를 누르면 해당 복권 무작위 조합을 표시해요. 결과를 누르거나 위젯이 갱신되면 당첨번호로 돌아와요. 저장을 누르면 설정의 위젯 번호 보관함에 남아요.</p>
         <p>{{ status.scheduled ? '백그라운드 갱신 예약됨' : '갱신 예약 확인 필요' }} · 절전 상태와 네트워크에 따라 늦어질 수 있어요.</p>
         <p>{{ syncStatus }}</p>
         <p>기본 디자인을 선택하세요. 개별 설정을 한 위젯은 그대로 유지돼요.</p>

@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { defineAsyncComponent,computed, ref, onMounted, onUnmounted } from 'vue'
 import WebUpdate from './components/common/WebUpdate.vue'
 import { native } from './sync'
 import QuickGuide from './components/common/QuickGuide.vue'
 import BudgetAlert from './components/common/BudgetAlert.vue'
 import Dashboard from './components/common/Dashboard.vue'
-import Preferences from './components/common/Preferences.vue'
+const Preferences=defineAsyncComponent(()=>import('./components/common/Preferences.vue'))
 import OccurrenceChart from './components/common/OccurrenceChart.vue'
 import RoundDetail from './components/common/RoundDetail.vue'
 import Performance from './components/common/Performance.vue'
 import PurchaseBook from './components/common/PurchaseBook.vue'
 import { House, Settings, ArrowUpRight, Heart, History, TicketCheck, Dices, ChartNoAxesCombined } from 'lucide-vue-next'
 import DrawSummary from './components/common/DrawSummary.vue'
-import StrategyReport from './components/common/StrategyReport.vue'
+const StrategyReport=defineAsyncComponent(()=>import('./components/common/StrategyReport.vue'))
 import AppHeader from './components/common/AppHeader.vue'
 import ConfirmDialog from './components/common/ConfirmDialog.vue'
 import LotteryTabs from './components/common/LotteryTabs.vue'
@@ -91,6 +91,10 @@ const theme = useTheme()
 const toast = useToast()
 const drawerItems = computed(() => drawer.value === 'favorites' ? storage.favorites.value : storage.history.value)
 
+function saveWidget(item:StoredLottery){
+  if(storage.favorites.value.length>=200){toast.show('즐겨찾기 공간을 먼저 비워 주세요.','error');return}
+  save(item)
+}
 function save(item: StoredLottery) {
   const added = storage.save(item)
   toast.show(added ? '번호를 저장했습니다.' : '이미 저장한 번호입니다.', added ? 'success' : 'info')
@@ -152,8 +156,8 @@ function clearConfirmed() {
         <RoundDetail :key="destination.game+destination.round" :target="destination"/>
       </div>
       <Dashboard v-else-if="mode==='home'" :favorites="storage.favorites.value" @register="item=>page('book',item)" @generate="page('generate')" @scan="page('book', undefined, true)" />
-      <Preferences @guide="guide=true" v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
-      <PurchaseBook ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
+      <Preferences @save-widget="saveWidget" @guide="guide=true" v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
+      <PurchaseBook :saved="storage.store.value" @restored="items=>storage.store.value={...storage.store.value,favorites:items}" ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
       <div v-show="mode==='generate' || comparing">
       <div v-if="!comparing" class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div><p class="text-xs font-extrabold uppercase tracking-[.18em] text-emerald-700 dark:text-emerald-300">Lucky number studio</p><h1 class="mt-1 text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">가볍게 고르는 오늘의 번호</h1></div>

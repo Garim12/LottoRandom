@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref } from 'vue'
 import {useLocalStorage} from '../../composables/useLocalStorage'
 import {homeSettings} from '../../utils/studio'
 import type {StoredLottery} from '../../types/lottery'
+import {accent,colors} from './palette'
 import HomeEditor from './HomeEditor.vue'
 import FavoriteChecklist from './FavoriteChecklist.vue'
 import RoundDetail from './RoundDetail.vue'
@@ -75,7 +76,7 @@ const details = computed(() => events.value.map.get(selected.value))
   <div class="grid items-start gap-4 text-slate-900 tabular-nums md:grid-cols-2 dark:text-slate-50">
     <template v-for="key in visible" :key="key">
       <section v-if="key==='draws'" class="ticket overflow-hidden rounded-3xl bg-white ring-1 ring-emerald-900/10 dark:bg-slate-800 dark:ring-white/10">
-        <div class="flex items-center justify-between bg-linear-to-r from-emerald-950 via-emerald-900 to-teal-700 px-5 py-4 text-white dark:from-slate-950 dark:to-teal-900">
+        <div :style="{background:'linear-gradient(110deg,#0f172a,'+colors[accent].color+')'}" class="flex items-center justify-between bg-linear-to-r from-emerald-950 via-emerald-900 to-teal-700 px-5 py-4 text-white dark:from-slate-950 dark:to-teal-900">
           <div><p class="mb-1 text-xs font-semibold text-emerald-200">{{today.replaceAll('-','.')}} · 한국 시간</p><h1 class="text-xl font-black">최근 당첨번호</h1></div>
           <div class="text-right"><strong class="block text-xl font-black">{{results.filter(p=>p.rank===null).length}}장</strong><span class="text-xs text-emerald-100">추첨 대기</span></div>
         </div>
@@ -104,7 +105,7 @@ const details = computed(() => events.value.map.get(selected.value))
         </div>
       </section>
       <div v-else-if="key==='actions'" class="grid grid-cols-2 gap-3">
-        <button class="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white shadow-md shadow-emerald-900/10 dark:bg-emerald-300 dark:text-emerald-950" @click="$emit('generate')"><Dices :size="20" />번호 생성</button>
+        <button :style="{background:colors[accent].color,color:'white'}" class="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white shadow-md shadow-emerald-900/10 dark:bg-emerald-300 dark:text-emerald-950" @click="$emit('generate')"><Dices :size="20" />번호 생성</button>
         <button class="secondary-button justify-center rounded-2xl text-base" @click="$emit('scan')"><ScanLine :size="20" />QR · 사진 등록</button>
       </div>
       <FavoriteChecklist v-else-if="key==='check'" :now="now" :favorites="favorites" @register="$emit('register',$event)" />

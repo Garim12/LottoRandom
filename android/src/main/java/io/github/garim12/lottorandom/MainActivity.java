@@ -244,6 +244,17 @@ public final class MainActivity extends Activity {
             DrawWidget.setSize(getApplicationContext(),id,size);
             runOnUiThread(MainActivity.this::changed);
         }
+        @JavascriptInterface public String archive(boolean picks) {
+            return appLock.hidden()?"[]":Archive.read(MainActivity.this,picks?Archive.PICKS:Archive.ALERTS);
+        }
+        @JavascriptInterface public void clearArchive(boolean picks) {
+            if(!appLock.hidden())Archive.clear(MainActivity.this,picks?Archive.PICKS:Archive.ALERTS);
+        }
+        @JavascriptInterface public void clearSharedImages() {
+            if(appLock.hidden())return;
+            File[] files=new File(getCacheDir(),"shared-results").listFiles();
+            if(files!=null)for(File f:files)if(f.getName().startsWith("result-")&&f.getName().endsWith(".png"))f.delete();
+        }
         @JavascriptInterface public String takeDraw() {
             return appLock.hidden()?"":target.getAndSet("");
         }

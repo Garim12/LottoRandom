@@ -16,9 +16,12 @@ public final class DrawWidget extends AppWidgetProvider {
         return numbers.toString().replace(",","").replace("[","").replace("]","");
     }
     static android.app.PendingIntent action(Context c,int id,String game) {
+        return action(c,id,game,"");
+    }
+    static android.app.PendingIntent action(Context c,int id,String game,String value) {
         Intent intent=new Intent(c,DrawWidget.class).setAction(PICK)
-            .setData(android.net.Uri.parse("lucky://widget/"+id+"/"+game))
-            .putExtra("widget",id).putExtra("game",game);
+            .setData(android.net.Uri.parse("lucky://widget/"+id+"/"+game+"/"+android.net.Uri.encode(value)))
+            .putExtra("number",value).putExtra("widget",id).putExtra("game",game);
         return android.app.PendingIntent.getBroadcast(c,0,intent,android.app.PendingIntent.FLAG_IMMUTABLE);
     }
     @Override public void onReceive(Context c,Intent intent) {
@@ -26,11 +29,24 @@ public final class DrawWidget extends AppWidgetProvider {
         int id=intent.getIntExtra("widget",-1);
         String game=intent.getStringExtra("game");
         if("reset".equals(game)){onUpdate(c,AppWidgetManager.getInstance(c),new int[]{id});return;}
+        if("save-lotto".equals(game)||"save-pension".equals(game)){
+            String value=intent.getStringExtra("number");
+            if(value==null||value.length()>24)return;
+            for(int active:ids(c))if(active==id){
+                boolean ok=Archive.append(c,Archive.PICKS,game.substring(5),value);
+                android.widget.Toast.makeText(c,ok?"위젯 보관함에 저장했어요.":"저장하지 못했어요.",android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
         if(!"lotto".equals(game)&&!"pension".equals(game))return;
         for(int active:ids(c)) if(active==id) {
             RemoteViews update=new RemoteViews(c.getPackageName(),layout(size(c,id)));
+            String value=generate(game);
+            int save="lotto".equals(game)?R.id.save_lotto:R.id.save_pension;
+            update.setViewVisibility(save,android.view.View.VISIBLE);
+            update.setOnClickPendingIntent(save,action(c,id,"save-"+game,value));
             update.setTextViewText("lotto".equals(game)?R.id.lotto:R.id.pension,
-                Draws.label(game)+" 무작위 · 임시\n"+generate(game));
+                Draws.label(game)+" 무작위\n"+value);
             update.setOnClickPendingIntent("lotto".equals(game)?R.id.lotto:R.id.pension,action(c,id,"reset"));
             AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id,update);
             return;
@@ -125,6 +141,10 @@ public final class DrawWidget extends AppWidgetProvider {
             views.setTextViewText(game.equals("lotto") ? R.id.lotto : R.id.pension,
                     (paper ? "▸ " : "")+Draws.label(game)+" "+rows.length()+"회"+date+"\n"+Draws.numbers(latest).replace(" · 보너스 "," + "));
         }
+        views.setViewVisibility(R.id.save_lotto,android.view.View.GONE);
+        views.setViewVisibility(R.id.save_pension,android.view.View.GONE);
+        views.setTextColor(R.id.save_lotto,paper?0xff065f46:0xffacf8d6);
+        views.setTextColor(R.id.save_pension,paper?0xff5b21b6:0xfffde68a);
         views.setTextColor(R.id.pick_lotto,paper?0xff065f46:0xffacf8d6);
         views.setTextColor(R.id.pick_pension,paper?0xff5b21b6:0xfffde68a);
         views.setOnClickPendingIntent(R.id.pick_lotto,action(c,id,"lotto"));

@@ -3,7 +3,7 @@ import { useLocalStorage } from './useLocalStorage'
 import { randomId } from '../utils/random'
 import type { LotteryStore, PensionTicket, StoredLottery } from '../types/lottery'
 
-const KEY = 'lotto-random:v1'
+export const KEY = 'lotto-random:v1'
 const empty = (): LotteryStore => ({ version: 1, favorites: [], history: [] })
 
 function validTicket(value: unknown): value is PensionTicket {
@@ -60,14 +60,20 @@ export const createPensionSpreadEntry = (tickets: PensionTicket[]): StoredLotter
   tickets: tickets.map((ticket) => ({ ...ticket })),
 })
 
-function signature(item: StoredLottery): string {
+export function signature(item: StoredLottery): string {
   if (item.type === 'lotto') return `lotto:${item.numbers.join('-')}`
   if (item.mode === 'spread') return `spread:${item.tickets.map((ticket) => `${ticket.group}:${ticket.number}`).sort().join('|')}`
   return item.mode === 'set' ? `set:${item.number}` : `single:${item.ticket.group}:${item.ticket.number}`
 }
 
+export function strictFavorites(value:unknown): StoredLottery[]{
+  if(!Array.isArray(value)||value.length>200||!value.every(validEntry)||
+    new Set(value.map(i=>i.id)).size!==value.length||new Set(value.map(signature)).size!==value.length)
+    throw Error('즐겨찾기 형식이 올바르지 않아요.')
+  return value
+}
 export function useLotteryStorage() {
-  const store = useLocalStorage(KEY, empty(), parseLotteryStore)
+  const store = useLocalStorage(KEY, empty(), parseLotteryStore, true)
   const favorites = computed(() => store.value.favorites)
   const history = computed(() => store.value.history)
 

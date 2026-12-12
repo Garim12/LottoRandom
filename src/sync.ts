@@ -1,6 +1,9 @@
 import { histories, reports, syncStatus, validateSnapshot } from './utils/histories'
 
 interface Android {
+  archive(picks:boolean):string
+  clearArchive(picks:boolean):void
+  clearSharedImages():void
   shareImage(data:string):void
   budgetAlert(month:string,level:number):void
   budgetPermission():void
@@ -32,7 +35,16 @@ function apply(text: string) {
   Object.assign(histories, { lotto, pension })
   Object.assign(reports, latest)
 }
+export const offlineKey='lotto-random:offline-v1'
+export async function saveOffline(){
+  const res=await fetch(import.meta.env.BASE_URL+'results-v1.json',{cache:'no-cache'})
+  if(!res.ok)throw Error()
+  const text=await res.text()
+  apply(text)
+  localStorage.setItem(offlineKey,text)
+}
 function syncWeb() {
+  try{const stored=localStorage.getItem(offlineKey);if(stored)apply(stored)}catch{/* bundled history remains available */}
   let last=0
   async function refresh() {
     if (document.hidden || Date.now()-last<60000) return
@@ -40,9 +52,12 @@ function syncWeb() {
     try {
       const response=await fetch(import.meta.env.BASE_URL+'results-v1.json',{cache:'no-cache'})
       if (!response.ok) return
-      apply(await response.text())
+      const text=await response.text()
+      apply(text)
+      if(localStorage.getItem(offlineKey)!==null)localStorage.setItem(offlineKey,text)
     } catch { /* keep the most recent validated snapshot while offline */ }
   }
+  void refresh()
   window.addEventListener('online',refresh)
   document.addEventListener('visibilitychange',refresh)
   window.setInterval(refresh,15*60000)

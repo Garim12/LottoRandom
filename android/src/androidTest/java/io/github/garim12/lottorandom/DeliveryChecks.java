@@ -133,7 +133,15 @@ public final class DeliveryChecks extends Instrumentation {
             check(!records(manager).containsKey("budget"),"Stale budget");
             android.net.Uri image=ShareImage.save(c,"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
             check("content".equals(image.getScheme())&&"image/png".equals(c.getContentResolver().getType(image)),"Share image");
-            result.putString("stream","PASS budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
+            check(Archive.read(c,Archive.ALERTS).contains("budget"),"Missing archived notification");
+            check(!DrawWidget.action(c,1,"save-pension","1조 000000").equals(DrawWidget.action(c,1,"save-pension","2조 000000")),"Stale widget action");
+            Archive.append(c,Archive.PICKS,"pension","1조 000000");
+            Archive.append(c,Archive.PICKS,"pension","1조 000000");
+            check(new org.json.JSONArray(Archive.read(c,Archive.PICKS)).length()==1,"Duplicate pick");
+            Archive.clear(c,Archive.PICKS);
+            check(Archive.read(c,Archive.PICKS).equals("[]")&&!Archive.read(c,Archive.ALERTS).equals("[]"),"Independent clearing");
+            Archive.clear(c,Archive.ALERTS);
+            result.putString("stream","PASS notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
             finish(Activity.RESULT_OK,result);
         } catch (Exception e) {
             result.putString("stream","FAIL " + e);

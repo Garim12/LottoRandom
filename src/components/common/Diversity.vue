@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import type {LotteryTab} from '../../types/lottery'
+import PastWins from './PastWins.vue'
 import {similarities} from '../../utils/personal'
 import {diversity} from '../../utils/studio'
 const props=defineProps<{game:LotteryTab,codes:string[]}>()
@@ -24,6 +25,7 @@ const info=computed(()=>diversity(props.game,props.codes))
         </div>
       </details>
     </template>
+    <PastWins :game="game" :codes="codes" :key="codes.join('-')"/>
     <p>조합 구성만 보여줘요. 당첨 확률을 예측하지 않아요.</p>
   </div>
 </template>

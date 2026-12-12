@@ -15,6 +15,7 @@ function write(next:Preset[]){
 function save(){
   const label=name.value.trim()
   if(!label)return
+  if(props.current.strategy==='custom'&&!Object.values(props.current.weights).some(n=>n>0)){notice.value='가중치 한 개 이상을 올려 주세요.';return}
   const rest=rows.value.filter(r=>r.name!==label)
   if(rest.length>=20){notice.value='20개까지 저장할 수 있어요.';return}
   if(rest.length!==rows.value.length&&!confirm('같은 이름의 설정을 바꿀까요?'))return

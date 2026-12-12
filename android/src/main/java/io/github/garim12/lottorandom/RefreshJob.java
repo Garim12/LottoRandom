@@ -225,5 +225,6 @@ public final class RefreshJob extends JobService {
                 .setContentTitle(title).setContentText(text).setContentIntent(link).setOnlyAlertOnce(false)
                 .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
         c.getSystemService(NotificationManager.class).notify(key,1,n);
+        Archive.append(c,Archive.ALERTS,key,title+" · "+text);
     }
 }
