@@ -41,8 +41,8 @@ jobs:
       - name: Fetch and validate official draw histories
         id: update
         run: npm run data:update:all
-      - run: npm run test
       - run: npm run build
+      - run: npm run test
       - name: Commit validated history changes
         if: steps.update.outputs.deferred != 'true'
         run: |

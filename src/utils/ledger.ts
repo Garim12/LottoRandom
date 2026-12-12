@@ -17,6 +17,10 @@ export interface Purchase {
   cost: number
   strategy: Strategy
 }
+// A read failure must never be forwarded as a confirmed deletion.
+export const notificationTickets = (purchases: Purchase[], damaged: boolean) => damaged ? '' :
+  JSON.stringify(purchases.map(({ game, round, code }) => [game, round, code]))
+
 export const dayKST = (now = Date.now()) => new Date(now + 32400000).toISOString().slice(0, 10)
 export const key = 'lotto-random:purchases:v1'
 export const formatCode = (game: LotteryTab, code: string) =>

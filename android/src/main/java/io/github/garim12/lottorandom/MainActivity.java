@@ -2,6 +2,12 @@ package io.github.garim12.lottorandom;
 
 import android.Manifest;
 import android.app.*;
+import android.app.job.JobScheduler;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.SharedPreferences;
+import org.json.JSONObject;
+import org.json.JSONException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -19,12 +25,32 @@ public final class MainActivity extends Activity {
     private static final String DATA = "https://garim12.github.io/LottoRandom/results-v1.json";
     private static final int CAMERA = 1, FILE = 2, EXPORT = 3;
     private WebView web;
+    private Updater updater;
+    private long last;
+    private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs,key) -> {
+        if ("snapshot".equals(key)) syncComplete();
+    };
+    void changed() {
+        if (!isDestroyed()) web.evaluateJavascript("window.dispatchEvent(new Event('lucky-status'))",null);
+    }
+    private void syncComplete() {
+        if (!isDestroyed()) web.evaluateJavascript("window.dispatchEvent(new Event('lucky-sync'))",null);
+    }
     private PermissionRequest camera;
     private ValueCallback<Uri[]> picker;
-    private String pendingExport;
+    private File pendingExport;
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (pendingExport != null) state.putString("exportFile",pendingExport.getName());
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        String saved = state == null ? null : state.getString("exportFile");
+        if (saved != null && saved.matches("backup-[-0-9]+[.]json")) pendingExport = new File(getCacheDir(),saved);
+        updater = new Updater(this);
+        RefreshJob.schedule(this);
+        RefreshJob.prefs(this).registerOnSharedPreferenceChangeListener(listener);
         web = new WebView(this);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(0xff064e3b);
@@ -116,16 +142,64 @@ public final class MainActivity extends Activity {
     private void notifyUser(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
 
     private final class Backup {
+        @JavascriptInterface public String snapshot() { return RefreshJob.prefs(MainActivity.this).getString("snapshot",""); }
+        @JavascriptInterface public void refresh() {
+            runOnUiThread(() -> {
+                long now = SystemClock.elapsedRealtime();
+                if (last > 0 && now-last < 5000) return;
+                last = now;
+                RefreshJob.worker.execute(() -> {
+                    RefreshJob.refresh(getApplicationContext());
+                    runOnUiThread(MainActivity.this::syncComplete);
+                });
+            });
+        }
+        @JavascriptInterface public String status() {
+            SharedPreferences p = RefreshJob.prefs(MainActivity.this);
+            try {
+                return new JSONObject().put("draw",p.getBoolean("draw",false)).put("wins",p.getBoolean("wins",false))
+                    .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
+                    .put("scheduled",getSystemService(JobScheduler.class).getPendingJob(RefreshJob.ID) != null)
+                    .put("update",updater.status).put("sync",RefreshJob.sync).toString();
+            } catch (JSONException e) { throw new IllegalStateException(e); }
+        }
+        @JavascriptInterface public void tickets(String text) { RefreshJob.mirror(MainActivity.this,text); }
+        @JavascriptInterface public void alerts(boolean draw, boolean wins, int lotto, int pension, String tickets) {
+            RefreshJob.configure(MainActivity.this,draw,wins,lotto,pension,tickets);
+            if ((draw || wins) && Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},4));
+        }
+        @JavascriptInterface public void preview() {
+            runOnUiThread(() -> {
+                if (!RefreshJob.permitted(MainActivity.this)) notifyUser("앱 알림 권한을 먼저 허용하세요.");
+                else RefreshJob.notify(MainActivity.this,"test","행운번호 · 테스트","추첨 결과 알림을 받을 수 있어요.");
+            });
+        }
+        @JavascriptInterface public void update() { runOnUiThread(updater::check); }
+        @JavascriptInterface public void widget() {
+            runOnUiThread(() -> {
+                AppWidgetManager manager = AppWidgetManager.getInstance(MainActivity.this);
+                if (!manager.isRequestPinAppWidgetSupported() ||
+                    !manager.requestPinAppWidget(new ComponentName(MainActivity.this,DrawWidget.class),null,null))
+                    notifyUser("홈 화면을 길게 눌러 위젯 목록에서 행운번호를 추가하세요.");
+            });
+        }
         @JavascriptInterface public void exportJson(String json) {
             runOnUiThread(() -> {
                 if (pendingExport != null || json == null || json.length() > 3000000 || isFinishing()) return;
-                pendingExport = json;
                 try {
+                    // Keep only the encrypted envelope across process recreation in the picker.
+                    pendingExport = File.createTempFile("backup-", ".json",getCacheDir());
+                    try (FileOutputStream out = new FileOutputStream(pendingExport)) {
+                        out.write(json.getBytes(StandardCharsets.UTF_8));
+                    }
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType("application/json").putExtra(Intent.EXTRA_TITLE, "lucky-backup.json"), EXPORT);
-                } catch (android.content.ActivityNotFoundException e) {
+                } catch (IOException | RuntimeException e) {
+                    if (pendingExport != null) pendingExport.delete();
                     pendingExport = null;
-                    notifyUser("파일 선택기를 찾지 못했어요.");
+                    notifyUser("백업 파일을 준비하지 못했어요.");
                 }
             });
         }
@@ -133,6 +207,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == 4) changed();
         if (code == CAMERA && camera != null) {
             if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED) camera.grant(camera.getResources());
             else camera.deny();
@@ -141,6 +216,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == 5) updater.resumeInstall();
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri != null && !"content".equals(uri.getScheme())) uri = null;
         if (code == FILE && picker != null) {
@@ -148,26 +224,35 @@ public final class MainActivity extends Activity {
             picker = null;
         }
         if (code == EXPORT) {
-            String json = pendingExport;
+            File file = pendingExport;
             pendingExport = null;
-            if (uri == null || json == null) return;
+            if (uri == null) {
+                if (file != null) file.delete();
+                return;
+            }
+            if (file == null || file.length() == 0) {
+                notifyUser("백업 저장 실패 · 다시 시도해 주세요.");
+                return;
+            }
             Uri target = uri;
             new Thread(() -> {
-                try (OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
+                try (InputStream input = new FileInputStream(file);
+                     OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
                     if (out == null) throw new IOException();
-                    out.write(json.getBytes(StandardCharsets.UTF_8));
+                    RefreshJob.copy(input,out,3000000);
                 } catch (IOException | RuntimeException e) {
                     runOnUiThread(() -> notifyUser("백업 저장 실패"));
                     return;
-                }
+                } finally { file.delete(); }
                 runOnUiThread(() -> notifyUser("구매 기록을 백업했어요."));
             }).start();
         }
     }
     @Override protected void onPause() { web.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); changed(); }
     @Override protected void onDestroy() {
         if (picker != null) picker.onReceiveValue(null);
+        RefreshJob.prefs(this).unregisterOnSharedPreferenceChangeListener(listener);
         web.destroy();
         super.onDestroy();
     }

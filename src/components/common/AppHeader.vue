@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clover, Heart, History } from 'lucide-vue-next'
+import { Heart, History } from 'lucide-vue-next'
 import ThemeToggle from './ThemeToggle.vue'
 import { SITE } from '../../config'
 
@@ -10,9 +10,7 @@ defineEmits<{ toggleTheme: []; openFavorites: []; openHistory: [] }>()
 <template>
   <header class="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-5 sm:px-6 lg:px-8">
     <a href="#top" class="group flex min-w-0 items-center gap-3" aria-label="행운번호 생성기 맨 위로">
-      <span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-900/15 transition group-hover:-rotate-6">
-        <Clover :size="24" :stroke-width="2.4" aria-hidden="true" />
-      </span>
+      <img src="/icon-192.png" alt="" class="size-10 rounded-xl" />
       <span class="min-w-0">
         <strong class="block truncate text-[17px] font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-xl">{{ SITE.name }}</strong>
         <span class="block truncate text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:text-xs">{{ SITE.subtitle }}</span>

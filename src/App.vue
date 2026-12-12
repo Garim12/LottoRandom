@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
+import Dashboard from './components/common/Dashboard.vue'
+import Preferences from './components/common/Preferences.vue'
+import { results } from './book'
+import { breakdown } from './utils/ledger'
 import PurchaseBook from './components/common/PurchaseBook.vue'
-import { ArrowUpRight, Heart, History, TicketCheck, Dices, ChartNoAxesCombined } from 'lucide-vue-next'
+import { House, Settings, ArrowUpRight, Heart, History, TicketCheck, Dices, ChartNoAxesCombined } from 'lucide-vue-next'
 import DrawSummary from './components/common/DrawSummary.vue'
 import StrategyReport from './components/common/StrategyReport.vue'
 import AppHeader from './components/common/AppHeader.vue'
@@ -22,23 +26,27 @@ function androidBack(event: Event) {
   if (pendingClear.value) pendingClear.value = null
   else if (drawer.value) drawer.value = null
   else if (bookPanel.value) bookPanel.value.back()
-  else if (comparing.value) page('generate')
+  else if (mode.value !== 'home') page('home')
   else return
   event.preventDefault()
 }
 onMounted(() => window.addEventListener('lucky-back', androidBack))
 onUnmounted(() => window.removeEventListener('lucky-back', androidBack))
-const book = ref(false)
+type Page = 'home'|'generate'|'book'|'report'|'settings'
+const mode = ref<Page>('home')
 const purchase = ref<StoredLottery>()
-function page(mode: 'generate' | 'report' | 'book', item?: StoredLottery) {
+const quick = ref(false)
+function page(target: Page, item?: StoredLottery, scan=false) {
+  if (bookPanel.value && (target !== 'book' || item) && !bookPanel.value.canLeave()) return
+  if (target === 'book' && mode.value === 'book' && !item) return
   drawer.value = null
   purchase.value = item
-  book.value = mode === 'book'
-  comparing.value = mode === 'report'
+  quick.value = scan
+  mode.value = target
   window.scrollTo({ top: 0, behavior: 'instant' })
 }
-
-const comparing = ref(false)
+const comparing = computed(() => mode.value === 'report')
+const personal = computed(() => breakdown(results.value.filter(p => p.game === tab.value), 'strategy'))
 const tab = ref<LotteryTab>('lotto')
 const drawer = ref<'favorites' | 'history' | null>(null)
 const pendingClear = ref<'favorites' | 'history' | null>(null)
@@ -59,6 +67,7 @@ async function copy(text: string) {
 }
 function restore(item: StoredLottery) {
   page('generate')
+  if (mode.value !== 'generate') return
   if (item.type === 'lotto') {
     tab.value = 'lotto'
     lottoRestore.value = [...item.numbers]
@@ -83,24 +92,38 @@ function clearConfirmed() {
 </script>
 
 <template>
-  <div id="top" class="min-h-screen">
+  <div id="top" class="min-h-screen pb-[calc(76px+env(safe-area-inset-bottom))]">
     <AppHeader :dark="theme.dark.value" :favorites-count="storage.favorites.value.length" :history-count="storage.history.value.length" @toggle-theme="theme.toggle" @open-favorites="drawer = 'favorites'" @open-history="drawer = 'history'" />
-    <main class="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
-      <nav class="mb-5 grid grid-cols-3 gap-1 rounded-2xl bg-slate-200/70 p-1 dark:bg-slate-800" aria-label="주요 기능">
-        <button v-for="link in ([['generate','번호 생성', Dices],['report','전략 비교', ChartNoAxesCombined],['book','내 복권', TicketCheck]] as const)" :key="link[0]"
-          class="flex min-h-11 items-center justify-center gap-1 rounded-xl text-xs font-bold sm:gap-2 sm:text-sm"
-          :class="(book ? 'book' : comparing ? 'report' : 'generate') === link[0] ? 'bg-white text-emerald-800 shadow-sm dark:bg-slate-700 dark:text-emerald-300' : 'text-slate-600 dark:text-slate-300'"
-          @click="page(link[0])"><component :is="link[2]" :size="17" />{{ link[1] }}</button>
+    <main class="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 lg:px-8">
+      <nav class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_25px_#00000006] dark:border-slate-700 dark:bg-slate-900" aria-label="주요 기능">
+        <div class="mx-auto grid max-w-xl grid-cols-5 py-1">
+          <button v-for="link in ([['home','홈',House],['generate','번호 생성',Dices],['book','내 복권',TicketCheck],['report','전략',ChartNoAxesCombined],['settings','설정',Settings]] as const)" :key="link[0]"
+            class="flex min-h-15 flex-col items-center justify-center gap-1 text-xs font-bold text-slate-500 aria-[current=page]:text-emerald-800 dark:text-slate-400 dark:aria-[current=page]:text-emerald-300"
+            :aria-label="link[1]" :aria-current="mode===link[0]?'page':undefined" @click="page(link[0])">
+            <span class="rounded-full px-4 py-1" :class="{'bg-emerald-100 dark:bg-emerald-900':mode===link[0]}"><component :is="link[2]" :size="20" /></span>{{link[1]}}
+          </button>
+        </div>
       </nav>
-      <PurchaseBook ref="bookPanel" v-if="book" :key="purchase?.id" :game="tab" :entry="purchase" @close="page('generate')" />
-      <div v-show="!book">
+      <Dashboard v-if="mode==='home'" @generate="page('generate')" @scan="page('book', undefined, true)" />
+      <Preferences v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
+      <PurchaseBook ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
+      <div v-show="mode==='generate' || comparing">
       <div v-if="!comparing" class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div><p class="text-xs font-extrabold uppercase tracking-[.18em] text-emerald-700 dark:text-emerald-300">Lucky number studio</p><h1 class="mt-1 text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">가볍게 고르는 오늘의 번호</h1></div>
         <p class="hidden max-w-[18rem] text-right text-xs leading-5 text-slate-500 dark:text-slate-400 sm:block">조건을 골라 나만의 조합을 만들고,<br />마음에 드는 번호를 보관하세요.</p>
       </div>
       <LotteryTabs v-model="tab" class="mb-6 max-w-lg" />
-      <DrawSummary v-if="!comparing" :game="tab" @compare="comparing = !comparing" @saved="drawer = 'favorites'" />
-      <StrategyReport v-if="comparing" :game="tab" @close="comparing = false" />
+      <DrawSummary v-if="!comparing" :game="tab" @compare="page('report')" @saved="drawer = 'favorites'" />
+      <section v-if="comparing" class="mb-5 space-y-3 rounded-3xl bg-white p-5 text-slate-900 dark:bg-slate-800 dark:text-white">
+        <h2 class="text-lg font-black">내 전략별 당첨률</h2>
+        <p class="text-xs">추첨이 끝난 구매 기록 중 당첨된 비율이에요. 표본이 적을수록 크게 달라질 수 있어요.</p>
+        <p v-if="!personal.length" class="text-sm">구매 등록 시 번호 선택 방법을 고르면 그래프가 생겨요.</p>
+        <div v-for="s in personal" :key="s.label" class="text-sm">
+          <div class="flex flex-wrap justify-between"><strong>{{ s.label }}</strong><span>{{ s.wins }} / {{ s.count-s.pending }}장 · {{ s.count===s.pending ? '결과 대기' : (100*s.wins/(s.count-s.pending)).toFixed(1)+'%' }}</span></div>
+          <div class="mt-1 h-3 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-600"><div class="h-full bg-emerald-500" :style="{width:100*s.wins/Math.max(1,s.count-s.pending)+'%'}"></div></div>
+        </div>
+      </section>
+      <StrategyReport v-if="comparing" :game="tab" @close="page('generate')" />
       <div v-show="!comparing">
       <section v-if="tab === 'lotto'" id="lotto-panel" role="tabpanel" aria-label="로또 6/45 생성기">
         <LottoGenerator :restore="lottoRestore" @copy="copy" @save="(numbers: number[]) => save(createLottoEntry(numbers))" @remember="(numbers, strategy) => storage.remember({ ...createLottoEntry(numbers), strategy })" @notify="(message: string, tone: 'error' | 'info') => toast.show(message, tone)" />

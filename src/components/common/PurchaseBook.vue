@@ -5,23 +5,34 @@ import type { LotteryTab, StoredLottery } from '../../types/lottery'
 import { nextDraw, pensionTickets } from '../../utils/results'
 import { histories } from '../../utils/histories'
 import { randomId } from '../../utils/random'
-import { latestPurchaseDay, assess, choices, totals, breakdown, dayKST, key, parseCode, parseQR, formatCode, readBackup, type Purchase, type Strategy } from '../../utils/ledger'
+import { latestPurchaseDay, assess, choices, totals, breakdown, dayKST, parseCode, parseQR, formatCode, type Purchase, type Strategy } from '../../utils/ledger'
+import { commit, damaged, entries, latestBook } from '../../book'
+import { native } from '../../sync'
+import { seal, openBook } from '../../utils/vault'
 import QrScanner from './QrScanner.vue'
 
-const props = defineProps<{ game: LotteryTab, entry?: StoredLottery }>()
+const props = defineProps<{ game: LotteryTab, quick: boolean, entry?: StoredLottery }>()
 const emit = defineEmits<{ close: [] }>()
 const scanner = ref<InstanceType<typeof QrScanner>>()
+const continuous = ref(false)
+const queue = ref<(ReturnType<typeof parseQR> & { date: string })[]>([])
+function canLeave() {
+  if (busy.value) return false
+  return (!lines.value.trim() && !queue.value.length) || confirm('입력 중인 내용을 닫을까요?')
+}
 function back() {
-  if (scanner.value?.closeCamera()) return
+  if (busy.value || scanner.value?.closeCamera()) return
   if (editing.value) {
-    if (lines.value.trim() && !confirm('입력 중인 내용을 닫을까요?')) return
+    if (!canLeave()) return
+    queue.value = []
+    continuous.value = false
     editing.value = false
     lines.value = ''
     strategy.value = 'manual'
     message.value = ''
   } else emit('close')
 }
-defineExpose({ back })
+defineExpose({ back, canLeave })
 const kind = ref(props.entry?.type ?? props.game)
 const date = ref(dayKST())
 const round = ref(nextDraw(kind.value, Date.now()).round)
@@ -31,40 +42,27 @@ const strategy = ref<Strategy>(props.entry?.strategy ?? 'manual')
 const lines = ref(props.entry ? props.entry.type === 'lotto' ? props.entry.numbers.join(' ') :
   pensionTickets(props.entry).map(t => t.group + '조 ' + t.number).join('\n') : '')
 const message = ref('')
-const editing = ref(Boolean(props.entry))
+const editing = ref(Boolean(props.entry || props.quick))
 const by = ref<'month' | 'year' | 'strategy'>('month')
 const filter = ref<LotteryTab | 'all'>('all')
-const entries = ref<Purchase[]>([])
-let original: string | null
-let damaged = false
-try {
-  original = localStorage.getItem(key)
-  if (original !== null) entries.value = readBackup(original)
-} catch {
-  damaged = true
-  message.value = '기존 기록을 읽지 못해 저장을 중지했어요. 백업을 확인해 주세요.'
-}
 const checked = computed(() => entries.value.filter(p => filter.value === 'all' || p.game === filter.value).map(assess)
   .sort((a, b) => b.date.localeCompare(a.date)))
 const summary = computed(() => totals(checked.value))
 const stats = computed(() => breakdown(checked.value, by.value))
 const limit = ref(15)
 const money = (n: number) => n.toLocaleString('ko-KR') + '원'
-const backup = (purchases: Purchase[]) => JSON.stringify({ version: 1, purchases })
-function commit(purchases: Purchase[], restore = false) {
-  if (damaged && !restore) throw Error('기존 구매 기록을 읽을 수 없어요. 백업 파일로 복원해 주세요.')
-  if (purchases.length > 5000) throw Error('최대 5,000장까지 보관할 수 있어요.')
-  const validated = readBackup(backup(purchases))
-  try {
-    if (localStorage.getItem(key) !== original) throw Error()
-    const json = backup(validated)
-    localStorage.setItem(key, json)
-    original = json
-    damaged = false
-    entries.value = validated
-  } catch { throw Error('다른 창에서 기록이 바뀌었거나 저장 공간이 부족해요. 새로고침 후 확인해 주세요.') }
-}
 function scan(data: ReturnType<typeof parseQR>) {
+  if (continuous.value) {
+    if (data.round > nextDraw(data.game, Date.now()).round) { message.value = '회차가 올바르지 않아요.'; return }
+    if (queue.value.some(t => t.game === data.game && t.round === data.round && t.codes.join() === data.codes.join())) {
+      message.value = '같은 번호 묶음은 한 번만 담아요. 다음 QR을 보여 주세요.'
+      return
+    }
+    if (queue.value.length >= 50) { message.value = '한 번에 QR 50개까지 담을 수 있어요.'; return }
+    queue.value.push({ ...data, date: latestPurchaseDay(data.game, data.round) })
+    message.value = 'QR을 담았어요. 다음 용지를 보여 주세요.'
+    return
+  }
   if (lines.value.trim() && !confirm('입력 중인 번호를 스캔한 번호로 바꿀까요?')) return
   kind.value = data.game
   round.value = data.round
@@ -75,6 +73,23 @@ function scan(data: ReturnType<typeof parseQR>) {
 }
 function add() {
   try {
+    if (continuous.value) {
+      scanner.value?.closeCamera()
+      if (!queue.value.length) throw Error('QR을 먼저 담아 주세요.')
+      const rows = queue.value.flatMap(({ game, round, codes, date }) => {
+        if (!date || date > latestPurchaseDay(game, round)) throw Error('구매일을 확인해 주세요.')
+        return codes.map(code => ({ id: randomId(), game, round, code, date, cost: cost.value, strategy: strategy.value }))
+      })
+      const seen = new Set(entries.value.map(t => [t.game,t.round,t.code].join()))
+      if (rows.some(t => seen.has([t.game,t.round,t.code].join())) && !confirm('기존 구매와 겹치는 번호도 추가 구매로 기록할까요?')) return
+      commit([...rows, ...entries.value])
+      filter.value = 'all'
+      message.value = rows.length + '장을 한 번에 저장했어요.'
+      queue.value = []
+      continuous.value = editing.value = false
+      strategy.value = 'manual'
+      return
+    }
     const codes = lines.value.trim().split(/\n+/).map(s => parseCode(kind.value, s))
     if (codes.length > 5) throw Error('한 번에 최대 5장씩 등록해 주세요.')
     if (round.value > suggested()) throw Error('구매 회차를 다시 확인해 주세요.')
@@ -106,12 +121,22 @@ function correctDate(p: Purchase, event: Event) {
     message.value = '구매일을 수정했어요.'
   } catch (e) { input.value = p.date; message.value = (e as Error).message }
 }
-function download() {
-  let json: string
-  try { json = localStorage.getItem(key) ?? backup([]) }
-  catch { message.value = '저장소에 접근할 수 없어 백업하지 못했어요.'; return }
-  const android = (window as Window & { Lucky?: { exportJson: (json: string) => void } }).Lucky
-  if (android) return android.exportJson(json)
+const password = ref('')
+const busy = ref(false)
+const notice = ref('')
+async function download() {
+  if (busy.value) return
+  busy.value = true
+  notice.value = ''
+  try {
+    const json = await seal(latestBook(), password.value)
+    password.value = ''
+    if (native) native.exportJson(json)
+    else saveFile(json)
+  } catch { notice.value = '백업 실패 · 비밀번호 8자 이상과 저장된 기록을 확인해 주세요.' }
+  finally { busy.value = false }
+}
+function saveFile(json: string) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
   link.download = 'lucky-' + dayKST() + '.json'
@@ -122,15 +147,20 @@ async function restore(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
+  if (!file || busy.value || editing.value) return
+  busy.value = true
+  const start = entries.value
   try {
     if (file.size > 3000000) throw Error()
-    const rows = readBackup(await file.text())
-    if (!confirm('기존 구매 기록 전체를 파일의 ' + rows.length + '장으로 교체할까요? 이전 기록은 되돌릴 수 없어요.')) return
-    commit(rows, true)
+    const book = await openBook(await file.text(), password.value)
+    if (start !== entries.value) throw Error()
+    if (!confirm('기존 구매 기록과 월 예산을 파일의 ' + book.purchases.length + '장 및 예산으로 교체할까요? 이전 기록은 되돌릴 수 없어요.')) return
+    commit(book.purchases, book.budgets, true)
+    password.value = ''
     filter.value = 'all'
-    message.value = '구매 기록을 복원했어요.'
-  } catch { message.value = '복원하지 못했어요. 백업 파일 형식과 저장 공간, 다른 창의 변경을 확인해 주세요.' }
+    notice.value = '구매 기록과 월 예산을 복원했어요.'
+  } catch { notice.value = '복원 실패 · 비밀번호와 파일, 저장 공간, 다른 창의 변경을 확인해 주세요.' }
+  finally { busy.value = false }
 }
 </script>
 
@@ -138,11 +168,24 @@ async function restore(e: Event) {
   <section class="mx-auto max-w-2xl space-y-4 pb-6 text-slate-900 dark:text-white" aria-labelledby="book-title">
     <div class="flex items-center justify-between">
       <h1 id="book-title" class="flex items-center gap-2 text-2xl font-black"><TicketCheck class="text-emerald-600" />내 복권</h1>
-      <button class="icon-button" aria-label="구매 기록 닫기" @click="emit('close')"><X /></button>
+      <button class="icon-button" :disabled="busy" aria-label="구매 기록 닫기" @click="back"><X /></button>
     </div>
-    <button v-if="!editing" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR 스캔</button>
+    <p v-if="damaged" role="alert">기록을 읽을 수 없어요. 백업을 복원해 주세요.</p>
+    <button v-if="!editing" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR 스캔</button>
     <form v-else class="book-card space-y-3" @submit.prevent="add">
-      <QrScanner ref="scanner" @scan="scan" />
+      <label class="flex items-center gap-3"><input v-model="continuous" :disabled="!!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR 연속 스캔 · {{ queue.length }}개 담음</label>
+      <QrScanner ref="scanner" :continuous="continuous" @scan="scan" />
+      <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
+      <template v-if="continuous">
+        <p class="text-xs">한 번에 QR 50개까지 담아요. 같은 회차·번호 묶음은 한 번만 담아요. 구매일과 공통 금액을 확인하세요.</p>
+        <div v-for="(t, i) in queue" :key="i" class="border-t pt-2 text-sm">
+          <button class="float-right icon-button" type="button" aria-label="묶음 빼기" @click="queue.splice(i,1)"><X /></button>
+          <b>{{ t.game === 'lotto' ? '로또' : '연금' }} {{ t.round }}회</b>
+          <p v-for="(code, j) in t.codes" :key="j">{{ formatCode(t.game,code) }}</p>
+          <label>구매일<input type="date" v-model="t.date" required :max="latestPurchaseDay(t.game,t.round)" /></label>
+        </div>
+      </template>
+      <template v-else>
       <div class="grid grid-cols-2 gap-2">
         <label>복권 종류<select v-model="kind" @change="round = suggested(); lines = ''"><option value="lotto">로또 6/45</option><option value="pension">연금복권 720+</option></select></label>
         <label>구매 회차<input v-model.number="round" type="number" required min="1" :max="suggested()" /></label>
@@ -152,16 +195,19 @@ async function restore(e: Event) {
       </label>
       <div class="grid grid-cols-2 gap-2">
         <label>구매일<input v-model="date" type="date" required :max="dayKST()" /></label>
+      </div>
+      </template>
+      <div>
         <label>한 장 금액(원)<input v-model.number="cost" type="number" required min="1" max="1000000" /></label>
       </div>
       <label class="block">번호 선택 방법<select v-model="strategy"><option v-for="s in choices" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
       <p class="text-xs leading-5">사진과 QR 원문은 저장하거나 전송하지 않아요. 실제 용지와 입력 내용을 확인해 주세요.</p>
       <div class="flex gap-2">
-        <button type="button" class="secondary-button" @click="editing = false; lines = ''; strategy = 'manual'; message = ''">취소</button>
+        <button type="button" class="secondary-button" @click="back">취소</button>
         <button class="min-h-12 flex-1 rounded-xl bg-emerald-700 font-bold text-white">구매 기록 저장</button>
       </div>
     </form>
-    <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
+    <p v-if="!editing && message" role="status" class="text-sm font-semibold">{{ message }}</p>
     <div class="rounded-3xl bg-emerald-950 p-5 text-white">
       <div class="flex items-center justify-between text-sm font-bold">
         <span>{{ summary.pending || summary.unknown ? '잠정 순손익' : '순손익' }}</span>
@@ -203,9 +249,17 @@ async function restore(e: Event) {
       </article>
       <button v-if="checked.length > limit" class="secondary-button mt-4" @click="limit += 15">더 보기</button>
     </div>
+    <div class="book-card space-y-3">
+    <h2 class="font-extrabold">구매 기록과 예산 백업</h2>
+    <label class="block text-sm">백업·복원 비밀번호
+      <input v-model="password" :disabled="busy" autocomplete="off" class="mt-2 min-h-11 w-full rounded-xl border p-2" type="password" maxlength="256" placeholder="8자 이상 입력" />
+    </label>
+    <p class="text-xs leading-5">비밀번호를 잊으면 복원할 수 없어요. 이전 버전의 일반 JSON은 비밀번호 없이 복원돼요.</p>
     <div class="flex flex-wrap gap-2">
-      <button class="secondary-button" @click="download"><ArrowDownToLine :size="16" />전체 구매 기록 백업</button>
-      <label class="secondary-button relative cursor-pointer focus-within:ring"><Upload :size="16" />복원<input type="file" accept=".json,application/json" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="restore" /></label>
+      <button class="secondary-button" :disabled="busy || damaged" @click="download"><ArrowDownToLine :size="16" />암호화 백업</button>
+      <label class="secondary-button relative cursor-pointer focus-within:ring"><Upload :size="16" />복원<input type="file"  :disabled="busy || editing" accept=".json,application/json" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="restore" /></label>
+    </div>
+    <p role="status" class="text-sm">{{ busy ? '처리 중…' : editing ? '구매 등록을 마친 뒤 복원할 수 있어요.' : notice }}</p>
     </div>
     <p class="text-xs leading-5">이 기기의 앱 또는 브라우저에만 저장해요. 앱 삭제나 데이터 초기화 전에는 JSON으로 백업하세요. 백업에는 구매 번호와 금액이 포함돼요.</p>
   </section>
@@ -215,5 +269,5 @@ async function restore(e: Event) {
 @reference "../../style.css";
 .book-card { @apply rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-700 dark:bg-slate-800; }
 form label { @apply min-w-0 text-xs font-semibold; }
-form input:not([type=file]), form textarea, form select { @apply mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 p-2 text-base font-medium dark:border-slate-600 dark:bg-slate-900; }
+form input:not([type=file],[type=checkbox]), form textarea, form select { @apply mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 p-2 text-base font-medium dark:border-slate-600 dark:bg-slate-900; }
 </style>
