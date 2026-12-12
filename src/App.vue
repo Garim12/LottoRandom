@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
+import QuickGuide from './components/common/QuickGuide.vue'
 import Dashboard from './components/common/Dashboard.vue'
 import Preferences from './components/common/Preferences.vue'
 import { results } from './book'
@@ -21,9 +22,17 @@ import { useToast } from './composables/useToast'
 import { copyText } from './utils/clipboard'
 import type { LotteryTab, PensionTicket, StoredLottery } from './types/lottery'
 
+const guideKey = 'lotto-random:guide:v1'
+const guide = ref(false)
+try { guide.value = !localStorage.getItem(guideKey) } catch { /* available in settings */ }
+function closeGuide() {
+  guide.value = false
+  try { localStorage.setItem(guideKey,'done') } catch { /* storage unavailable */ }
+}
 const bookPanel = ref<InstanceType<typeof PurchaseBook>>()
 function androidBack(event: Event) {
-  if (pendingClear.value) pendingClear.value = null
+  if (guide.value) closeGuide()
+  else if (pendingClear.value) pendingClear.value = null
   else if (drawer.value) drawer.value = null
   else if (bookPanel.value) bookPanel.value.back()
   else if (mode.value !== 'home') page('home')
@@ -93,6 +102,7 @@ function clearConfirmed() {
 
 <template>
   <div id="top" class="min-h-screen pb-[calc(76px+env(safe-area-inset-bottom))]">
+    <QuickGuide v-if="guide" @close="closeGuide" />
     <AppHeader :dark="theme.dark.value" :favorites-count="storage.favorites.value.length" :history-count="storage.history.value.length" @toggle-theme="theme.toggle" @open-favorites="drawer = 'favorites'" @open-history="drawer = 'history'" />
     <main class="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 lg:px-8">
       <nav class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_25px_#00000006] dark:border-slate-700 dark:bg-slate-900" aria-label="주요 기능">
@@ -105,7 +115,7 @@ function clearConfirmed() {
         </div>
       </nav>
       <Dashboard v-if="mode==='home'" @generate="page('generate')" @scan="page('book', undefined, true)" />
-      <Preferences v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
+      <Preferences @guide="guide=true" v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
       <PurchaseBook ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
       <div v-show="mode==='generate' || comparing">
       <div v-if="!comparing" class="mb-6 flex flex-wrap items-end justify-between gap-4">

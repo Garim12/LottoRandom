@@ -40,6 +40,14 @@ public final class MainActivity extends Activity {
     private PermissionRequest camera;
     private ValueCallback<Uri[]> picker;
     private File pendingExport;
+    private static final int EXCEL = 6, LOCATION = 7;
+    private byte[] workbook;
+    private GeolocationPermissions.Callback locationCallback;
+    private String locationOrigin;
+    private void locationResult(boolean allowed) {
+        if (locationCallback != null) locationCallback.invoke(locationOrigin,allowed,false);
+        locationCallback = null;
+    }
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (pendingExport != null) state.putString("exportFile",pendingExport.getName());
@@ -67,6 +75,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
+        settings.setUserAgentString(settings.getUserAgentString()+" LottoRandom/"+updater.version()+" (https://github.com/Garim12/LottoRandom)");
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -77,6 +86,7 @@ public final class MainActivity extends Activity {
                 Uri uri = req.getUrl();
                 if (req.isForMainFrame() && HOME.equals(uri.buildUpon().fragment(null).build().toString())) return false;
                 if (req.isForMainFrame() && "https".equals(uri.getScheme()) && ("www.dhlottery.co.kr".equals(uri.getHost()) ||
+                    ("www.openstreetmap.org".equals(uri.getHost()) && "/copyright".equals(uri.getPath())) ||
                     ("www.google.com".equals(uri.getHost()) && "/maps/search/".equals(uri.getPath())))) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
                     catch (android.content.ActivityNotFoundException ignored) { notifyUser("브라우저를 찾지 못했어요."); }
@@ -85,18 +95,19 @@ public final class MainActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 String url = req.getUrl().toString();
-                if (!req.isForMainFrame() && DATA.equals(url)) return null;
+                if (!req.isForMainFrame() && (DATA.equals(url) ||
+                        url.matches("https://tile[.]openstreetmap[.]org/[0-9]+/[0-9]+/[0-9]+[.]png"))) return null;
                 if (url.startsWith(ORIGIN + "/LottoRandom/")) {
                     String path = url.substring(ORIGIN.length() + 1);
                     if (path.matches("LottoRandom/((assets|ocr)/)?[a-zA-Z0-9_.-]+")) {
                         String type = path.endsWith(".js") ? "application/javascript" :
                                 path.endsWith(".css") ? "text/css" : path.endsWith(".html") ? "text/html" :
                                 path.endsWith(".traineddata") ? "application/octet-stream" :
-                                path.endsWith(".png") ? "image/png" : "application/manifest+json";
+                                path.endsWith(".json") ? "application/json" : path.endsWith(".png") ? "image/png" : "application/manifest+json";
                         try {
                             WebResourceResponse res = new WebResourceResponse(type, path.endsWith(".traineddata") ? null : "UTF-8", getAssets().open(path));
                             res.setResponseHeaders(Collections.singletonMap("Content-Security-Policy",
-                                    "default-src 'self'; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+                                    "default-src 'self'; img-src 'self' https://tile.openstreetmap.org; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
                                     "connect-src 'self' " + DATA + "; frame-src 'none'; object-src 'none'; base-uri 'none'"));
                             return res;
                         } catch (IOException ignored) { }
@@ -106,6 +117,18 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                if (locationCallback != null || !(ORIGIN.equals(origin) || (ORIGIN+"/").equals(origin))) {
+                    callback.invoke(origin,false,false);
+                    return;
+                }
+                locationOrigin = origin;
+                locationCallback = callback;
+                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED)
+                    locationResult(true);
+                else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION);
+            }
+            @Override public void onGeolocationPermissionsHidePrompt() { locationCallback = null; }
             @Override public void onPermissionRequest(PermissionRequest req) {
                 if (camera != null || !(ORIGIN + "/").equals(req.getOrigin().toString()) ||
                     req.getResources().length != 1 || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(req.getResources()[0])) {
@@ -166,7 +189,7 @@ public final class MainActivity extends Activity {
             try {
                 return new JSONObject().put("draw",p.getBoolean("draw",false)).put("wins",p.getBoolean("wins",false))
                     .put("locked",appLock.enabled()).put("time",p.getString("time",""))
-                    .put("style",p.getString("style","green"))
+                    .put("style",p.getString("style","green")).put("widgets",DrawWidget.styles(MainActivity.this))
                     .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
                     .put("scheduled",getSystemService(JobScheduler.class).getPendingJob(RefreshJob.ID) != null)
                     .put("update",updater.status).put("sync",RefreshJob.sync).toString();
@@ -176,6 +199,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void delivery(String value) {
             if (!Delivery.valid(value)) return;
             RefreshJob.setTime(getApplicationContext(),value);
+            runOnUiThread(MainActivity.this::changed);
+        }
+        @JavascriptInterface public void widgetStyle(int id,String style) {
+            DrawWidget.setStyle(getApplicationContext(),id,style);
             runOnUiThread(MainActivity.this::changed);
         }
         @JavascriptInterface public void design(String style) {
@@ -206,6 +233,23 @@ public final class MainActivity extends Activity {
                     notifyUser("홈 화면을 길게 눌러 위젯 목록에서 행운번호를 추가하세요.");
             });
         }
+        // Never persist a plain spreadsheet in the backup cache.
+        @JavascriptInterface public void exportExcel(String data) {
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (workbook != null) { notifyUser("진행 중인 엑셀 저장을 먼저 마쳐 주세요."); return; }
+                try {
+                    if (data==null || data.length()>8000000) throw new IllegalArgumentException();
+                    workbook = android.util.Base64.decode(data,android.util.Base64.DEFAULT);
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                        .putExtra(Intent.EXTRA_TITLE,"행운번호-구매내역.xlsx"),EXCEL);
+                } catch (RuntimeException e) {
+                    workbook = null;
+                    notifyUser("엑셀 파일을 준비하지 못했어요.");
+                }
+            });
+        }
         @JavascriptInterface public void exportJson(String json) {
             runOnUiThread(() -> {
                 if (pendingExport != null || json == null || json.length() > 3000000 || isFinishing()) return;
@@ -229,6 +273,7 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code == 4) changed();
+        if (code == LOCATION) locationResult(results.length==1 && results[0]==PackageManager.PERMISSION_GRANTED);
         if (code == CAMERA && camera != null) {
             if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED) camera.grant(camera.getResources());
             else camera.deny();
@@ -244,6 +289,23 @@ public final class MainActivity extends Activity {
         if (code == FILE && picker != null) {
             picker.onReceiveValue(uri == null ? null : new Uri[]{uri});
             picker = null;
+        }
+        if (code == EXCEL) {
+            byte[] bytes = workbook;
+            workbook = null;
+            if (uri == null) return;
+            if (bytes == null) { notifyUser("저장 중 앱이 종료돼 빈 파일이 남을 수 있어요. 구매 기록은 그대로예요. 다시 저장해 주세요."); return; }
+            Uri target = uri;
+            new Thread(() -> {
+                try (OutputStream out = getContentResolver().openOutputStream(target,"wt")) {
+                    if (out==null) throw new IOException();
+                    out.write(bytes);
+                } catch (IOException | RuntimeException e) {
+                    runOnUiThread(() -> notifyUser("엑셀 저장 실패"));
+                    return;
+                }
+                runOnUiThread(() -> notifyUser("엑셀 파일을 저장했어요."));
+            }).start();
         }
         if (code == EXPORT) {
             File file = pendingExport;
@@ -274,6 +336,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() { appLock.pause(); web.onPause(); super.onPause(); }
     @Override protected void onResume() { super.onResume(); appLock.resume(); web.onResume(); changed(); }
     @Override protected void onDestroy() {
+        locationResult(false);
         if (picker != null) picker.onReceiveValue(null);
         RefreshJob.prefs(this).unregisterOnSharedPreferenceChangeListener(listener);
         appLock.close();

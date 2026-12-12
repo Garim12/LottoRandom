@@ -1,6 +1,8 @@
 import { histories, reports, syncStatus, validateSnapshot } from './utils/histories'
 
 interface Android {
+  exportExcel(data: string): void
+  widgetStyle(id:number, style:string): void
   exportJson(text: string): void
   snapshot(): string
   refresh(): void
@@ -22,8 +24,23 @@ function apply(text: string) {
   Object.assign(histories, { lotto, pension })
   Object.assign(reports, latest)
 }
+function syncWeb() {
+  let last=0
+  async function refresh() {
+    if (document.hidden || Date.now()-last<60000) return
+    last=Date.now()
+    try {
+      const response=await fetch(import.meta.env.BASE_URL+'results-v1.json',{cache:'no-cache'})
+      if (!response.ok) return
+      apply(await response.text())
+    } catch { /* keep the most recent validated snapshot while offline */ }
+  }
+  window.addEventListener('online',refresh)
+  document.addEventListener('visibilitychange',refresh)
+  window.setInterval(refresh,15*60000)
+}
 export function startSync() {
-  if (!native) return
+  if (!native) { if (import.meta.env.PROD) syncWeb(); return }
   try { apply(localStorage.getItem('lotto-random:results-v1') ?? '') } catch { /* v1 fallback */ }
   function load() {
     try {
