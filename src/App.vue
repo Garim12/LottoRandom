@@ -5,8 +5,7 @@ import { native } from './sync'
 import QuickGuide from './components/common/QuickGuide.vue'
 import Dashboard from './components/common/Dashboard.vue'
 import Preferences from './components/common/Preferences.vue'
-import { results } from './book'
-import { breakdown } from './utils/ledger'
+import Performance from './components/common/Performance.vue'
 import PurchaseBook from './components/common/PurchaseBook.vue'
 import { House, Settings, ArrowUpRight, Heart, History, TicketCheck, Dices, ChartNoAxesCombined } from 'lucide-vue-next'
 import DrawSummary from './components/common/DrawSummary.vue'
@@ -58,7 +57,6 @@ function page(target: Page, item?: StoredLottery, scan=false) {
   window.scrollTo({ top: 0, behavior: 'instant' })
 }
 const comparing = computed(() => mode.value === 'report')
-const personal = computed(() => breakdown(results.value.filter(p => p.game === tab.value), 'strategy'))
 const tab = ref<LotteryTab>('lotto')
 const drawer = ref<'favorites' | 'history' | null>(null)
 const pendingClear = ref<'favorites' | 'history' | null>(null)
@@ -128,15 +126,7 @@ function clearConfirmed() {
       </div>
       <LotteryTabs v-model="tab" class="mb-6 max-w-lg" />
       <DrawSummary v-if="!comparing" :game="tab" @compare="page('report')" @saved="drawer = 'favorites'" />
-      <section v-if="comparing" class="mb-5 space-y-3 rounded-3xl bg-white p-5 text-slate-900 dark:bg-slate-800 dark:text-white">
-        <h2 class="text-lg font-black">내 전략별 당첨률</h2>
-        <p class="text-xs">추첨이 끝난 구매 기록 중 당첨된 비율이에요. 표본이 적을수록 크게 달라질 수 있어요.</p>
-        <p v-if="!personal.length" class="text-sm">구매 등록 시 번호 선택 방법을 고르면 그래프가 생겨요.</p>
-        <div v-for="s in personal" :key="s.label" class="text-sm">
-          <div class="flex flex-wrap justify-between"><strong>{{ s.label }}</strong><span>{{ s.wins }} / {{ s.count-s.pending }}장 · {{ s.count===s.pending ? '결과 대기' : (100*s.wins/(s.count-s.pending)).toFixed(1)+'%' }}</span></div>
-          <div class="mt-1 h-3 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-600"><div class="h-full bg-emerald-500" :style="{width:100*s.wins/Math.max(1,s.count-s.pending)+'%'}"></div></div>
-        </div>
-      </section>
+      <Performance v-if="comparing" :key="tab" :game="tab" />
       <StrategyReport v-if="comparing" :game="tab" @close="page('generate')" />
       <div v-show="!comparing">
       <section v-if="tab === 'lotto'" id="lotto-panel" role="tabpanel" aria-label="로또 6/45 생성기">

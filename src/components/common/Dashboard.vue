@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
+import RoundDetail from './RoundDetail.vue'
 import PrizeCalculator from './PrizeCalculator.vue'
 import StoreMap from './StoreMap.vue'
 import { ChevronLeft, ChevronRight, Clock3, Dices, ScanLine, CalendarDays } from 'lucide-vue-next'
@@ -97,6 +98,7 @@ const details = computed(() => events.value.map.get(selected.value))
         <button class="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="$emit('generate')"><Dices :size="20" />번호 생성</button>
         <button class="secondary-button justify-center rounded-2xl text-base" @click="$emit('scan')"><ScanLine :size="20" />QR · 사진 등록</button>
       </div>
+      <RoundDetail />
       <StoreMap />
       <PrizeCalculator />
       <p v-if="syncStatus" class="mt-2 text-center text-xs text-slate-500 dark:text-slate-300">{{ syncStatus }}</p>

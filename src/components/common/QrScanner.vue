@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue'
+import { onUnmounted, ref,watch } from 'vue'
 import { ScanLine, ImagePlus } from 'lucide-vue-next'
 import { parseQR } from '../../utils/ledger'
 
-const props = defineProps<{ continuous: boolean }>()
-const emit = defineEmits<{ scan: [data: ReturnType<typeof parseQR>] }>()
+const props = defineProps<{ continuous:boolean, recognize?:(video:HTMLVideoElement,current:()=>boolean)=>Promise<void> }>()
+const emit = defineEmits<{ live:[value:boolean],scan: [data: ReturnType<typeof parseQR>] }>()
 const video = ref<HTMLVideoElement>()
 const message = ref('')
 const active = ref(false)
+const reading=ref(false)
+const live=ref(false)
 let generation = 0
+watch(()=>props.continuous,()=>stop())
 const frameCanvas = document.createElement('canvas')
 let timer = 0
 let stream: MediaStream | undefined
@@ -19,6 +22,8 @@ function stop() {
   stream?.getTracks().forEach(track => track.stop())
   if (video.value) video.value.srcObject = null
   active.value = false
+  reading.value=live.value=false
+  emit('live',false)
 }
 defineExpose({ closeCamera() {
   if (!active.value) return false
@@ -48,13 +53,15 @@ async function scan(source: ImageBitmap | HTMLVideoElement, width: number, heigh
   catch { message.value = '지원하는 복권 QR이 아니에요. 용지의 번호를 직접 입력해 주세요.' }
   return !active.value
 }
-async function camera() {
+async function camera(printed=false) {
   stop()
   const id = generation
   active.value = true
+  live.value=printed
+  emit('live',true)
   message.value = ''
   try {
-    const media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 720 }, height: { ideal: 540 } } })
+    const media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: printed ? 1920 : 720 }, height: { ideal: printed ? 1080 : 540 } } })
     if (generation !== id) { media.getTracks().forEach(t => t.stop()); return }
     stream = media
     // The Android permission sheet can hide the WebView briefly.
@@ -64,11 +71,19 @@ async function camera() {
     const el = video.value!
     el.srcObject = stream
     await el.play()
+    let nextRead=Date.now()+1100
     const frame = async () => {
       if (generation !== id) return
       try {
-        if (!await scan(el, el.videoWidth, el.videoHeight, id) && generation === id)
-          timer = window.setTimeout(frame, 350)
+        if (await scan(el,el.videoWidth,el.videoHeight,id) || generation!==id) return
+        if (printed && props.recognize && Date.now()>=nextRead && el.videoWidth) {
+          reading.value=true
+          await props.recognize(el,()=>generation===id && !document.hidden)
+          if(generation!==id) return
+          reading.value=false
+          nextRead=Date.now()+1600
+        }
+        if (generation===id) timer=window.setTimeout(frame,350)
       } catch { fail() }
     }
     function fail() {
@@ -101,6 +116,8 @@ async function photo(e: Event) {
   <div class="grid grid-cols-2 gap-2">
     <button type="button" class="secondary-button justify-center" @click="active ? stop() : camera()"><ScanLine :size="18" />{{ active ? '스캔 종료' : 'QR 스캔' }}</button>
     <label class="secondary-button relative cursor-pointer justify-center focus-within:ring"><ImagePlus :size="17" />사진 선택<input type="file" accept="image/*" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="photo" /></label>
+    <button v-if="!continuous && !active" type="button" class="col-span-2 min-h-12 rounded-xl bg-emerald-900 font-bold text-white" @click="camera(true)">실시간 용지 인식 · QR과 번호</button>
+    <p v-if="live" class="col-span-2 text-sm" role="status">{{reading?'기기에서 번호를 읽고 있어요…':'용지 한 장의 번호와 회차가 보이게 비춰주세요. 자동으로 다시 읽어요.'}}</p>
     <video v-show="active" ref="video" class="col-span-2 max-h-64 w-full rounded-xl bg-black" playsinline muted></video>
     <p v-if="message" role="alert" class="col-span-2 text-sm text-rose-600 dark:text-rose-300">{{ message }}</p>
   </div>

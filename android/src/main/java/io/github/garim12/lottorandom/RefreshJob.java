@@ -89,6 +89,7 @@ public final class RefreshJob extends JobService {
                 pending(c,next,false);
             }
             DrawWidget.render(c,next);
+            ClaimAlerts.check(c);
             sync = "공개 이력 확인 완료";
             return true;
         } catch (Exception e) {
@@ -145,6 +146,7 @@ public final class RefreshJob extends JobService {
         return PendingIntent.getBroadcast(c,722,new Intent(c,DeliveryReceiver.class),PendingIntent.FLAG_IMMUTABLE);
     }
     static void clearPersonal(Context c) {
+        c.getSystemService(NotificationManager.class).cancel(ClaimAlerts.TAG,1);
         for (String game : Draws.GAMES) c.getSystemService(NotificationManager.class).cancel("wins"+game,1);
     }
     static void setTime(Context c,String time) {

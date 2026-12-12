@@ -194,6 +194,7 @@ public final class MainActivity extends Activity {
                     .put("style",p.getString("style","green")).put("widgets",DrawWidget.styles(MainActivity.this))
                     .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
                     .put("scheduled",getSystemService(JobScheduler.class).getPendingJob(RefreshJob.ID) != null)
+                    .put("claims",p.getBoolean("claims",false))
                     .put("updates",p.getBoolean("updates",false)).put("update",updater.status).put("sync",RefreshJob.sync).toString();
             } catch (JSONException e) { throw new IllegalStateException(e); }
         }
@@ -211,6 +212,21 @@ public final class MainActivity extends Activity {
             if (!"green".equals(style) && !"paper".equals(style) && !"night".equals(style)) return;
             RefreshJob.prefs(MainActivity.this).edit().putString("style",style).apply();
             DrawWidget.update(getApplicationContext());
+            runOnUiThread(MainActivity.this::changed);
+        }
+        @JavascriptInterface public void claimRows(String text) {
+            ClaimAlerts.mirror(getApplicationContext(),text);
+        }
+        @JavascriptInterface public void claimAlerts(boolean on,String data) {
+            ClaimAlerts.save(getApplicationContext(),on,data);
+            runOnUiThread(()->{
+                changed();
+                if(on && Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},9);
+            });
+        }
+        @JavascriptInterface public void widgetSize(int id,String size) {
+            DrawWidget.setSize(getApplicationContext(),id,size);
             runOnUiThread(MainActivity.this::changed);
         }
         @JavascriptInterface public void tickets(String text) { RefreshJob.mirror(MainActivity.this,text); }
@@ -285,7 +301,10 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
-        if (code == 4 || code==8) changed();
+        if (code == 4 || code==8 || code==9) {
+            changed();
+            RefreshJob.worker.execute(()->ClaimAlerts.check(getApplicationContext()));
+        }
         if (code==8 && results.length==1 && results[0]==PackageManager.PERMISSION_GRANTED)
             RefreshJob.worker.execute(() -> ReleaseAlerts.check(getApplicationContext()));
         if (code == LOCATION) locationResult(results.length==1 && results[0]==PackageManager.PERMISSION_GRANTED);
@@ -349,7 +368,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStop() { appLock.stop(); super.onStop(); }
     @Override protected void onPause() { appLock.pause(); web.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); appLock.resume(); web.onResume(); changed(); }
+    @Override protected void onResume() { super.onResume(); appLock.resume(); web.onResume(); changed(); RefreshJob.worker.execute(()->ClaimAlerts.check(getApplicationContext())); }
     @Override protected void onDestroy() {
         locationResult(false);
         if (picker != null) picker.onReceiveValue(null);
