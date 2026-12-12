@@ -15,6 +15,8 @@ export interface Purchase {
   game: LotteryTab
   code: string
   cost: number
+  claimBy?:string
+  claimed?:boolean
   strategy: Strategy
 }
 // A read failure must never be forwarded as a confirmed deletion.
@@ -85,7 +87,11 @@ export function readBackup(json: string): Purchase[] {
         (game !== 'lotto' && game !== 'pension') || typeof code !== 'string' || code !== parseCode(game, code) ||
         !Number.isInteger(cost) || cost < 1 || cost > 1000000 || !choices.some(s => s.id === strategy)) throw invalid
     ids.add(id)
-    return { id, date, round, game, code, cost, strategy }
+    const {claimBy,claimed}=item
+    if (claimed!==undefined && typeof claimed!=='boolean') throw invalid
+    if (claimBy!==undefined && (typeof claimBy!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(claimBy) ||
+      !Number.isFinite(Date.parse(claimBy)) || new Date(claimBy).toISOString().slice(0,10)!==claimBy)) throw invalid
+    return { id, date, round, game, code, cost, strategy, ...(claimBy?{claimBy}:{}), ...(claimed?{claimed}:{} ) }
   })
 }
 

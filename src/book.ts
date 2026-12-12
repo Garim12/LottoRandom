@@ -11,7 +11,9 @@ export const budgets = computed(() => book.value.budgets)
 export const results = computed(() => entries.value.map(assess))
 let original: string | null
 export const ticketData = () => notificationTickets(entries.value, damaged.value)
+export const claimData=()=>damaged.value?'':JSON.stringify(entries.value.filter(p=>!p.claimed).map(p=>[p.game,p.round,p.code,p.claimBy??'']))
 function mirror() {
+  native?.claimRows(claimData())
   native?.tickets(ticketData())
 }
 function reload() {

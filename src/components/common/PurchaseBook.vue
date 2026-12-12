@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ArrowDownToLine, Upload, Trash2, TicketCheck, Plus, X } from 'lucide-vue-next'
 import type { LotteryTab, StoredLottery } from '../../types/lottery'
 import { nextDraw, pensionTickets } from '../../utils/results'
 import { histories } from '../../utils/histories'
 import { randomId } from '../../utils/random'
 import { latestPurchaseDay, assess, choices, totals, breakdown, dayKST, parseCode, parseQR, formatCode, type Purchase, type Strategy } from '../../utils/ledger'
+import MatchedNumbers from './MatchedNumbers.vue'
+import Claims from './Claims.vue'
 import TicketHistory from "./TicketHistory.vue"
 import { budgetWarnings } from "../../utils/insights"
 import { budgets,commit, damaged, entries, latestBook } from '../../book'
@@ -19,6 +21,12 @@ import QrScanner from './QrScanner.vue'
 
 const props = defineProps<{ game: LotteryTab, quick: boolean, entry?: StoredLottery }>()
 const emit = defineEmits<{ close: [] }>()
+const reader=ref<InstanceType<typeof ReceiptReader>>()
+const live=ref(false)
+const uploading=ref(false)
+async function recognize(video:HTMLVideoElement,current:()=>boolean) {
+  await reader.value?.read(video,current)
+}
 const scanner = ref<InstanceType<typeof QrScanner>>()
 const continuous = ref(false)
 const queue = ref<(ReturnType<typeof parseQR> & { date: string })[]>([])
@@ -49,17 +57,20 @@ const lines = ref(props.entry ? props.entry.type === 'lotto' ? props.entry.numbe
   pensionTickets(props.entry).map(t => t.group + '조 ' + t.number).join('\n') : '')
 const message = ref('')
 const editing = ref(Boolean(props.entry || props.quick))
+watch(editing,open=>{if(!open)uploading.value=false},{flush:'sync'})
 const by = ref<'month' | 'year' | 'strategy'>('month')
 const filter = ref<LotteryTab | 'all'>('all')
 const checked = computed(() => entries.value.filter(p => filter.value === 'all' || p.game === filter.value).map(assess)
   .sort((a, b) => b.date.localeCompare(a.date)))
 const summary = computed(() => totals(checked.value))
 const stats = computed(() => breakdown(checked.value, by.value))
+const peak=computed(()=>Math.max(1,...stats.value.map(s=>Math.abs(s.net))))
 const limit = ref(15)
 const money = (n: number) => n.toLocaleString('ko-KR') + '원'
 function readPhoto(data: ReturnType<typeof receipt>) {
-  if (!editing.value || continuous.value || (lines.value.trim() && !confirm('입력 중인 내용을 인식한 번호로 교체할까요?'))) return
+  if (!editing.value || continuous.value) return
   scanner.value?.closeCamera()
+  if (lines.value.trim() && !confirm('입력 중인 내용을 인식한 번호로 교체할까요?')) return
   kind.value = data.game
   round.value = data.round
   date.value = data.date
@@ -79,6 +90,7 @@ function scan(data: ReturnType<typeof parseQR>) {
     message.value = 'QR을 담았어요. 다음 용지를 보여 주세요.'
     return
   }
+  scanner.value?.closeCamera()
   if (lines.value.trim() && !confirm('입력 중인 번호를 스캔한 번호로 바꿀까요?')) return
   kind.value = data.game
   round.value = data.round
@@ -198,9 +210,9 @@ async function restore(e: Event) {
     <p v-if="damaged" role="alert">기록을 읽을 수 없어요. 백업을 복원해 주세요.</p>
     <button v-if="!editing" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR · 사진 인식</button>
     <form v-else class="book-card space-y-3" @submit.prevent="add">
-      <label class="flex items-center gap-3"><input v-model="continuous" :disabled="!!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR 연속 스캔 · {{ queue.length }}개 담음</label>
-      <QrScanner ref="scanner" :continuous="continuous" @scan="scan" />
-      <ReceiptReader v-if="!continuous" @read="readPhoto" @qr="scan" />
+      <label class="flex items-center gap-3"><input v-model="continuous" :disabled="uploading || !!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR 연속 스캔 · {{ queue.length }}개 담음</label>
+      <QrScanner v-show="!uploading" ref="scanner" :recognize="recognize" @live="live=$event" :continuous="continuous" @scan="scan" />
+      <ReceiptReader ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" v-if="!continuous" @read="readPhoto" @qr="scan" />
       <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
       <template v-if="continuous">
         <p class="text-xs">한 번에 QR 50개까지 담아요. 같은 회차·번호 묶음은 한 번만 담아요. 구매일과 공통 금액을 확인하세요.</p>
@@ -246,11 +258,24 @@ async function restore(e: Event) {
       </div>
       <p v-if="summary.pending || summary.unknown" class="mt-3 text-xs">결과 대기 {{ summary.pending }}장 · 금액 미확인 {{ summary.unknown }}장도 구매액에 포함했어요.</p>
     </div>
+    <Claims :rows="checked" />
     <MonthlyReport :rows="checked" />
     <PersonalStats :rows="checked" />
     <div class="book-card">
       <div class="grid grid-cols-3 gap-1">
         <button v-for="(title, id) in {month:'월별', year:'연도별', strategy:'전략별'}" :key="id" class="selector-mode" :class="{ 'selector-mode-active': by === id }" :aria-pressed="by === id" @click="by = id">{{ title }}</button>
+      </div>
+      <div v-if="by!=='strategy' && stats.length" class="mt-4 space-y-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-900">
+        <div class="flex justify-between"><b>{{by==='month'?'월별':'연도별'}} 순손익</b><span>손실 ← 0 → 이익</span></div>
+        <div class="max-h-72 overflow-y-auto">
+          <div v-for="s in stats" :key="s.label" class="py-1.5">
+            <div class="mb-1 flex justify-between"><span>{{s.label}}</span><strong>{{s.pending||s.unknown?'잠정 ':''}}{{s.net>0?'+':''}}{{money(s.net)}}</strong></div>
+            <div class="relative h-3 rounded bg-slate-200 dark:bg-slate-700">
+              <i class="absolute left-1/2 h-full border-l border-slate-500"></i>
+              <span v-if="s.net" class="absolute h-full min-w-px rounded-sm" :class="s.net>0?'left-1/2 bg-emerald-500':'right-1/2 bg-rose-500'" :style="{width:50*Math.abs(s.net)/peak+'%'}"></span>
+            </div>
+          </div>
+        </div>
       </div>
       <p v-if="!stats.length" class="py-6 text-center text-sm">구매한 복권을 등록하면 이곳에 성적이 표시돼요.</p>
       <div v-for="s in stats" :key="s.label" class="mt-4 text-xs">
@@ -263,10 +288,11 @@ async function restore(e: Event) {
     <div class="book-card">
       <h2 class="font-extrabold">구매 내역</h2>
       <p class="mt-1 text-xs">결과 기준 · 로또 {{ histories.lotto.draws.length }}회 / 연금 {{ histories.pension.draws.length }}회</p>
+      <p class="my-2 text-xs leading-5">초록은 로또 본번호 또는 연금 끝자리 연속 일치, 보라는 조 일치, 노랑은 보너스예요. 당첨 등수는 아래 판정을 확인하세요.</p>
       <article v-for="p in checked.slice(0, limit)" :key="p.id" class="mt-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs dark:border-slate-700">
         <div class="space-y-1">
           <p>{{ p.date }} · {{ p.game === 'lotto' ? '로또' : '연금' }} {{ p.round }}회 · {{ money(p.cost) }}</p>
-          <strong class="block text-base tabular-nums">{{ formatCode(p.game, p.code) }}</strong>
+          <MatchedNumbers :item="p"/>
           <label v-if="p.date > latestPurchaseDay(p.game, p.round)" class="block text-amber-700 dark:text-amber-300">구매일 수정 필요
             <input type="date" :value="p.date" :max="latestPurchaseDay(p.game, p.round)" @change="correctDate(p, $event)" />
           </label>

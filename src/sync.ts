@@ -1,6 +1,9 @@
 import { histories, reports, syncStatus, validateSnapshot } from './utils/histories'
 
 interface Android {
+  claimRows(data:string):void
+  claimAlerts(on:boolean,data:string):void
+  widgetSize(id:number,size:string):void
   exportExcel(data: string): void
   widgetStyle(id:number, style:string): void
   exportJson(text: string): void

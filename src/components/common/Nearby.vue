@@ -28,7 +28,18 @@ const favorites = useLocalStorage<string[]>('lotto-random:shops:v1',[],v=>
   }):[])
 const savedShops=computed(()=>favorites.value.map(key=>({key,label:JSON.parse(key).join(' · ')})))
 const only = ref(false)
+const focusKey=ref('')
+function focusShop(key:string) {
+  focusKey.value=key
+  only.value=true
+  active.value=0
+  if(selected.value)select(0)
+}
+watch(()=>[props.area,props.game,only.value],()=>{focusKey.value=''})
+const focused=computed(()=>data.value?.shops.find(s=>focusKey.value && JSON.stringify([s[0],s[1]])===focusKey.value))
+const available=computed(()=>new Set(data.value?.shops.map(s=>JSON.stringify([s[0],s[1]]))))
 function favorite(key:string) {
+  if (focusKey.value===key) focusKey.value=''
   favorites.value=favorites.value.includes(key)?favorites.value.filter(k=>k!==key):[key,...favorites.value]
 }
 const source = 'https://garim12.github.io/LottoRandom/stores-v1.json'
@@ -54,7 +65,7 @@ async function refresh() {
   } catch { freshness.value='조회 지연 · 저장된 목록 사용' }
   finally { clearTimeout(timeout) }
 }
-const list = computed(()=>search(data.value?.shops??[],props.game,props.area,center.value,only.value?new Set(favorites.value):undefined).slice(0,10))
+const list = computed(()=>focused.value ? search([focused.value],focused.value[4]&1?'lotto':'pension','',center.value) : search(data.value?.shops??[],props.game,props.area,center.value,only.value?new Set(favorites.value):undefined).slice(0,10))
 const selected = computed(()=>list.value[active.value])
 const distance = (m:number) => m<1000 ? m+'m' : (m/1000).toFixed(1)+'km'
 let map:L.Map | undefined
@@ -67,7 +78,7 @@ function update() {
   L.circleMarker(center.value,{radius:6,color:'white',fillColor:'#2563eb',fillOpacity:1}).addTo(markers)
   list.value.forEach((shop,i)=>{
     const marker = L.marker([shop.lat,shop.lng],{title:shop.name,icon:L.divIcon({
-      className:'shop-pin'+(i===active.value?' chosen':''),html:String(i+1),iconSize:[28,28],
+      className:'shop-pin'+(favorites.value.includes(shop.key)?' starred':'')+(i===active.value?' chosen':''),html:String(i+1),iconSize:[28,28],
     }),zIndexOffset:i===active.value?1000:0})
     marker.on('click',()=>select(i)).addTo(markers)
   })
@@ -78,12 +89,13 @@ function select(i:number) {
   if (shop) map?.setView([shop.lat,shop.lng],16)
   update()
 }
+watch(favorites,()=>update())
 watch(list,()=>{
   active.value=0
   update()
   if (!map || !selected.value) return
   const points:Point[] = list.value.slice(0,5).map(s=>[s.lat,s.lng])
-  if (!props.area.trim()) points.push(center.value)
+  if (!focusKey.value && !props.area.trim()) points.push(center.value)
   map.fitBounds(points,{maxZoom:16,padding:[36,36],animate:false})
 })
 function setCenter(point:Point,label:string) {
@@ -162,10 +174,15 @@ function useMap() {
     <details v-if="only && favorites.length" class="text-xs">
       <summary class="cursor-pointer py-3">저장한 판매점 전체 관리</summary>
       <div v-for="shop in savedShops" :key="shop.key" class="flex items-center justify-between gap-2 py-1">
-        <span>{{shop.label}}</span>
+        <button v-if="available.has(shop.key)" class="min-h-11 text-left font-bold underline" @click="focusShop(shop.key)">{{shop.label}} · 지도에서 보기</button>
+        <span v-else>{{shop.label}} · 현재 목록에 없음</span>
         <button class="secondary-button shrink-0" @click="favorite(shop.key)">해제</button>
       </div>
     </details>
+    <div v-if="focused" class="flex items-center justify-between gap-2 text-xs">
+      <span>선택한 즐겨찾기 · {{focused[4]===3?'로또 · 연금복권':focused[4]===1?'로또':'연금복권'}}</span>
+      <button class="secondary-button" @click="focusKey=''">목록으로</button>
+    </div>
     <p class="text-xs">{{ origin }} 기준 직선거리 · 가까운 10곳까지</p>
     <p v-if="status" role="status" class="text-xs">{{status}}</p>
     <div ref="surface" class="isolate h-64 rounded-xl" aria-label="판매점 지도"></div>
@@ -189,5 +206,6 @@ function useMap() {
 </template>
 <style>
 .shop-pin {background:#065f46;color:white;text-align:center;font:bold 13px/24px system-ui;border:2px solid white;border-radius:50%;box-shadow:0 2px 5px #0005}
+.shop-pin.starred {box-shadow:0 0 0 3px #f59e0b}
 .shop-pin.chosen {background:#7c3aed;outline:3px solid #c4b5fd}
 </style>

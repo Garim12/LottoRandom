@@ -8,7 +8,11 @@ public final class DeliveryReceiver extends BroadcastReceiver {
         boolean changed = Intent.ACTION_TIMEZONE_CHANGED.equals(intent.getAction()) ||
                 Intent.ACTION_TIME_CHANGED.equals(intent.getAction());
         new Thread(() -> {
-            try { RefreshJob.deliverCached(context.getApplicationContext(),changed); }
+            try {
+                if (!"io.github.garim12.lottorandom.CLAIMS".equals(intent.getAction()))
+                    RefreshJob.deliverCached(context.getApplicationContext(),changed);
+                ClaimAlerts.check(context.getApplicationContext());
+            }
             finally { result.finish(); }
         }).start();
     }

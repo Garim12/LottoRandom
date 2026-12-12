@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from 'vue'
 import { native } from '../../sync'
-import { damaged, ticketData } from '../../book'
+import { damaged, ticketData, claimData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
 defineEmits<{ theme: [], book: [], guide: [] }>()
-const status = ref({ updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string}[] })
+const status = ref({ claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string}[] })
 const designs = [
   {key:'green',label:'포레스트',color:'bg-emerald-900 text-white'},
   {key:'paper',label:'크림',color:'bg-amber-50 text-emerald-950'},
@@ -46,6 +46,10 @@ function toggle(field: 'draw'|'wins') {
         <label v-for="(name,field) in {draw:'새 추첨 결과',wins:'내 구매 번호 당첨'}" :key="field" class="flex min-h-12 items-center justify-between font-bold">
           {{ name }}<input type="checkbox" class="size-6 accent-emerald-700" :checked="status[field]" @change="toggle(field)" />
         </label>
+        <label class="flex min-h-12 items-center justify-between font-bold">당첨금 수령 기한
+          <input type="checkbox" :checked="status.claims" class="size-6 accent-emerald-700" @change="native?.claimAlerts(!status.claims,claimData())"/>
+        </label>
+        <p>수령 알림은 한국 시간 오전 9시와 갱신 시 확인해요. 30일·7일·하루 전과 당일에 각 구간 한 번씩 알려드려요. 용지의 실제 기한을 입력하기 전에는 추첨일 1년 뒤를 임시로 사용해요. 기한 알림용 미수령 번호·회차·입력일 사본은 알림을 끄면 지워요.</p>
         <fieldset class="space-y-2 rounded-2xl bg-slate-50 p-3 dark:bg-slate-900">
           <legend class="text-sm font-bold">알림 시각</legend>
           <div class="grid grid-cols-2 gap-2">
@@ -75,13 +79,17 @@ function toggle(field: 'draw'|'wins') {
             </span>{{ d.label }}
           </button>
         </div>
-        <label v-for="w in status.widgets" :key="w.id" class="flex items-center justify-between gap-2 text-sm font-bold">
+        <div v-for="w in status.widgets" :key="w.id" class="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
           위젯 #{{ w.id }}
-          <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :value="w.style" @change="native?.widgetStyle(w.id,($event.target as HTMLSelectElement).value)">
+          <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 디자인 '+w.id" :value="w.style" @change="native?.widgetStyle(w.id,($event.target as HTMLSelectElement).value)">
             <option value="">기본 디자인</option>
             <option v-for="d in designs" :key="d.key" :value="d.key">{{d.label}}</option>
           </select>
-        </label>
+          <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 크기 '+w.id" :value="w.size" @change="native?.widgetSize(w.id,($event.target as HTMLSelectElement).value)">
+            <option value="auto">자동 크기</option><option value="small">작게</option><option value="normal">기본</option><option value="large">크게 · 추첨일</option>
+          </select>
+        </div>
+        <p>홈 화면에서 위젯을 길게 눌러 영역을 늘리거나 줄이세요. 위젯마다 표시 크기와 디자인을 고를 수 있어요. 공간이 좁으면 내용에 맞춰 축소해요.</p>
         <button class="secondary-button mr-2" @click="refresh">위젯 목록 갱신</button>
         <button class="secondary-button mr-2" @click="native.refresh()">지금 확인</button>
         <button class="secondary-button" @click="native.widget()">홈 화면 위젯 추가</button>

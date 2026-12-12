@@ -71,7 +71,27 @@ public final class DeliveryChecks extends Instrumentation {
             ReleaseAlerts.accept(c,release);
             Thread.sleep(500);
             check(!records(manager).containsKey("release"),"Disabled release alert");
-            result.putString("stream","PASS opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
+            check(DrawWidget.scale("large",82,275)==12 && DrawWidget.scale("auto",160,300)==17 &&
+                DrawWidget.scale("small",180,300)==12 && DrawWidget.scale("normal",160,300)==14,"Widget scaling");
+            String row="[['lotto',1253,'061216203241','"+LocalDate.now(ClaimAlerts.KST).plusDays(7)+"']]";
+            ClaimAlerts.save(c,true,row);
+            ClaimAlerts.check(c);
+            Thread.sleep(600);
+            Map<String,Long> reminders=records(manager);
+            check(reminders.containsKey("claim"),"Missing claim alert");
+            ClaimAlerts.check(c);
+            Thread.sleep(400);
+            check(reminders.equals(records(manager)),"Duplicate claim alert");
+            ClaimAlerts.mirror(c,row.substring(0,row.length()-1)+",['lotto',9999,'010203040506','']]");
+            ClaimAlerts.check(c);
+            Thread.sleep(500);
+            check(reminders.equals(records(manager)),"Unrelated purchase dismissed claim alert");
+            ClaimAlerts.mirror(c,"[]");
+            Thread.sleep(500);
+            check(!records(manager).containsKey("claim"),"Stale claim");
+            ClaimAlerts.save(c,false,"");
+            check(!p.contains("claimRows") && !p.contains("claimSent"),"Claim data retained");
+            result.putString("stream","PASS widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
             finish(Activity.RESULT_OK,result);
         } catch (Exception e) {
             result.putString("stream","FAIL " + e);
