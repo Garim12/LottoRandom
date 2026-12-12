@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { windowMean } from '../../utils/insights'
 import { X } from 'lucide-vue-next'
 import { reports } from '../../utils/histories'
 import { PENSION_STRATEGIES } from '../../utils/pensionStrategies'
@@ -13,6 +14,17 @@ const report = computed(() => reports[props.game])
 const rows = computed(() => report.value.results.map(row => ({
   ...row, name: STRATEGIES.find(s => s.id === row.id)!.name.replace(/^\d+\. /, '').replace(' (로컬)', ''),
 })))
+const blocks=ref(0)
+const all=ref(false)
+const comparison=computed(()=>{
+  const ranked=rows.value.map((row,i)=>({
+    ...row,i,...windowMean(row.trend,report.value.rounds,blocks.value || row.trend.length),
+    wins:total.value-row.ranks[0]!,
+  }))
+  const random=ranked[0]!.mean
+  return ranked.filter(r=>all.value || ['random','ml','ensemble','bayes','adaptive','custom','monte','recent'].includes(r.id))
+    .map(r=>({...r,diff:(r.mean-random)/6*100})).sort((a,b)=>b.mean-a.mean)
+})
 const chosen = computed(() => rows.value[index.value]!)
 const base = computed(() => rows.value[0]!)
 const total = computed(() => report.value.rounds * report.value.samples)
@@ -35,6 +47,25 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       <button class="icon-button" aria-label="전략 성적 닫기" @click="$emit('close')"><X :size="19" aria-hidden="true" /></button>
     </div>
     <p class="mt-4 border-l-4 border-emerald-500 pl-3 text-sm font-semibold leading-6">{{ summary.length ? summary.join(', ') + '의 과거 일치율이 무작위보다 유의하게 높았습니다.' : '무작위보다 일치율이 유의하게 높은 전략은 없었습니다.' }} 미래 당첨을 보장하지 않아요.</p>
+    <section class="mt-5 space-y-3 rounded-2xl bg-emerald-950 p-4 text-white tabular-nums">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="font-black">AI 전략 비교</h3>
+        <select v-model="blocks" aria-label="전략 비교 구간" class="min-h-11 rounded-xl bg-emerald-900 px-3 text-xs">
+          <option :value="0">전체 기간</option><option :value="2">최근 2구간</option><option :value="4">최근 4구간</option>
+        </select>
+      </div>
+      <p class="text-xs leading-5">{{report.end-comparison[0]!.count+1}}~{{report.end}}회 · 전략당 {{comparison[0]!.count*report.samples}}장 · 25회씩 묶고 마지막은 발표분까지 계산해요.</p>
+      <div class="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-1 text-xs">
+        <b>전략</b><b>일치율</b><b>{{blocks?'랜덤 대비':'당첨 장수'}}</b>
+        <button v-for="r in comparison" :key="r.id" class="col-span-3 grid min-h-11 grid-cols-subgrid items-center rounded-lg text-left aria-pressed:bg-emerald-800"
+          :aria-pressed="index===r.i" @click="index=r.i">
+          <span class="pl-1">{{r.name}}<span class="mt-1 block h-1 rounded bg-white/15"><i class="block h-1 rounded bg-emerald-300" :style="{width:r.mean/6*100+'%'}"></i></span></span>
+          <b>{{ rate(r.mean) }}</b><span class="pr-1 text-right text-emerald-200">{{blocks?(r.diff>0?'+':'')+r.diff.toFixed(2)+'%p':r.wins+'장'}}</span>
+        </button>
+      </div>
+      <button class="min-h-10 text-xs font-bold underline" @click="all=!all">{{all?'주요 전략만 보기':'15개 전략 모두 보기'}}</button>
+      <p class="text-xs leading-5 text-emerald-100">일치율은 숫자를 맞힌 비율이에요. 당첨 확률과 달라요. 전략을 누르면 아래에서 전체 기간의 등수와 추이를 볼 수 있어요.</p>
+    </section>
     <div class="mt-5 grid gap-6 lg:grid-cols-2">
       <div>
         <h3 class="font-bold">번호 일치율</h3>

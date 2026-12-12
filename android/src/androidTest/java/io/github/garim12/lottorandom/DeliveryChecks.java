@@ -55,7 +55,23 @@ public final class DeliveryChecks extends Instrumentation {
             RefreshJob.deliverCached(c,false);
             Thread.sleep(500);
             check(before.equals(records(manager)),"Duplicate notification");
-            result.putString("stream","PASS deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
+            String meta = "{'tag_name':'v9.9.9','draft':false,'prerelease':false,'assets':[{'browser_download_url':"+
+                "'https://github.com/Garim12/LottoRandom/releases/download/v9.9.9/LottoRandom-v9.9.9.apk','digest':'sha256:"+new String(new char[64]).replace((char)0,'a')+"'}]}";
+            Release release=Release.parse(meta,"1.4.0");
+            ReleaseAlerts.enable(c,true);
+            check(ReleaseAlerts.due(p,System.currentTimeMillis()),"First check");
+            ReleaseAlerts.accept(c,release);
+            Thread.sleep(500);
+            Map<String,Long> sent=records(manager);
+            check(sent.containsKey("release") && !ReleaseAlerts.due(p,System.currentTimeMillis()),"Release alert missing");
+            ReleaseAlerts.accept(c,release);
+            Thread.sleep(500);
+            check(sent.equals(records(manager)),"Duplicate release alert");
+            ReleaseAlerts.enable(c,false);
+            ReleaseAlerts.accept(c,release);
+            Thread.sleep(500);
+            check(!records(manager).containsKey("release"),"Disabled release alert");
+            result.putString("stream","PASS opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
             finish(Activity.RESULT_OK,result);
         } catch (Exception e) {
             result.putString("stream","FAIL " + e);

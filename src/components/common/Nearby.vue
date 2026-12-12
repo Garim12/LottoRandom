@@ -4,7 +4,9 @@ import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { LocateFixed, MapPin } from 'lucide-vue-next'
 import type { LotteryTab } from '../../types/lottery'
-import { search, type Directory, type Point } from '../../utils/shops'
+import { native } from "../../sync"
+import { useLocalStorage } from "../../composables/useLocalStorage"
+import { checkDirectory, search, type Directory, type Point } from '../../utils/shops'
 import url from '../../data/stores.json?url'
 
 const props = defineProps<{game:LotteryTab,area:string}>()
@@ -16,7 +18,43 @@ const status = ref('')
 const loading = ref(false)
 const failed = ref(false)
 const active = ref(0)
-const list = computed(()=>search(data.value?.shops??[],props.game,props.area,center.value).slice(0,10))
+const favorites = useLocalStorage<string[]>('lotto-random:shops:v1',[],v=>
+  Array.isArray(v)?v.filter(k=>{
+    if(typeof k!=='string') return false
+    try {
+      const parts=JSON.parse(k)
+      return Array.isArray(parts) && parts.length===2 && parts.every(p=>typeof p==='string')
+    } catch { return false }
+  }):[])
+const savedShops=computed(()=>favorites.value.map(key=>({key,label:JSON.parse(key).join(' · ')})))
+const only = ref(false)
+function favorite(key:string) {
+  favorites.value=favorites.value.includes(key)?favorites.value.filter(k=>k!==key):[key,...favorites.value]
+}
+const source = 'https://garim12.github.io/LottoRandom/stores-v1.json'
+const freshness=ref('저장된 목록')
+let last=0
+let timer=0
+let disposed=false
+async function refresh() {
+  if (document.hidden || disposed || !data.value || Date.now()-last<3600000) return
+  last=Date.now()
+  const controller=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),12000)
+  try {
+    const res=await fetch(native?source:import.meta.env.BASE_URL+'stores-v1.json',{cache:'no-cache',signal:controller.signal})
+    if (!res.ok) throw Error()
+    const text=await res.text()
+    if (text.length>3000000) throw Error()
+    const next=checkDirectory(JSON.parse(text),data.value)
+    if (disposed) return
+    if (JSON.stringify(data.value)!==text) data.value=next
+    freshness.value='공개 목록 확인 완료'
+    try { await (await caches.open('shop-directory-v1')).put(source,new Response(text)) } catch { /* optional offline copy */ }
+  } catch { freshness.value='조회 지연 · 저장된 목록 사용' }
+  finally { clearTimeout(timeout) }
+}
+const list = computed(()=>search(data.value?.shops??[],props.game,props.area,center.value,only.value?new Set(favorites.value):undefined).slice(0,10))
 const selected = computed(()=>list.value[active.value])
 const distance = (m:number) => m<1000 ? m+'m' : (m/1000).toFixed(1)+'km'
 let map:L.Map | undefined
@@ -87,10 +125,25 @@ onMounted(async()=>{
   try {
     const res=await fetch(url)
     if (!res.ok) throw Error()
-    data.value=await res.json()
+    let initial=checkDirectory(await res.json())
+    try {
+      const cached=await (await caches.open('shop-directory-v1')).match(source)
+      if (cached) initial=checkDirectory(await cached.json(),initial)
+    } catch { /* bundled fallback */ }
+    if (disposed) return
+    data.value=initial
+    document.addEventListener('visibilitychange',refresh)
+    window.addEventListener('online',refresh)
+    timer=window.setInterval(refresh,3600000)
+    void refresh()
   } catch { status.value='판매점 목록을 열지 못했어요. 아래 공식 지도를 이용해 주세요.' }
 })
-onUnmounted(()=>{request++;observer?.disconnect();map?.remove();map=undefined})
+onUnmounted(()=>{
+  disposed=true
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange',refresh)
+  window.removeEventListener('online',refresh)
+  request++;observer?.disconnect();map?.remove();map=undefined})
 function useMap() {
   const p=map!.getCenter()
   setCenter([p.lat,p.lng],'선택한 지도 중심')
@@ -102,6 +155,17 @@ function useMap() {
       <button class="secondary-button flex-1 justify-center" :disabled="loading" @click="locate"><LocateFixed :size="16"/>내 위치</button>
       <button class="secondary-button flex-1 justify-center" @click="useMap"><MapPin :size="16"/>지도 중심에서 검색</button>
     </div>
+    <div class="grid grid-cols-2 gap-2">
+      <button class="selector-mode" :class="{'selector-mode-active':!only}" :aria-pressed="!only" @click="only=false">전체 판매점</button>
+      <button class="selector-mode" :class="{'selector-mode-active':only}" :aria-pressed="only" @click="only=true">★ 즐겨찾기 {{ favorites.length }}</button>
+    </div>
+    <details v-if="only && favorites.length" class="text-xs">
+      <summary class="cursor-pointer py-3">저장한 판매점 전체 관리</summary>
+      <div v-for="shop in savedShops" :key="shop.key" class="flex items-center justify-between gap-2 py-1">
+        <span>{{shop.label}}</span>
+        <button class="secondary-button shrink-0" @click="favorite(shop.key)">해제</button>
+      </div>
+    </details>
     <p class="text-xs">{{ origin }} 기준 직선거리 · 가까운 10곳까지</p>
     <p v-if="status" role="status" class="text-xs">{{status}}</p>
     <div ref="surface" class="isolate h-64 rounded-xl" aria-label="판매점 지도"></div>
@@ -111,13 +175,16 @@ function useMap() {
       <b>{{ active+1 }}. {{ selected.name }} · 지도 앱에서 열기 ↗</b>
       <span class="mt-1 block text-xs">{{ selected.address }}</span>
     </a>
+    <button v-if="selected" class="secondary-button w-full justify-center" :aria-pressed="favorites.includes(selected.key)" @click="favorite(selected.key)">
+      {{ favorites.includes(selected.key)?'★ 즐겨찾기 해제':'☆ 이 판매점 즐겨찾기' }}
+    </button>
     <div class="max-h-48 overflow-y-auto">
       <button v-for="(s,i) in list" :key="i" :aria-pressed="i===active" class="flex min-h-12 w-full items-center gap-2 rounded-xl p-2 text-left text-xs aria-pressed:bg-emerald-50 dark:aria-pressed:bg-emerald-950" @click="select(i)">
         <b>{{i+1}}</b><span><b class="block">{{s.name}}</b>{{s.address}}</span><b class="ml-auto">{{distance(s.distance)}}</b>
       </button>
     </div>
-    <p v-if="data && !list.length">일치하는 판매점이 없어요. 검색어를 줄여 보세요.</p>
-    <p v-if="data" class="text-xs">기획예산처 {{data.date}} 목록과 lottodraw.kr 좌표가 연결된 {{ data.shops.length.toLocaleString() }}곳만 표시해요. 실제 위치와 판매 여부는 공식 지도에서 확인하세요.</p>
+    <p v-if="data && !list.length">일치하는 판매점이 없어요. 복권 종류와 검색어를 확인하세요.</p>
+    <p v-if="data" class="text-xs">{{freshness}} · 기획예산처 {{data.date}} 목록과 lottodraw.kr 좌표({{data.coordinates.join(" / ")}})가 연결된 {{ data.shops.length.toLocaleString() }}곳만 표시해요. 실제 위치와 판매 여부는 공식 지도에서 확인하세요.</p>
   </div>
 </template>
 <style>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
+import PrizeCalculator from './PrizeCalculator.vue'
 import StoreMap from './StoreMap.vue'
 import { ChevronLeft, ChevronRight, Clock3, Dices, ScanLine, CalendarDays } from 'lucide-vue-next'
 import { budgets, commit, damaged, entries, results } from '../../book'
@@ -97,6 +98,7 @@ const details = computed(() => events.value.map.get(selected.value))
         <button class="secondary-button justify-center rounded-2xl text-base" @click="$emit('scan')"><ScanLine :size="20" />QR · 사진 등록</button>
       </div>
       <StoreMap />
+      <PrizeCalculator />
       <p v-if="syncStatus" class="mt-2 text-center text-xs text-slate-500 dark:text-slate-300">{{ syncStatus }}</p>
     </div>
     <section class="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-700 dark:bg-slate-800">
@@ -115,7 +117,7 @@ const details = computed(() => events.value.map.get(selected.value))
       </form>
       <template v-if="budget">
         <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-600"><div class="h-full" :class="events.spent > budget ? 'bg-rose-500' : 'bg-emerald-500'" :style="{width: Math.min(100,100*events.spent/budget)+'%'}"></div></div>
-        <p class="mt-2 text-sm font-semibold">{{ money(Math.abs(budget-events.spent)) }} {{ events.spent > budget ? '초과' : '남음' }}</p>
+        <p role="status" class="mt-2 text-sm font-semibold" :class="{'text-rose-600 dark:text-rose-300':events.spent>budget}">{{ events.spent>budget?'월 예산 경고 · ':'' }}{{ money(Math.abs(budget-events.spent)) }} {{ events.spent > budget ? '초과' : '남음' }}</p>
       </template>
       <div class="mt-4 grid grid-cols-7 border-t border-slate-200 pt-3 text-center text-sm dark:border-slate-700">
         <small v-for="d in '일월화수목금토'" :key="d" class="pb-2">{{ d }}</small>

@@ -13,6 +13,7 @@ interface Android {
   delivery(time: string): void
   design(name: string): void
   widget(): void
+  releaseAlerts(enabled:boolean):void
   update(): void
   preview(): void
 }

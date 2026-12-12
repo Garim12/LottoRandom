@@ -1,5 +1,6 @@
 package io.github.garim12.lottorandom;
 
+import android.content.Context;
 import android.Manifest;
 import android.app.*;
 import android.app.job.JobScheduler;
@@ -23,6 +24,7 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String HOME = ORIGIN + "/LottoRandom/index.html";
     private static final String DATA = "https://garim12.github.io/LottoRandom/results-v1.json";
+    private static final String STORES = "https://garim12.github.io/LottoRandom/stores-v1.json";
     private static final int CAMERA = 1, FILE = 2, EXPORT = 3;
     private WebView web;
     private Updater updater;
@@ -95,7 +97,7 @@ public final class MainActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 String url = req.getUrl().toString();
-                if (!req.isForMainFrame() && (DATA.equals(url) ||
+                if (!req.isForMainFrame() && (DATA.equals(url) || STORES.equals(url) ||
                         url.matches("https://tile[.]openstreetmap[.]org/[0-9]+/[0-9]+/[0-9]+[.]png"))) return null;
                 if (url.startsWith(ORIGIN + "/LottoRandom/")) {
                     String path = url.substring(ORIGIN.length() + 1);
@@ -108,7 +110,7 @@ public final class MainActivity extends Activity {
                             WebResourceResponse res = new WebResourceResponse(type, path.endsWith(".traineddata") ? null : "UTF-8", getAssets().open(path));
                             res.setResponseHeaders(Collections.singletonMap("Content-Security-Policy",
                                     "default-src 'self'; img-src 'self' https://tile.openstreetmap.org; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
-                                    "connect-src 'self' " + DATA + "; frame-src 'none'; object-src 'none'; base-uri 'none'"));
+                                    "connect-src 'self' " + DATA + " " + STORES + "; frame-src 'none'; object-src 'none'; base-uri 'none'"));
                             return res;
                         } catch (IOException ignored) { }
                     }
@@ -192,7 +194,7 @@ public final class MainActivity extends Activity {
                     .put("style",p.getString("style","green")).put("widgets",DrawWidget.styles(MainActivity.this))
                     .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
                     .put("scheduled",getSystemService(JobScheduler.class).getPendingJob(RefreshJob.ID) != null)
-                    .put("update",updater.status).put("sync",RefreshJob.sync).toString();
+                    .put("updates",p.getBoolean("updates",false)).put("update",updater.status).put("sync",RefreshJob.sync).toString();
             } catch (JSONException e) { throw new IllegalStateException(e); }
         }
         @JavascriptInterface public void lock() { runOnUiThread(appLock::toggle); }
@@ -222,6 +224,17 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (!RefreshJob.permitted(MainActivity.this)) notifyUser("앱 알림 권한을 먼저 허용하세요.");
                 else RefreshJob.notify(MainActivity.this,"test","행운번호 · 테스트","추첨 결과 알림을 받을 수 있어요.");
+            });
+        }
+        @JavascriptInterface public void releaseAlerts(boolean enabled) {
+            Context c=getApplicationContext();
+            ReleaseAlerts.enable(c,enabled);
+            runOnUiThread(() -> {
+                changed();
+                if (!enabled) return;
+                if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},8);
+                else RefreshJob.worker.execute(() -> ReleaseAlerts.check(c));
             });
         }
         @JavascriptInterface public void update() { runOnUiThread(updater::check); }
@@ -272,7 +285,9 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
-        if (code == 4) changed();
+        if (code == 4 || code==8) changed();
+        if (code==8 && results.length==1 && results[0]==PackageManager.PERMISSION_GRANTED)
+            RefreshJob.worker.execute(() -> ReleaseAlerts.check(getApplicationContext()));
         if (code == LOCATION) locationResult(results.length==1 && results[0]==PackageManager.PERMISSION_GRANTED);
         if (code == CAMERA && camera != null) {
             if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED) camera.grant(camera.getResources());

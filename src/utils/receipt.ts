@@ -14,7 +14,12 @@ export function receipt(text: string) {
       continue
     }
     if (/[회조원:./]|date|draw|round/i.test(row)) continue
+    const labeled = /[자수]\s*동/.test(row)
     const parts = row.replace(/^.*(?:반\s*)?[자수]\s*동\s*/, '').match(/\d+/g)
+    if (labeled && parts && parts.length < 6 && parts.join('').length===12) {
+      try { games.lotto.push(parseCode('lotto',parts.join(''))) } catch { /* ambiguous OCR */ }
+      continue
+    }
     if (parts?.length !== 6 || parts.some(n => n.length > 2)) continue
     try { games.lotto.push(parseCode('lotto', parts.join(' '))) } catch { /* not a valid line */ }
   }
@@ -22,6 +27,18 @@ export function receipt(text: string) {
   if (games.lotto.length && games.pension.length || games[game].length > 5 || !games[game].length)
     throw Error('용지 한 장의 회차와 구매 번호가 선명하게 보이도록 잘라서 다시 선택해 주세요.')
   return { game: game as LotteryTab, codes: games[game], round: Number(round?.[1] ?? round?.[2] ?? 0), date }
+}
+
+type Reading = ReturnType<typeof receipt>
+export function combineReadings(first:Reading|null,second:Reading|null) {
+  if (!first) return second
+  if (!second) return first
+  if (second.game!==first.game) return second.codes.length>first.codes.length ? second : first
+  const selected=second.codes.length>first.codes.length ||
+    (second.codes.length===first.codes.length && !first.round && second.round) ? second : first
+  if (first.round && second.round && first.round!==second.round) return selected
+  return {...selected, round:selected.round || first.round || second.round,
+    date:selected.date || first.date || second.date}
 }
 
 export function personalStats(rows: Checked[]) {
