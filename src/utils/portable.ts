@@ -4,7 +4,8 @@ import {parseLotteryStore} from '../composables/useLotteryStorage'
 import type {StoredLottery} from '../types/lottery'
 
 import {plannerData} from './planner'
-const keys=['weekly','simple','large','contrast','haptic','home-filter','theme','home:v1','home-color','auto:lotto','auto:pension','budget-alerts','shops:v1','presets:lotto','presets:pension']
+import {personal} from './workspace'
+const keys=['personal25','weekly','simple','large','contrast','haptic','home-filter','theme','home:v1','home-color','auto:lotto','auto:pension','budget-alerts','shops:v1','presets:lotto','presets:pension']
 export type Settings=Record<string,string|null>
 export type Device={conceal?:number,channels:number,claims:boolean,updates:boolean,time:string,style:string}
 export type Extras={settings:Settings,history:StoredLottery[],device?:Device}
@@ -22,13 +23,14 @@ export function deviceSettings(s:Device):Device{
 }
 export function validateExtras(data:Extras):Extras{
   const {history,device}=data
-  const settings:Settings={weekly:null,simple:null,large:null,contrast:null,haptic:null,'home-filter':null,...data.settings}
+  const settings:Settings={personal25:null,weekly:null,simple:null,large:null,contrast:null,haptic:null,'home-filter':null,...data.settings}
   if(!settings||Object.keys(settings).length!==keys.length||!Array.isArray(history)||history.length>30||
     parseLotteryStore({version:1,favorites:[],history}).history.length!==history.length)invalid()
   for(const key of keys){
     const raw=settings[key]
     if(raw===null)continue
     if(typeof raw!=='string')throw Error()
+    if(key==='personal25'){personal(raw);continue}
     if(key==='weekly'){plannerData(raw);continue}
     if(key==='theme'){
       if(!['dark','light'].includes(raw))invalid()
@@ -73,7 +75,7 @@ export function restoreSettings(previous:Settings,next:Settings,commit:()=>void)
     }
     commit()
   }catch(e){
-    for(const k of changed.reverse())write(k,previous[k]!)
+    for(const k of changed.reverse())if(localStorage.getItem('lotto-random:'+k)===next[k])write(k,previous[k]!)
     throw e
   }
 }

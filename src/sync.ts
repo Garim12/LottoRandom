@@ -3,6 +3,7 @@ import { keepDiagnostics, trials, histories, reports, syncStatus, validateSnapsh
 
 interface Android {
   pendingPapers(data:string):void
+  reschedule(game:string,delay:number):boolean
   conceal(mode:number):void
   archive(picks:boolean):string
   clearArchive(picks:boolean):void
@@ -41,6 +42,11 @@ export const native = location.hostname === 'appassets.androidplatform.net'
 
 import {ref} from 'vue'
 export const corrections=ref<{game:string,round:number,before:string,after:string,at:number}[]>([])
+const correctionKey='lotto-random:corrections25'
+try{
+ const old=JSON.parse(localStorage.getItem(correctionKey)??'[]')
+ if(Array.isArray(old))corrections.value=old.filter(r=>r&&['lotto','pension'].includes(r.game)&&Number.isInteger(r.round)&&typeof r.before==='string'&&typeof r.after==='string'&&Number.isFinite(r.at)).slice(0,20)
+}catch{}
 let applied:string|undefined
 function apply(text: string) {
   if(text===applied)return
@@ -59,6 +65,8 @@ function apply(text: string) {
     const changed=before.filter((r,i)=>JSON.stringify(r)!==JSON.stringify(after[i]))
     if(changed.length)corrections.value=[...changed.slice(-10).map(r=>({game,round:r.round,before:JSON.stringify(r),after:JSON.stringify(after[r.round-1]),at:Date.now()})),...corrections.value].slice(0,20)
   }
+  corrections.value=corrections.value.filter((r,i,rows)=>rows.findIndex(t=>t.game===r.game&&t.round===r.round&&t.before===r.before&&t.after===r.after)===i)
+  try{localStorage.setItem(correctionKey,JSON.stringify(corrections.value))}catch{}
   Object.assign(histories, { lotto, pension })
   Object.assign(reports,nextReports)
   applied=text

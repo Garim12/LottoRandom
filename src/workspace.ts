@@ -1,0 +1,44 @@
+import {computed,ref,reactive,shallowRef} from 'vue'
+import {personal,type Personal} from './utils/workspace'
+
+import {automatic,copies} from './recovery'
+const key='lotto-random:personal25'
+export const saved=shallowRef(personal(null))
+export const failed=ref(false)
+let before:string|null=null
+function load(){
+ try{
+   before=localStorage.getItem(key)
+   saved.value=personal(before)
+   failed.value=false
+ }catch{failed.value=true}
+}
+load()
+window.addEventListener('storage',e=>{if(!e.key||e.key===key)load()})
+export function patch(delta:Partial<Personal>){
+ try{
+   if(failed.value||before!==localStorage.getItem(key)){load();throw Error()}
+   const text=JSON.stringify({...saved.value,...delta})
+   const next=personal(text)
+   localStorage.setItem(key,text)
+   before=text;saved.value=next
+   return true
+ }catch{alert('변경을 저장하지 못했어요. 다른 창, 저장 공간과 항목 수를 확인하세요.');return false}
+}
+export const backupState=computed(()=> (automatic.value?'자동 백업 켜짐':'자동 백업 꺼짐')+' · '+(copies.value[0]?'최근 사본 '+new Date(copies.value[0]).toLocaleString('ko-KR'):'저장된 복구본 없음'))
+export const weekOffset=ref(0)
+export const section=ref('용지')
+export const jump=ref('')
+export const preset=ref<number>()
+export const focusId=ref('')
+export const activePlan=reactive({game:'lotto' as 'lotto'|'pension',rounds:{lotto:0,pension:0}})
+export const drafts=reactive(new Map<string,{day:string,amount?:number}>())
+export const memoDrafts=reactive(new Map<string,{raw:string,name:string,memo:string,target:string}>())
+export function plan(key:string){
+ if(!memoDrafts.has(key))memoDrafts.set(key,{raw:'',name:'',memo:'',target:''})
+ return memoDrafts.get(key)!
+}
+export function hasDraft(){
+ return [...drafts.values()].some(d=>!!d.amount)||[...memoDrafts.values()].some(d=>d.raw||d.name||d.memo)
+}
+window.addEventListener('beforeunload',e=>{if(hasDraft()){e.preventDefault();e.returnValue=true}})

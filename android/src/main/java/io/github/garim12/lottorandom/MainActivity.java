@@ -211,6 +211,7 @@ public final class MainActivity extends Activity {
             SharedPreferences p = RefreshJob.prefs(MainActivity.this);
             try {
                 return new JSONObject().put("draw",p.getBoolean("draw",false)).put("wins",p.getBoolean("wins",false))
+                    .put("repeatlotto",p.getLong("repeatDue-lotto",0)).put("repeatpension",p.getLong("repeatDue-pension",0))
                     .put("conceal",p.getInt("conceal",0)).put("channels",RefreshJob.channels(p)).put("locked",appLock.enabled()).put("time",p.getString("time",""))
                     .put("style",p.getString("style","green")).put("widgets",DrawWidget.styles(MainActivity.this))
                     .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
@@ -268,6 +269,9 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void pendingPapers(String data){
             PaperAlerts.store(MainActivity.this,data);
+        }
+        @JavascriptInterface public boolean reschedule(String game,int delay){
+            return !appLock.hidden()&&PaperAlerts.reschedule(MainActivity.this,game,delay);
         }
         @JavascriptInterface public void conceal(int mode){
             if(mode<0||mode>3)return;

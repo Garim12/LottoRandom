@@ -1,23 +1,40 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
 import {weekly,update} from '../../weekly'
-import {entries} from '../../book'
+import {activePlan,plan} from '../../workspace'
+import {budgets,entries} from '../../book'
 import {dayKST,formatCode,parseCode} from '../../utils/ledger'
 import {savedCodes} from '../../utils/studio'
-import {label,reconcile} from '../../utils/week'
+import {label,reconcile,monday,weekOf,money} from '../../utils/week'
 import {nextDraw} from '../../utils/results'
 import type {LotteryStore,LotteryTab} from '../../types/lottery'
 import {randomId} from '../../utils/random'
 const props=defineProps<{saved:LotteryStore}>()
-const game=ref<LotteryTab>('lotto'),round=ref(nextDraw('lotto',Date.now()).round)
+const game=ref<LotteryTab>(activePlan.game),round=ref(activePlan.rounds[game.value]||nextDraw(game.value,Date.now()).round)
 const key=computed(()=>game.value+'-'+round.value)
 const planned=computed(()=>weekly.value.plans[key.value]??[])
 const actual=computed(()=>entries.value.filter(p=>p.game===game.value&&p.round===round.value))
 const compared=computed(()=>reconcile(planned.value,actual.value.map(p=>p.code),game.value))
-const raw=ref(''),msg=ref(''),name=ref(''),memo=ref(''),target=ref('')
+const msg=ref('')
+const field=(k:'raw'|'name'|'memo'|'target')=>computed({get:()=>plan(key.value)[k],set:(v:string)=>{plan(key.value)[k]=v}})
+const raw=field('raw'),name=field('name'),memo=field('memo'),target=field('target')
+const month=dayKST().slice(0,7)
+const plannedCost=computed(()=>1000*(compared.value.pairs.filter(r=>!r.exact).length+raw.value.split('\n').filter(s=>s.trim()).length))
+const spend=computed(()=>weekOf(entries.value,monday(dayKST())))
+const monthly=computed(()=>entries.value.filter(p=>p.date.startsWith(month)).reduce((s,p)=>s+p.cost,0))
+const index=computed(()=>{
+ const map=new Map<string,number[]>()
+ for(const p of entries.value)if(p.game===game.value){
+  if(!map.has(p.code))map.set(p.code,[])
+  map.get(p.code)!.push(p.round)
+ }
+ return map
+})
+const expanded=ref('')
 const favorites=computed(()=>[...props.saved.favorites,...props.saved.history].filter(i=>i.type===game.value))
 const code=(s:string)=>formatCode(game.value,s)
-watch(game,g=>{round.value=nextDraw(g,Date.now()).round;raw.value='';msg.value='';target.value=''})
+watch(game,g=>{activePlan.game=g;round.value=activePlan.rounds[g]||nextDraw(g,Date.now()).round;msg.value='';expanded.value=''})
+watch(round,n=>{if(Number.isInteger(n)&&n>0&&n<=9999)activePlan.rounds[game.value]=n})
 function save(codes:string[]){
   if(!Number.isInteger(round.value)||round.value<1||round.value>9999){msg.value='회차를 확인하세요.';return}
   const plans={...weekly.value.plans}
@@ -43,11 +60,11 @@ function remove(id:string){
   if(confirm('컬렉션과 이력을 삭제할까요? 실제 구매 기록은 유지됩니다.')){update({collections:weekly.value.collections.filter(c=>c.id!==id)});target.value=''}
 }
 function used(s:string){
-  return entries.value.filter(p=>p.game===game.value&&p.code===s)
+  return index.value.get(s)??[]
 }
 </script>
 <template>
-<div class="weekly"><details class="paper24">
+<div class="weekly"><details class="paper24" open>
   <summary>구매 계획 대조 · 번호 컬렉션</summary>
   <select v-model="game" aria-label="계획 복권"><option value="lotto">로또</option><option value="pension">연금복권</option></select>
   <label>대조 회차<input type="number" v-model="round"/></label>
@@ -56,8 +73,16 @@ function used(s:string){
     <option v-for="(row,i) in favorites" :key="i" :value="i">{{savedCodes(row).map(code).join(' / ')}}</option>
   </select>
   <textarea aria-label="예정 번호" placeholder="한 줄에 한 게임씩 입력" v-model="raw"></textarea>
+  <p v-if="raw||name||memo">작성 중 · 이 탭에서 복권과 회차별로 보관해요. 새로고침 전에 저장하세요.</p>
+  <button class="secondary-button" v-if="raw||name||memo" @click="raw='';memo='';name='';target=''">초안 지우기</button>
+  <article class="forecast25"><b>지출 미리보기 · 미구매 계획과 입력 {{money(plannedCost)}}</b>
+    <p>이번 주 {{money(spend)}} → {{money(spend+plannedCost)}} {{weekly.limit?'· 한도 잔액 '+money(weekly.limit-spend-plannedCost):''}}</p>
+    <progress v-if="weekly.limit" :value="spend+plannedCost" :max="weekly.limit" class="w-full accent-emerald-700"/>
+    <p>이번 달 예상 {{money(monthly+plannedCost)}} {{budgets[month]?'· 한도 '+money(budgets[month]!):''}}</p>
+    <small>선택한 회차의 미일치 계획과 입력한 줄을 오늘 1게임 1,000원에 산다고 가정해요. 실제 지출에는 포함되지 않아요.</small>
+  </article>
   <button class="cta24" @click="add()">계획에 추가</button>
-  <p>계획 {{planned.length}}게임 · 실제 {{actual.length}}게임 · 유사 번호는 원본을 확인하세요.</p>
+  <p>계획 {{planned.length}}게임 · 실제 {{actual.length}}게임 · 유사 대조는 전체 일치 수를 최대로 맞춘 예시예요. 동점이 있을 수 있어 원본을 확인하세요.</p>
   <div v-for="(r,i) in compared.pairs" :key="i">
     <b>{{code(r.want)}} · {{r.exact?'일치':r.found?'차이 있음':'미등록'}}</b>
     <p v-if="!r.exact&&r.found">실제 {{code(r.found)}} {{game==='pension'&&r.found[0]!==r.want[0]?'· 조 다름':''}}</p>
@@ -70,11 +95,11 @@ function used(s:string){
   <input placeholder="설정 또는 변경 이유" v-model="memo" maxlength="140"/>
   <button class="secondary-button" @click="add(true)">위 번호를 컬렉션에 저장</button>
   <p role="status">{{msg}}</p>
-  <details v-for="item in weekly.collections.filter(c=>c.game===game)" :key="item.id">
+  <details v-for="item in weekly.collections.filter(c=>c.game===game)" :key="item.id" :open="expanded===item.id" @toggle="e=>{if((e.target as HTMLDetailsElement).open)expanded=item.id;else if(expanded===item.id)expanded=''}">
     <summary>{{item.name}} · {{label(game)}} · {{item.versions.length}}개 버전</summary>
-    <div v-for="(v,i) in item.versions" :key="i"><button class="secondary-button" @click="raw=code(v.code);target=item.id">{{code(v.code)}} 불러오기</button>
+    <div v-for="(v,i) in expanded===item.id?item.versions:[]" :key="i"><button class="secondary-button" @click="raw=code(v.code);target=item.id">{{code(v.code)}} 불러오기</button>
       <p>{{v.at}} · {{v.note}} · 장부 동일 번호 {{used(v.code).length}}건</p>
-      <p>{{used(v.code).map(p=>p.round+'회').join(' · ')}}</p>
+      <p>{{used(v.code).slice(0,50).map(n=>n+'회').join(' · ')}}</p>
     </div>
     <button class="secondary-button" @click="remove(item.id)">컬렉션 삭제</button>
   </details>

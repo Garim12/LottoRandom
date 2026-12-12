@@ -9,6 +9,7 @@ public final class DeliveryReceiver extends BroadcastReceiver {
                 Intent.ACTION_TIME_CHANGED.equals(intent.getAction());
         new Thread(() -> {
             try {
+                if(Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()))PaperAlerts.restore(context);
                 if(PaperAlerts.receive(context,intent))return;
                 if (!"io.github.garim12.lottorandom.CLAIMS".equals(intent.getAction()))
                     RefreshJob.deliverCached(context.getApplicationContext(),changed);

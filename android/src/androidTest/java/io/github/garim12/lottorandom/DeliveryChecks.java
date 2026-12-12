@@ -63,7 +63,18 @@ public final class DeliveryChecks extends Instrumentation {
             check(!PaperAlerts.description(p,"lotto",1253).contains("2장"),"Conceal");
             for(String mode:new String[]{"mine","wins"})check(DrawWidget.detail(p,mode,"lotto",RefreshJob.current(c).rows("lotto")).equals("앱에서 확인"),"Widget conceal "+mode);
             p.edit().remove("conceal").apply();
+            int latest=p.getInt("latestlotto",0);
+            p.edit().putInt("latestlotto",1253).putInt("reminded-lotto",1253).putLong("repeatDue-lotto",System.currentTimeMillis()+60000L).apply();
+            check(!PaperAlerts.reschedule(c,"lotto",7),"Reject invalid delay");
+            check(PaperAlerts.reschedule(c,"lotto",1),"Replace reminder");
+            long first=p.getLong("repeatDue-lotto",0);
+            check(PaperAlerts.reschedule(c,"lotto",24)&&p.getLong("repeatDue-lotto",0)>first,"Later reminder");
+            long later=p.getLong("repeatDue-lotto",0);
+            check(PaperAlerts.restore(c)==1&&p.getLong("repeatDue-lotto",0)==later,"Rearm same deadline at boot");
             PaperAlerts.store(c,"{}");
+            check(PaperAlerts.restore(c)==0,"Skip confirmed tickets at boot");
+            check(!p.contains("repeatDue-lotto")&&!PaperAlerts.reschedule(c,"lotto",1),"No pending reminder");
+            p.edit().putInt("latestlotto",latest).remove("reminded-lotto").apply();
             check(PaperAlerts.description(p,"lotto",1253).contains("없음"),"Confirmed papers");
             Map<String,Long> before = records(manager);
             check(before.containsKey("drawlotto") && before.containsKey("winslotto"),"Missing notifications");

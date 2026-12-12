@@ -8,7 +8,7 @@ import {nextDraw} from '../../utils/results'
 import {isChecked} from '../../weekly'
 const props=defineProps<{today:string}>()
 defineEmits<{review:[start:string,filter:string]}>()
-const offset=ref(0)
+import {weekOffset as offset} from '../../workspace'
 const start=computed(()=>plusDays(monday(props.today),offset.value*7))
 const end=computed(()=>plusDays(start.value,6))
 const rows=computed(()=>results.value.filter(p=>p.date>=start.value&&p.date<=end.value))
@@ -43,15 +43,30 @@ import {native} from '../../sync'
 <template>
 <section v-if="weekly.smart" class="weekly">
   <div class="hero24">
+    <svg aria-hidden="true" class="art25" viewBox="0 0 150 146">
+<defs><linearGradient id="p" x2=".9" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#bbedd5"/></linearGradient>
+<radialGradient id="q" cx=".29" cy=".17" r=".83"><stop stop-color="#fff8be"/><stop offset=".46" stop-color="#ffdc57"/><stop offset="1" stop-color="#ea9110"/></radialGradient></defs>
+<circle cx="83" cy="81" r="62" fill="#98f6bb" opacity=".11"/>
+<g transform="translate(48 19) rotate(14 36 49)">
+<rect x="3" y="6" width="71" height="94" rx="8" fill="#05342b" opacity=".3"/>
+<path fill="url(#p)" d="M0 7Q0 0 7 0H64Q71 0 71 7V65a6 6 0 0 0 0 12V89Q71 96 64 96H7Q0 96 0 89V77a6 6 0 0 0 0-12Z"/>
+<rect x="9" y="9" width="33" height="6" rx="2" fill="#087961"/>
+<rect x="47" y="9" width="15" height="6" rx="2" fill="#36b98e"/>
+<circle cx="12" cy="28" r="3.6" fill="#b6dace"/><circle cx="21.3" cy="28" r="3.6" fill="#0ca881"/><circle cx="30.6" cy="28" r="3.6" fill="#b6dace"/><circle cx="39.900000000000006" cy="28" r="3.6" fill="#b6dace"/><circle cx="49.2" cy="28" r="3.6" fill="#0ca881"/><circle cx="58.5" cy="28" r="3.6" fill="#b6dace"/><circle cx="12" cy="41" r="3.6" fill="#0ca881"/><circle cx="21.3" cy="41" r="3.6" fill="#b6dace"/><circle cx="30.6" cy="41" r="3.6" fill="#b6dace"/><circle cx="39.900000000000006" cy="41" r="3.6" fill="#b6dace"/><circle cx="49.2" cy="41" r="3.6" fill="#0ca881"/><circle cx="58.5" cy="41" r="3.6" fill="#b6dace"/><circle cx="12" cy="54" r="3.6" fill="#b6dace"/><circle cx="21.3" cy="54" r="3.6" fill="#b6dace"/><circle cx="30.6" cy="54" r="3.6" fill="#b6dace"/><circle cx="39.900000000000006" cy="54" r="3.6" fill="#0ca881"/><circle cx="49.2" cy="54" r="3.6" fill="#b6dace"/><circle cx="58.5" cy="54" r="3.6" fill="#0ca881"/>
+<path stroke="#6ca891" stroke-width="1.4" stroke-dasharray="3 3" d="M8 71H63"/>
+<path stroke="#457e68" stroke-width="8" stroke-dasharray="2 2 1 1 3 1" d="M10 84H60"/></g>
+<ellipse cx="55" cy="120" rx="35" ry="8" fill="#033631" opacity=".22"/><circle cx="50" cy="92" r="29" fill="url(#q)"/><circle cx="47" cy="88" r="18" fill="#fffde6"/><text x="47" y="98" transform="rotate(-13 47 88)" font-family="Arial" font-weight="900" font-size="27" fill="#24413a" text-anchor="middle">7</text><path d="M24 26q1 9 9 10-8 1-9 10-2-9-10-10 9-1 10-10M126 78q2 8 8 9-7 2-8 9-1-8-8-9 7-1 8-9" fill="#c8fa8d"/></svg>
     <span class="ring24" :style="{background:'conic-gradient(#d5ff98 '+(sheets.length?done/sheets.length*360:0)+'deg,#398d7e 0)'}"><b>{{done}} / {{sheets.length}}</b></span>
     <span class="text-sm font-semibold">{{start}} ~ {{end}}</span>
-    <h2 class="text-xl font-black mt-3">{{title}}</h2>
+    <h2 class="text-2xl font-black mt-3">{{title}}</h2>
     <p class="text-sm my-2">구매일 기준 · 용지 {{sheets.length}}장 중 {{done}}장 확인</p>
-    <button class="cta24" @click="$emit('review',start,needs?'todo':unclaimed?'won':sum.pending?'pending':'all')">{{needs?'용지 대조하기':'용지와 수령 내역 보기'}}</button>
+    <button class="cta24" @click="$emit('review',start,needs?'todo':unclaimed?'unclaimed':sum.pending?'pending':'all')">{{needs?'용지 대조하기':unclaimed?'미수령 게임 확인':'용지와 수령 내역 보기'}}</button>
   </div>
+  <slot/>
+  <div class="week-tools">
   <details class="paper24">
     <summary>주간 결산 · {{money(sum.cost)}} 사용</summary>
-    <div class="flex gap-2"><button class="secondary-button" @click="offset--">이전 주</button><button class="secondary-button" :disabled="!offset" @click="offset++">다음 주</button></div>
+    <div class="flex gap-2 flex-wrap"><button class="secondary-button" @click="offset--">이전 주</button><button v-if="offset" class="secondary-button" @click="offset=0">이번 주</button><button class="secondary-button" :disabled="!offset" @click="offset++">다음 주</button></div>
     <div v-for="g in games" :key="g" class="border-b border-slate-400/25 py-3">{{label(g)}} · {{money(weekOf(rows,start,g))}} · {{rows.filter(p=>p.game===g&&p.rank).length}}게임 당첨</div>
     <p>세전 당첨 합계 {{money(sum.prize)}} · 차액 {{money(sum.net)}}</p>
     <p>추첨 대기 {{sum.pending}} · 금액 미정 {{sum.unknown}}게임</p>
@@ -69,5 +84,6 @@ import {native} from '../../sync'
     <p v-if="paused">{{weekly.pause}}까지 쉬어가기 · 결과와 수령 안내는 유지돼요.</p>
     <button v-for="n in [1,2,4,0]" :key="n" class="secondary-button" @click="update({pause:n?plusDays(today,n*7):''})">{{n?n+'주 쉬기':'해제'}}</button>
   </details>
+  </div>
 </section>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {scopeCount} from '../../utils/workspace'
 import { computed, ref, watch } from 'vue'
 import { Copy, Dices, Heart, RefreshCw } from 'lucide-vue-next'
 import PensionTicket from './PensionTicket.vue'
@@ -281,6 +282,7 @@ function saveCurrent() {
     <aside class="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800/80 lg:sticky lg:top-5">
       <fieldset class="mb-6 text-xs text-slate-700 dark:text-slate-200">
         <legend class="mb-3 text-sm font-extrabold">조·자리 고정 및 숫자 제외</legend>
+        <p class="text-sm">고정·제외만 반영한 {{mode==='set'?'세트':'개별 번호'}} 후보 {{scopeCount('pension',selection.fixedDigits.filter((n):n is number=>n!==null),selection.excludedDigits,mode==='set'||!!selection.group).toLocaleString('ko-KR')}}개</p>
         <label class="block">고정 조<select v-model="selection.group" :disabled="mode === 'set'" class="condition-input bg-violet-950"><option :value="null">제한 없음</option><option v-for="n in 5" :key="n" :value="n">{{ n }}조</option></select></label>
         <p v-if="mode === 'set'" class="mt-2 leading-5">세트는 조 고정 설정과 관계없이 1~5조를 모두 만듭니다.</p>
         <div class="mt-3 grid grid-cols-2 gap-2"><label v-for="(label, position) in PENSION_POSITIONS" :key="label">{{ label }} 고정<select v-model="selection.fixedDigits[position]" class="condition-input bg-violet-950"><option :value="null">제한 없음</option><option v-for="digit in [0,1,2,3,4,5,6,7,8,9]" :key="digit" :value="digit">{{ digit }}</option></select></label></div>

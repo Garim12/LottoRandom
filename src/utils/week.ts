@@ -1,4 +1,4 @@
-import type {Purchase,Checked} from './ledger'
+import type {Purchase} from './ledger'
 
 import type {LotteryTab} from '../types/lottery'
 
@@ -12,10 +12,10 @@ export const weekOf=(rows:Purchase[],start:string,game?:LotteryTab)=>{
   return rows.filter(p=>p.date>=start&&p.date<end&&(!game||p.game===game)).reduce((s,p)=>s+p.cost,0)
 }
 export type Payment={day:string,amount:number}
-export type Paper={slip?:string,place?:string,note?:string,shop?:string,moves?:string[],seen?:string,payments?:Payment[],expected?:number,periods?:number}
+export type Paper={origin?:string,schedule?:Payment[],slip?:string,place?:string,note?:string,shop?:string,moves?:string[],seen?:string,payments?:Payment[],expected?:number,periods?:number}
 export function paper(p:Paper):Paper{
   const out:Paper={}
-  for(const k of ['slip','place','note','shop','seen'] as const){
+  for(const k of ['origin','slip','place','note','shop','seen'] as const){
     const value=p[k]
     if(value===undefined)continue
     if(typeof value!=='string'||value.length>(k==='seen'?512:140)||k==='slip'&&!/^[a-f0-9-]{32,36}$/.test(value))throw Error('용지 정보를 확인하세요.')
@@ -37,10 +37,14 @@ export function paper(p:Paper):Paper{
       return {day,amount}
     })
   }
+  if(p.schedule!==undefined){
+    if(!Array.isArray(p.schedule)||p.schedule.length>600)throw Error('예정표 크기 오류')
+    out.schedule=paper({payments:p.schedule}).payments
+  }
   return out
 }
-export function slips(rows:Checked[]){
-  const map=new Map<string,Checked[]>()
+export function slips<T extends Purchase>(rows:T[]){
+  const map=new Map<string,T[]>()
   for(const p of rows){
     const key=[p.game,p.round,p.date,p.slip?'s'+p.slip:'i'+p.id].join('/')
     if(!map.has(key))map.set(key,[])
@@ -55,15 +59,46 @@ export function reconcile(expected:string[],actual:string[],game:LotteryTab){
     return {want,found:i<0?'':pending.splice(i,1)[0]!,exact:i>=0}
   })
   const digits=(c:string)=>game==='lotto'?c.match(/../g)!:[...c]
-  for(const row of pairs.filter(p=>!p.exact)){
-    const parts=digits(row.want)
-    let best=-1,score=0
-    pending.forEach((c,i)=>{
+  // Maximise shared numbers across the remaining pairs, regardless of input order.
+  const rest=pairs.filter(p=>!p.exact).sort((a,b)=>a.want.localeCompare(b.want))
+  const cols=pending.slice().sort()
+  const score=rest.map(({want})=>{
+    const parts=digits(want)
+    return Int8Array.from(cols,c=>{
       const b=digits(c)
       const n=parts.filter((v,j)=>game==='lotto'?b.includes(v):b[j]===v).length
-      if(n>score){score=n;best=i}
+      return n>=(game==='lotto'?4:5)?n:0
     })
-    if(best>=0&&score>=(game==='lotto'?4:5))row.found=pending.splice(best,1)[0]!
+  })
+  const n=rest.length,m=Math.max(n,cols.length)
+  const u=new Int32Array(n+1),v=new Int32Array(m+1),owner=new Int32Array(m+1),prev=new Int32Array(m+1)
+  for(let i=1;i<=n;i++){
+    owner[0]=i
+    let j=0
+    const low=new Int32Array(m+1).fill(100000),used=new Uint8Array(m+1)
+    do{
+      used[j]=1
+      const a=owner[j]!
+      let delta=100000,next=0
+      for(let k=1;k<=m;k++)if(!used[k]){
+        const d=6-(score[a-1]![k-1]??0)-u[a]!-v[k]!
+        if(d<low[k]!){low[k]=d;prev[k]=j}
+        if(low[k]!<delta){delta=low[k]!;next=k}
+      }
+      for(let k=0;k<=m;k++){
+        if(used[k]){const t=owner[k]!;u[t]=u[t]!+delta;v[k]=v[k]!-delta}
+        else low[k]=low[k]!-delta
+      }
+      j=next
+    }while(owner[j])
+    do{const k=prev[j]!;owner[j]=owner[k]!;j=k}while(j)
+  }
+  for(let j=1;j<=m;j++){
+    const i=owner[j]!-1
+    if(i>=0&&score[i]![j-1]){
+      rest[i]!.found=cols[j-1]!
+      pending.splice(pending.indexOf(cols[j-1]!),1)
+    }
   }
   return {pairs,extra:pending}
 }

@@ -42,6 +42,7 @@ final class PaperAlerts {
         cancel(c,game);
     }
     private static void cancel(Context c,String game){
+        RefreshJob.prefs(c).edit().remove("repeatDue-"+game).apply();
         c.getSystemService(AlarmManager.class).cancel(action(c,game,0,0,""));
         c.getSystemService(NotificationManager.class).cancel("paper"+game,1);
     }
@@ -75,6 +76,37 @@ final class PaperAlerts {
             android.graphics.drawable.Icon.createWithResource(c,R.drawable.notice),
             delay==1?"1시간 후":"하루 후",action(c,game,delay,round,key)).build());
     }
+    static synchronized boolean reschedule(Context c,String game,int delay){
+        if(!("lotto".equals(game)||"pension".equals(game))||(delay!=1&&delay!=24))return false;
+        SharedPreferences p=RefreshJob.prefs(c);
+        int round=p.getInt("reminded-"+game,0);
+        if(round<1||p.getInt("latest"+game,0)!=round||count(p,game,round)<=0
+                ||p.getLong("repeatDue-"+game,0)<=System.currentTimeMillis())return false;
+        schedule(c,game,delay,round);
+        return true;
+    }
+    static synchronized int restore(Context c){
+        SharedPreferences p=RefreshJob.prefs(c);
+        int armed=0;
+        for(String game:Draws.GAMES){
+            long time=p.getLong("repeatDue-"+game,0);
+            int round=p.getInt("reminded-"+game,0);
+            if(time<=0||round<=0||p.getInt("repeated-"+game,0)>=round)continue;
+            if(count(p,game,round)<=0){cancel(c,game);continue;}
+            arm(c,game,round,time);
+            armed++;
+        }
+        return armed;
+    }
+    private static void arm(Context c,String game,int round,long time){
+        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+                time,action(c,game,0,round,""));
+    }
+    private static void schedule(Context c,String game,int delay,int round){
+        long time=System.currentTimeMillis()+delay*3600000L;
+        arm(c,game,round,time);
+        RefreshJob.prefs(c).edit().putInt("reminded-"+game,round).putLong("repeatDue-"+game,time).apply();
+    }
     static synchronized boolean receive(Context c,Intent i){
         if(!ACTION.equals(i.getAction()))return false;
         SharedPreferences p=RefreshJob.prefs(c);
@@ -85,15 +117,20 @@ final class PaperAlerts {
             String key=i.getStringExtra("source");
             if(!("wins"+game).equals(key)&&!("draw"+game).equals(key))return true;
             if(p.getInt("latest"+game,0)!=round)return true;
-            if(p.getInt("reminded-"+game,0)>=round){c.getSystemService(NotificationManager.class).cancel(key,1);return true;}
-            c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis()+delay*3600000L,action(c,game,0,round,""));
-            p.edit().putInt("reminded-"+game,round).apply();
+            if(p.getInt("reminded-"+game,0)>=round){
+                c.getSystemService(NotificationManager.class).cancel(key,1);
+                long due=p.getLong("repeatDue-"+game,0);
+                String status=due>System.currentTimeMillis()?"기존 예약 유지 · "+java.text.DateFormat.getDateTimeInstance(3,3).format(new java.util.Date(due)):"이미 처리한 회차예요.";
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(()->android.widget.Toast.makeText(c,status,android.widget.Toast.LENGTH_LONG).show());
+                return true;
+            }
+            schedule(c,game,delay,round);
             NotificationManager manager=c.getSystemService(NotificationManager.class);
             manager.cancel(key,1);
             android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
             handler.post(()->android.widget.Toast.makeText(c,delay==1?"1시간 후 다시 알려드려요":"하루 후 다시 알려드려요",android.widget.Toast.LENGTH_SHORT).show());
-        }else if(delay==0&&p.getInt("reminded-"+game,0)==round){
+        }else if(delay==0&&p.getInt("reminded-"+game,0)==round&&p.getLong("repeatDue-"+game,0)<=System.currentTimeMillis()&&p.getInt("repeated-"+game,0)<round){
+            p.edit().putInt("repeated-"+game,round).remove("repeatDue-"+game).apply();
             RefreshJob.notify(c,"paper"+game,"행운번호","앱에서 새 소식을 확인하세요.",open(c));
         }
         return true;

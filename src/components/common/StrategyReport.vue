@@ -79,7 +79,7 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       </div>
       <button class="icon-button" aria-label="전략 성적 닫기" @click="$emit('close')"><X :size="19" aria-hidden="true" /></button>
     </div>
-    <p v-if="game==='pension'" class="my-2 text-xs leading-5">이 보고서는 같은 위치의 숫자 일치 개수를 비교합니다. 요약 탭의 전략 진단에서는 당첨 방식에 맞춰 오른쪽 끝부터 연속으로 맞은 길이를 비교합니다.</p>
+    <p v-if="game==='pension'" class="my-2 text-xs leading-5">이 보고서는 같은 위치의 숫자 일치 개수를 비교합니다. 예를 들어 123456과 193406은 같은 위치 4개, 끝자리 연속 1개예요. 요약 탭의 전략 진단에서는 당첨 방식에 맞춰 오른쪽 끝부터 연속으로 맞은 길이를 비교합니다.</p>
     <form v-if="hasReplay" class="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900" @submit.prevent="apply">
       <label v-for="(_,i) in 2" :key="i">{{i?'종료 회차':'시작 회차'}}
         <input :value="i?to:from" @input="i?to=Number(($event.target as HTMLInputElement).value):from=Number(($event.target as HTMLInputElement).value)" type="number" required min="101" :max="source.end" class="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base font-bold"/>

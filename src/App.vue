@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent,computed, ref, onMounted, onUnmounted } from 'vue'
+import {jump} from './workspace'
 import PickLab from './components/common/PickLab.vue'
 import WebUpdate from './components/common/WebUpdate.vue'
 import { native } from './sync'
@@ -36,7 +37,13 @@ const destination=ref<{game:LotteryTab,round:number}>()
 const pendingDraw=ref<typeof destination.value>()
 function openNotification() {
   const target=native?.takeDraw?.()
-  if(target==='papers'){guide.value=false;page('book');return}
+  if(target==='papers'){
+    if(bookPanel.value&&!bookPanel.value.canLeave())return
+    guide.value=false
+    jump.value='용지'
+    page('book',undefined,false,true)
+    return
+  }
   if(!target || !/^(lotto|pension):[1-9]\d{0,3}$/.test(target)) return
   const parts=target.split(':')
   pendingDraw.value={game:parts[0] as LotteryTab,round:Number(parts[1])}
@@ -78,16 +85,21 @@ const mode = ref<Page>('home')
 const purchase = ref<StoredLottery>()
 const quick = ref(false)
 const reviewWeek=ref<{start:string,filter:string}>()
-function page(target: Page, item?: StoredLottery, scan=false) {
+const paperVisit=ref(0)
+let homeScroll=0
+function page(target: Page, item?: StoredLottery, scan=false, papers=false) {
   if (bookPanel.value && (target !== 'book' || item) && !bookPanel.value.canLeave()) return
-  if (target === 'book' && mode.value === 'book' && !item) return
+  if (target === 'book' && mode.value === 'book' && !item && !papers) return
+  if(papers)paperVisit.value++
   destination.value=undefined
   reviewWeek.value=undefined
   drawer.value = null
   purchase.value = item
   quick.value = scan
   feedback()
+  if(mode.value==='home')homeScroll=window.scrollY
   mode.value = target
+  if(target==='home')void nextTick(()=>window.scrollTo({top:homeScroll,behavior:'instant'}))
   window.scrollTo({ top: 0, behavior: 'instant' })
 }
 const analysis=ref(0)
@@ -184,9 +196,9 @@ function clearConfirmed() {
         <button class="secondary-button" @click="destination=undefined">홈으로</button>
         <RoundDetail :key="destination.game+destination.round" :target="destination"/>
       </div>
-      <Dashboard @review="(start,filter)=>{page('book');reviewWeek={start,filter}}" @desk="game=>{tab=game;page('book')}" @book="page('book')" v-else-if="mode==='home'" :favorites="storage.favorites.value" @register="item=>page('book',item)" @generate="page('generate')" @scan="page('book', undefined, true)" />
+      <Dashboard @favorites="drawer='favorites'" @review="(start,filter)=>{page('book');reviewWeek={start,filter}}" @desk="game=>{tab=game;page('book')}" @book="page('book')" v-else-if="mode==='home'" :favorites="storage.favorites.value" @register="item=>page('book',item)" @generate="page('generate')" @scan="page('book', undefined, true)" />
       <Preferences @save-widget="saveWidget" @guide="guide=true" v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
-      <PurchaseBook :week="reviewWeek" :saved="storage.store.value" @restored="storage.reload" ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
+      <PurchaseBook :week="reviewWeek" :saved="storage.store.value" @restored="storage.reload" ref="bookPanel" v-if="mode==='book'" :key="purchase?.id??paperVisit" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
       <div v-show="mode==='generate' || comparing">
       <div v-if="!comparing" class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div><p class="text-xs font-extrabold uppercase tracking-[.18em] text-emerald-700 dark:text-emerald-300">Lucky number studio</p><h1 class="mt-1 text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">가볍게 고르는 오늘의 번호</h1></div>

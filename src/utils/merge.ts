@@ -24,14 +24,25 @@ export function mergeRows(local:Purchase[],incoming:Purchase[],choices:Map<strin
       out.set(id,copy)
     }
   }
-  if(out.size>5000)throw Error('구매 기록 한도 5,000장을 넘어요.')
+  if(out.size>5000)throw Error('구매 기록 한도 5,000게임을 넘어요.')
   return [...out.values()]
 }
-export function mergeSaved(local:StoredLottery[],incoming:StoredLottery[],history=false){
+export function mergeSaved(local:StoredLottery[],incoming:StoredLottery[],history=false,skipped?:string[]){
   const out=[...local],ids=new Set(local.map(p=>p.id)),numbers=new Set(local.map(signature))
   for(const p of incoming){
     const code=signature(p)
-    if(history?ids.has(p.id):numbers.has(code))continue
+    if(history&&ids.has(p.id))continue
+    if(!history&&numbers.has(code)){
+      const i=out.findIndex(item=>signature(item)===code)
+      const here=out[i]!
+      let tag=[...new Set([here.tag,p.tag].flatMap(t=>t?.split(' · ')??[]).filter(Boolean))].join(' · ')
+      if(tag.length>24){
+        skipped?.push(p.tag??'')
+        tag=here.tag??''
+      }
+      out[i]={...here,...(tag?{tag}:{}),...(p.pinned?{pinned:true}:{})}
+      continue
+    }
     const id=ids.has(p.id)?randomId():p.id
     out.push({...p,id})
     ids.add(id)
