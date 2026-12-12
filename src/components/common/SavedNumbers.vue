@@ -10,6 +10,7 @@ const props = defineProps<{ kind: 'favorites' | 'history'; items: StoredLottery[
 const emit = defineEmits<{
   close: []
   copy: [text: string]
+  purchase: [item: StoredLottery]
   load: [item: StoredLottery]
   remove: [id: string]
   clear: []
@@ -52,6 +53,7 @@ function dateFor(item: StoredLottery): string {
             <TicketResult v-if="kind === 'favorites'" :item="item" />
             <p v-else class="mt-2 whitespace-pre-line break-words text-sm font-bold leading-7 text-slate-900 dark:text-white">{{ textFor(item) }}</p>
             <div class="mt-3 flex flex-wrap gap-2">
+              <button type="button" class="secondary-button" @click="emit('purchase', item)">구매 등록</button>
               <button type="button" class="secondary-button" @click="emit('load', item)"><RotateCcw :size="15" aria-hidden="true" /> 불러오기</button>
               <button type="button" class="secondary-button" @click="emit('copy', textFor(item))"><Copy :size="15" aria-hidden="true" /> 복사</button>
               <button v-if="kind === 'favorites'" type="button" class="secondary-button text-rose-600 dark:text-rose-300" :aria-label="`${labelFor(item)} 저장 번호 삭제`" @click="emit('remove', item.id)"><Trash2 :size="15" aria-hidden="true" /> 삭제</button>

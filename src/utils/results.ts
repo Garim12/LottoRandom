@@ -31,9 +31,12 @@ const first = {
   lotto: Date.parse('2002-12-07T20:35:00+09:00'),
   pension: Date.parse('2020-05-07T19:05:00+09:00'),
 }
+export function drawTime(game: LotteryTab, round: number) {
+  return first[game] + (round - 1) * week
+}
 export function nextDraw(game: LotteryTab, now: number) {
   const round = Math.max(1, Math.floor((now - first[game]) / week) + 2)
-  return { round, time: first[game] + (round - 1) * week }
+  return { round, time: drawTime(game, round) }
 }
 
 export function countdown(ms: number) {

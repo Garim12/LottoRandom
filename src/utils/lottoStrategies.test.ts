@@ -13,7 +13,7 @@ const fixture = (size: number): LottoDraw[] => Array.from({ length: size }, (_, 
   round: i + 1, date: new Date(Date.UTC(2020, 0, 4 + i * 7)).toISOString().slice(0, 10), bonus: 13, numbers: [1, 2, 3, 4, 5, 6],
 }))
 
-describe('ten lotto strategies', () => {
+describe('fifteen lotto strategies', () => {
   it('validates the official snapshot and rejects corrupt or discontinuous histories', () => {
     expect(history.draws[0]!.round).toBe(1)
     expect(history.draws[history.draws.length - 1]!.round).toBe(history.draws.length)
@@ -37,8 +37,8 @@ describe('ten lotto strategies', () => {
     expect(summary.pattern).toEqual({ oddCount: 3, lowCount: 6, maxConsecutive: 6 })
     expect([summary.sumMin, summary.sumMax]).toEqual([21, 21])
   })
-  it('executes all ten strategies, respects fixed/excluded numbers and regenerates without sibling duplicates', () => {
-    expect(STRATEGIES).toHaveLength(10)
+  it('executes all fifteen strategies, respects fixed/excluded numbers and regenerates without sibling duplicates', () => {
+    expect(STRATEGIES).toHaveLength(15)
     for (const { id } of STRATEGIES) {
       const plan = strategyPlan(id, stats, model, weights)
       const selection = { fixed: [7], excluded: [45] }

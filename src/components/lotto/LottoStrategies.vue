@@ -13,7 +13,7 @@ const selected = computed(() => STRATEGIES.find((item) => item.id === strategy.v
 
 <template>
   <fieldset class="mt-4 min-w-0 rounded-2xl border border-white/20 p-4">
-    <legend class="px-2 text-sm font-bold">10가지 분석 전략</legend>
+    <legend class="px-2 text-sm font-bold">15가지 분석 전략</legend>
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="min-w-0 text-xs font-semibold">생성 전략
         <select v-model="strategy" class="condition-input" aria-describedby="strategy-help">
@@ -33,6 +33,13 @@ const selected = computed(() => STRATEGIES.find((item) => item.id === strategy.v
       보너스 번호는 분석에서 제외합니다.
     </p>
     <StrategyWeightsEditor v-if="strategy === 'custom'" v-model="weights" />
+    <div v-if="strategy === 'adaptive'" class="mt-3 rounded-xl bg-black/15 p-3 text-xs leading-5">
+      <p class="font-bold">현재 반영 비율 · 균등 / 베이지안 / 최근</p>
+      <div v-for="(s, i) in [stats.series]" :key="i">
+        {{ s.shares.map(x => (x * 100).toFixed(1) + '%').join(' / ') }}
+        <div class="mb-1 flex h-2 overflow-hidden rounded-full"><span v-for="(ratio, j) in s.shares" :key="j" :style="{ width: ratio * 100 + '%' }" :class="['bg-white', 'bg-sky-400', 'bg-amber-400'][j]"></span></div>
+      </div>
+    </div>
     <div v-if="model" class="mt-4 rounded-xl bg-black/15 p-3 text-xs leading-5" aria-label="로컬 모델 검증">
       <p class="font-bold">시간 순서 검증 · 모델 상위 6번호 기준</p>
       <p>{{ model.validation.trainingEnd }}회까지 학습 후 {{ model.validation.firstRound }}~{{ model.validation.lastRound }}회({{ model.validation.count }}회)를 검증했습니다.</p>

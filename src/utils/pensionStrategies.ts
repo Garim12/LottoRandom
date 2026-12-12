@@ -1,9 +1,10 @@
+import { advanced, analyzeSeries, blend } from './advanced.ts'
 import type { PensionOptions } from '../types/lottery'
 import type { PensionDraw } from './pensionHistory.ts'
 import { STRATEGIES, type StrategyId, type StrategyWeights } from './lottoStrategies.ts'
 import { analyzePensionNumber, defaultPensionFilters, PENSION_FIBONACCI } from './pension.ts'
 
-const descriptions: Record<StrategyId, string> = {
+const descriptions: Partial<Record<StrategyId, string>> = {
   random: '1~5조와 6자리 숫자를 무작위로 고릅니다. 앞자리 0과 같은 숫자 반복을 허용합니다.',
   frequency: '조와 각 자리에서 출현 상위·하위 숫자에 같은 선호도를 줍니다. 숫자는 상·하위 3개, 조는 상·하위 2개이며 중간은 1/4 가중치입니다. 동률은 숫자순입니다.',
   ranges: '0–2 / 3–5 / 6–9 구간에서 각각 2자리씩 고릅니다. 마지막 구간에는 숫자가 4개입니다.',
@@ -15,7 +16,7 @@ const descriptions: Record<StrategyId, string> = {
   sum: '선택 기간의 1등 번호에서 6자리 숫자 합계의 20~80백분위 범위를 적용합니다. 조는 합계에 넣지 않습니다.',
   custom: '네 가지 기준을 원하는 비율로 섞어 각 자리의 숫자를 골라요. 아래 슬라이더로 나만의 선택 방식을 만들어 보세요.',
 }
-export const PENSION_STRATEGIES = STRATEGIES.map(({ id, name }) => ({ id, name, description: descriptions[id] }))
+export const PENSION_STRATEGIES = STRATEGIES.map(({ id, name, description }) => ({ id, name, description: descriptions[id] ?? description }))
 const categories = (draw: PensionDraw) => [draw.group - 1, ...[...draw.number].map(Number)]
 function mostCommon(values: string[]) {
   const counts = new Map<string, number>()
@@ -35,7 +36,8 @@ export function summarizePensionHistory(draws: readonly PensionDraw[]) {
   const stats = draws.map((draw) => analyzePensionNumber(draw.number))
   const sums = stats.map((stat) => stat.sum).sort((a, b) => a - b)
   const pattern = mostCommon(stats.map((stat) => `${stat.odd},${stat.unique}`)).split(',').map(Number)
-  return { frequency, gaps, oddCount: Number(mostCommon(stats.map((stat) => String(stat.odd)))),
+  const series = frequency.map((row, i) => analyzeSeries(values.map(v => [v[i]!]), row.length, draws[draws.length - 1]!.round * 10 + i))
+  return { series, frequency, gaps, oddCount: Number(mostCommon(stats.map((stat) => String(stat.odd)))),
     pattern: { oddCount: pattern[0]!, uniqueCount: pattern[1]! },
     sumMin: sums[Math.floor((sums.length - 1) * 0.2)]!, sumMax: sums[Math.ceil((sums.length - 1) * 0.8)]! }
 }
@@ -77,6 +79,10 @@ export function trainPensionModel(draws: readonly PensionDraw[]) {
 export function pensionStrategyPlan(id: StrategyId, stats: ReturnType<typeof summarizePensionHistory>, model: ReturnType<typeof trainPensionModel> | null, custom: StrategyWeights): PensionOptions {
   const filters = defaultPensionFilters()
   switch (id) {
+    case 'ensemble': case 'bayes': case 'monte': case 'recent': case 'adaptive': {
+      const rows = stats.series.map((s, i) => blend(id, s, i ? model?.digitWeights[i - 1] : model?.groupWeights))
+      return { groupWeights: rows[0], digitWeights: rows.slice(1) }
+    }
     case 'random': return {}
     case 'ranges': return { rangeCounts: [2, 2, 2] }
     case 'similarity': return { filters: { ...filters, oddCount: stats.oddCount } }

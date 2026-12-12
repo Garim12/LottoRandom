@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { X } from 'lucide-vue-next'
-import reports from '../../data/backtests.json'
+import { reports } from '../../utils/histories'
+import { PENSION_STRATEGIES } from '../../utils/pensionStrategies'
 import { STRATEGIES } from '../../utils/lottoStrategies'
 import type { LotteryTab } from '../../types/lottery'
 
 const props = defineProps<{ game: LotteryTab }>()
 defineEmits<{ close: [] }>()
-const index = ref(9)
+const index = ref(14)
 const report = computed(() => reports[props.game])
 const rows = computed(() => report.value.results.map(row => ({
   ...row, name: STRATEGIES.find(s => s.id === row.id)!.name.replace(/^\d+\. /, '').replace(' (로컬)', ''),
@@ -51,9 +52,10 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       </div>
       <div aria-live="polite" class="min-w-0 rounded-2xl bg-slate-50 p-4 sm:p-5 dark:bg-slate-900">
         <h3 class="font-extrabold">{{ chosen.name }}</h3>
+        <p class="mt-2 text-xs leading-5">{{ (game === 'lotto' ? STRATEGIES : PENSION_STRATEGIES)[index]!.description }}</p>
         <p class="mt-2 text-sm">한 장당 평균 <strong class="text-lg tabular-nums">{{ chosen.mean.toFixed(3) }}</strong>개 일치</p>
         <p v-if="index" class="text-xs leading-5">무작위 대비 {{ signed(chosen.delta) }}개 · {{ chosen.significant ? (chosen.delta > 0 ? '유의한 증가' : '유의한 감소') : '유의한 차이 없음' }}<br />보정 구간 {{ signed(chosen.delta - chosen.margin) }} ~ {{ signed(chosen.delta + chosen.margin) }}개</p>
-        <p v-else class="text-xs leading-5">다른 아홉 전략의 비교 기준입니다.</p>
+        <p v-else class="text-xs leading-5">다른 14개 전략의 비교 기준입니다.</p>
         <h4 class="mt-5 text-sm font-bold">25회 단위 평균 일치 개수</h4>
         <div class="my-2 flex flex-wrap gap-3 text-xs">
           <span class="text-emerald-700 dark:text-emerald-300">━ {{ chosen.name }}</span><span v-if="index" class="text-slate-500 dark:text-slate-300">┄ 랜덤 생성</span>
@@ -85,7 +87,7 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       <summary class="cursor-pointer font-bold">백테스트 방법과 한계</summary>
       <p>매번 직전 100회만 사용해 1장씩 독립 생성했습니다. 고정·제외 조건 없이 같은 난수 설정으로 재현할 수 있어요. 마지막 그래프 구간은 25회보다 짧을 수 있어요.</p>
       <p>AI 커스텀은 초기 50회 동안 기본 비율을 쓰고 이후 직전 50회의 일치 개수가 가장 많은 비율을 후보 5개 중 선택합니다. 직접 조절한 비율과는 결과가 달라요.</p>
-      <p>회차별 평균 일치 개수 차이에 양측 정규 근사를 적용하고, 복권별 9개 비교를 보정했습니다(본페로니, 전체 유의수준 5%). 드문 고액 당첨 횟수는 우열 판정에 쓰지 않습니다.</p>
+      <p>회차별 평균 일치 개수 차이에 양측 정규 근사를 적용하고, 복권별 14개 비교를 보정했습니다(본페로니, 전체 유의수준 5%). 드문 고액 당첨 횟수는 우열 판정에 쓰지 않습니다.</p>
     </details>
   </section>
 </template>

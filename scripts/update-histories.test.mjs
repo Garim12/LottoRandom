@@ -18,7 +18,7 @@ vi.mock('node:fs/promises', () => ({
 vi.mock('node:timers/promises', () => ({ setTimeout: async () => {} }))
 
 const draw = (round) => ({ round, date: new Date(Date.UTC(2024, 0, 1 + (round - 1) * 7)).toISOString().slice(0, 10) })
-const lottoDraws = Array.from({ length: 61 }, (_, i) => ({ ...draw(i + 1), bonus: 13, numbers: [1, 2, 3, 4, 5, 6] }))
+const lottoDraws = Array.from({ length: 61 }, (_, i) => ({ ...draw(i + 1), prizes: [5000000000, 50000000, 1300000, 50000, 5000], bonus: 13, numbers: [1, 2, 3, 4, 5, 6] }))
 const pensionDraws = Array.from({ length: 61 }, (_, i) => ({ ...draw(i + 1), group: 1, number: '001122', bonus: '010019' }))
 const originalLotto = Buffer.from(JSON.stringify({ source: 'https://www.dhlottery.co.kr/lt645/result', retrievedAt: '2025-01-01T00:00:00.000Z', draws: lottoDraws.slice(0, 60) }) + '\r\n')
 const originalPension = Buffer.from(JSON.stringify({ source: 'https://www.dhlottery.co.kr/pt720/result', retrievedAt: '2025-01-01T00:00:00.000Z', draws: pensionDraws.slice(0, 60) }) + '\n')
@@ -34,6 +34,7 @@ beforeEach(() => {
     if (path.endsWith('/result')) return new Response('<input id="opt_val" value="61">')
     if (path.startsWith('/lt645')) return Response.json({ data: { list: lottoDraws.slice(-2).map((entry) => ({
       ltEpsd: entry.round, bnsWnNo: entry.bonus, ltRflYmd: entry.date.replaceAll('-', ''),
+      ...Object.fromEntries(entry.prizes.map((amount, i) => [`rnk${i+1}WnAmt`, amount])),
       ...Object.fromEntries(entry.numbers.map((number, i) => [`tm${i + 1}WnNo`, number])),
     })) } })
     return Response.json({ data: { result: pensionDraws.map((entry) => ({ psltEpsd: entry.round,

@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ArrowUpRight, ChartNoAxesCombined, Clock3, TicketCheck } from 'lucide-vue-next'
 import type { LotteryTab } from '../../types/lottery'
-import { histories } from '../../utils/histories'
+import { histories, syncStatus } from '../../utils/histories'
 import { countdown, nextDraw } from '../../utils/results'
 import LottoBall from '../lotto/LottoBall.vue'
 
@@ -41,7 +41,7 @@ const kst = new Intl.DateTimeFormat('ko-KR', {
           </div>
           <span class="text-xs font-semibold">보너스 <b class="ml-1 text-base tracking-widest">{{ latest.bonus }}</b></span>
         </div>
-        <p class="mt-3 text-xs text-slate-500 dark:text-slate-300">이력 갱신 {{ kst.format(Date.parse(history.retrievedAt)) }} · 한국 시간</p>
+        <p class="mt-3 text-xs text-slate-500 dark:text-slate-300">이력 갱신 {{ kst.format(Date.parse(history.retrievedAt)) }} · 한국 시간 <span v-if="syncStatus">· {{ syncStatus }}</span></p>
         <p v-if="next.round > latest.round + 1" role="status" class="mt-2 text-sm font-semibold text-amber-800 dark:text-amber-300">{{ latest.round + 1 }}회 결과 반영 대기 중 · <button class="underline" @click="refresh">새로고침</button></p>
       </div>
       <div class="border-t border-dashed border-slate-200 pt-4 dark:border-slate-600 md:min-w-64 md:border-t-0 md:border-l md:pt-0 md:pl-7">

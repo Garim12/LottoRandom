@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, useId, watch } from 'vue'
 import { BrainCircuit, TrendingUp, Clock3, Hash, RotateCcw } from 'lucide-vue-next'
-import reports from '../../data/backtests.json'
+import { reports } from '../../utils/histories'
 import { useLocalStorage } from '../../composables/useLocalStorage'
 import { DEFAULT_STRATEGY_WEIGHTS, type StrategyWeights } from '../../utils/lottoStrategies'
 
@@ -13,7 +13,7 @@ function applyAutomatic() {
   if (automatic.value) weights.value = { ...reports[game].weights }
 }
 onMounted(applyAutomatic)
-watch(automatic, applyAutomatic)
+watch([automatic, () => reports[game]], applyAutomatic)
 const id = useId()
 const items = [
   { key: 'ml', label: '학습 패턴', icon: BrainCircuit, help: '과거 데이터를 학습한 결과를 반영해요.' },

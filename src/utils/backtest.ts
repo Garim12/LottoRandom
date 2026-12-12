@@ -67,8 +67,8 @@ export function compare(scores: number[], baseline: number[]) {
   const differences = scores.map((v, i) => (v - baseline[i]!) / samples)
   const delta = sum(differences) / n
   const se = Math.sqrt(sum(differences.map(d => (d - delta) ** 2)) / (n * (n - 1)))
-  // 2.773 is the conservative two-sided critical z for alpha .05 / 9.
-  const margin = 2.773 * se
+  // 2.915 is the conservative two-sided critical z for alpha .05 / 14.
+  const margin = 2.915 * se
   return { delta, margin, significant: n >= 100 && se > Number.EPSILON * 100 && Math.abs(delta) > margin }
 }
 

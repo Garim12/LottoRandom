@@ -36,3 +36,12 @@ __screenshots__/
 
 # Vite
 *.timestamp-*-*.mjs
+
+android/.gradle/
+android/build/
+android/local.properties
+*.jks
+*.keystore
+*.apk
+*.idsig
+.playwright-cli/

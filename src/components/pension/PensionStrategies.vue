@@ -15,7 +15,7 @@ const position = ref(1)
 
 <template>
   <fieldset class="mt-4 min-w-0 rounded-2xl border border-white/20 p-4">
-    <legend class="px-2 text-sm font-bold">연금복권 10가지 분석 전략</legend>
+    <legend class="px-2 text-sm font-bold">연금복권 15가지 분석 전략</legend>
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="min-w-0 text-xs font-semibold">연금복권 생성 전략<select v-model="strategy" class="condition-input bg-violet-950" aria-describedby="pension-strategy-help"><option v-for="item in PENSION_STRATEGIES" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
       <label class="text-xs font-semibold">연금복권 분석 기간<select v-model="window" class="condition-input bg-violet-950"><option :value="100">최근 100회</option><option :value="300">최근 300회</option><option :value="0">전체 회차</option></select></label>
@@ -24,6 +24,13 @@ const position = ref(1)
     <p class="mt-2 text-xs leading-5 text-violet-100">데이터 기준: {{ draws[0]!.round }}~{{ draws[draws.length - 1]!.round }}회 · {{ draws.length }}회 · 마지막 추첨 {{ draws[draws.length - 1]!.date }}.
       <a href="https://www.dhlottery.co.kr/pt720/result" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">동행복권 원본</a>의 1등 조·번호만 분석하며 보너스 번호는 제외합니다. 매일 08:17·22:17, 추첨일 21:43과 다음 날 05:43에 갱신을 예약합니다(한국 시간). 실행은 지연될 수 있어요. 공식 사이트 점검 중에는 기존 이력을 유지합니다. 갱신 후 페이지를 새로고침해 주세요.</p>
     <StrategyWeightsEditor v-if="strategy === 'custom'" v-model="weights" pension />
+    <div v-if="strategy === 'adaptive'" class="mt-3 rounded-xl bg-black/15 p-3 text-xs leading-5">
+      <p class="font-bold">현재 반영 비율 · 균등 / 베이지안 / 최근</p>
+      <div v-for="(s, i) in stats.series" :key="i">
+        {{ i ? PENSION_POSITIONS[i - 1] : '조' }} {{ s.shares.map(x => (x * 100).toFixed(1) + '%').join(' / ') }}
+        <div class="mb-1 flex h-2 overflow-hidden rounded-full"><span v-for="(ratio, j) in s.shares" :key="j" :style="{ width: ratio * 100 + '%' }" :class="['bg-white', 'bg-sky-400', 'bg-amber-400'][j]"></span></div>
+      </div>
+    </div>
     <div v-if="model" class="mt-4 rounded-xl bg-black/15 p-3 text-xs leading-5" aria-label="연금복권 로컬 모델 검증">
       <p class="font-bold">시간 순서 검증 · 자리별 최상위 숫자 기준</p>
       <p>{{ model.validation.trainingEnd }}회까지 학습 후 {{ model.validation.firstRound }}~{{ model.validation.lastRound }}회({{ model.validation.count }}회)를 검증했습니다.</p>

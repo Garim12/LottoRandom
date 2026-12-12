@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' version '9.4.0' }
+
+android {
+    namespace = 'io.github.garim12.lottorandom'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'io.github.garim12.lottorandom'
+        minSdk = 28
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0.0'
+    }
+    sourceSets.main.assets.srcDir 'build/web'
+}
+
+tasks.register('copyWeb', Sync) {
+    from('../dist') { exclude 'results-v1.json', 'sw.js' }
+    into layout.buildDirectory.dir('web/LottoRandom')
+    doFirst {
+        if (!file('../dist/index.html').exists()) throw new GradleException('Run npm run build first')
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'copyWeb' }
