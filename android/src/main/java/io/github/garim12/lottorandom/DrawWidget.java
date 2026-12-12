@@ -92,8 +92,14 @@ public final class DrawWidget extends AppWidgetProvider {
         if (!"normal".equals(size) && height>=154 && width>=255) return 17;
         return "large".equals(size)?16:14;
     }
+    static boolean custom(String style) {
+        return style!=null && style.matches("#[0-9a-fA-F]{6}");
+    }
+    static int contrast(int color){
+        return android.graphics.Color.luminance(color)>0.179f?0xff000000:0xffffffff;
+    }
     static void setStyle(Context c,int id,String style) {
-        if (!"".equals(style) && !"green".equals(style) && !"paper".equals(style) && !"night".equals(style)) return;
+        if (!custom(style) && !"".equals(style) && !"green".equals(style) && !"paper".equals(style) && !"night".equals(style)) return;
         for (int active : ids(c)) if (active == id) {
             RefreshJob.prefs(c).edit().putString("widget-"+id,style.isEmpty()?null:style).apply();
             update(c);
@@ -147,6 +153,12 @@ public final class DrawWidget extends AppWidgetProvider {
         views.setTextColor(R.id.save_pension,paper?0xff5b21b6:0xfffde68a);
         views.setTextColor(R.id.pick_lotto,paper?0xff065f46:0xffacf8d6);
         views.setTextColor(R.id.pick_pension,paper?0xff5b21b6:0xfffde68a);
+        if(custom(style)){
+            int bg=android.graphics.Color.parseColor(style);
+            views.setInt(R.id.widget,"setBackgroundColor",bg);
+            for(int view:new int[]{R.id.lotto,R.id.pension,R.id.save_lotto,R.id.save_pension,R.id.pick_lotto,R.id.pick_pension})
+                views.setTextColor(view,contrast(bg));
+        }
         views.setOnClickPendingIntent(R.id.pick_lotto,action(c,id,"lotto"));
         views.setOnClickPendingIntent(R.id.pick_pension,action(c,id,"pension"));
         views.setOnClickPendingIntent(R.id.lotto,RefreshJob.open(c));

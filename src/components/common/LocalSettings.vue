@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref,onUnmounted,onMounted} from 'vue'
+import {computed,ref,onUnmounted,onMounted} from 'vue'
 import {native,saveOffline,offlineKey} from '../../sync'
 import {histories} from '../../utils/histories'
 import {parseCode} from '../../utils/ledger'
@@ -9,13 +9,17 @@ import {accent,colors} from './palette'
 const emit=defineEmits<{save:[item:StoredLottery]}>()
 type Row={time:number,type:string,text:string}
 const picks=ref(false),rows=ref<Row[]>([]),message=ref(''),bytes=ref(0),busy=ref(false)
+const query=ref(''),category=ref('')
+const categories:Record<string,string>={drawlotto:'로또 추첨',drawpension:'연금 추첨',winslotto:'로또 당첨',winspension:'연금 당첨',budget:'예산',claim:'수령 기한',release:'업데이트',test:'테스트'}
+const matching=computed(()=>rows.value.filter(r=>(!category.value||r.type===category.value)&&
+  (r.text+' '+(categories[r.type]??'')).replace(/\s/g,'').includes(query.value.replace(/\s/g,''))))
 function read(){
   try{
     rows.value=JSON.parse(native?.archive?.(picks.value)??'[]')
     bytes.value=new Blob([native?native.snapshot():localStorage.getItem(offlineKey)??'']).size
   }catch{message.value='기기 저장소를 확인할 수 없어요.'}
 }
-function toggle(value:boolean){picks.value=value;read()}
+function toggle(value:boolean){picks.value=value;query.value='';category.value='';read()}
 function clear(){
   if(!confirm((picks.value?'위젯 번호':'알림 내역')+'를 모두 지울까요? 즐겨찾기는 유지돼요.'))return
   native?.clearArchive(picks.value)
@@ -61,9 +65,14 @@ onUnmounted(()=>{window.removeEventListener('lucky-status',read);window.removeEv
       <h2 class="pt-2 text-lg font-black">기기 보관함</h2>
       <div class="grid grid-cols-2 gap-1"><button class="selector-mode" :class="{'selector-mode-active':!picks}" @click="toggle(false)">알림 내역</button><button class="selector-mode" :class="{'selector-mode-active':picks}" @click="toggle(true)">위젯 번호</button></div>
       <p class="text-xs">{{picks?'위젯에서 저장한 번호를 즐겨찾기에 추가할 수 있어요.':'이 버전부터 발송한 앱 알림을 기록해요.'}} 최근 100건만 보관해요.</p>
+      <div v-if="!picks" class="flex flex-wrap gap-2">
+        <input v-model="query" type="search" placeholder="알림 검색" aria-label="알림 검색" class="min-h-11 w-32 flex-1 rounded-xl border px-3">
+        <select v-model="category" aria-label="알림 종류" class="min-h-11 rounded-xl border px-2 dark:bg-slate-900"><option value="">모든 알림</option><option v-for="(label,key) in categories" :key="key" :value="key">{{label}}</option></select>
+      </div>
+      <p v-if="rows.length&&!matching.length" role="status">검색 결과가 없어요.</p>
       <div class="max-h-80 overflow-auto">
         <p v-if="!rows.length">보관한 항목이 없어요.</p>
-        <div v-for="(r,i) in rows" :key="i" class="space-y-1 border-t border-slate-300/50 py-3">
+        <div v-for="(r,i) in matching" :key="i" class="space-y-1 border-t border-slate-300/50 py-3">
           <small>{{new Date(r.time).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}} · 한국 시간</small>
           <p class="font-bold">{{picks?r.type==='lotto'?'로또 · ':'연금복권 · ':''}}{{r.text}}</p>
           <button v-if="picks" class="secondary-button" @click="save(r)">즐겨찾기 추가</button>

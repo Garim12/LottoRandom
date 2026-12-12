@@ -97,6 +97,32 @@ public final class RefreshJob extends JobService {
             return false;
         }
     }
+    static final String[] ALERT_KEYS={"drawlotto","drawpension","winslotto","winspension"};
+    static int channels(SharedPreferences p) {
+        int mask=0;
+        for(int i=0;i<4;i++)if(p.getBoolean(i<2?"draw":"wins",false)&&!p.getBoolean("mute"+ALERT_KEYS[i],false))mask|=1<<i;
+        return mask;
+    }
+    static void selectChannels(Context c,int mask,int lotto,int pension,String tickets) {
+        if(mask<0||mask>15)return;
+        synchronized(lock){
+            SharedPreferences p=prefs(c);
+            int before=channels(p);
+            configure(c,(mask&3)!=0,(mask&12)!=0,lotto,pension,tickets);
+            SharedPreferences.Editor edit=p.edit();
+            for(int i=0;i<4;i++){
+                String k=ALERT_KEYS[i];
+                boolean on=(mask&(1<<i))!=0;
+                edit.putBoolean("mute"+k,!on);
+                if(!on || (before&(1<<i))==0){
+                    edit.remove("due"+k);
+                    edit.putInt(k,Math.max(i%2==0?lotto:pension,p.getInt(i%2==0?"latestlotto":"latestpension",0)));
+                }
+                if(!on)c.getSystemService(NotificationManager.class).cancel(k,1);
+            }
+            edit.apply();
+        }
+    }
     static void configure(Context c, boolean draw, boolean wins, int lotto, int pension, String tickets) {
         synchronized (lock) {
             SharedPreferences p = prefs(c);
@@ -175,7 +201,7 @@ public final class RefreshJob extends JobService {
             for (String type : new String[]{"draw","wins"}) {
                 String key = type+game;
                 int after = p.getInt(key,round);
-                if (!p.getBoolean(type,false) || after >= round) continue;
+                if (!p.getBoolean(type,false) || p.getBoolean("mute"+key,false) || after >= round) continue;
                 // Deadlines are per channel and game. A paused win must not release another result early.
                 String deadline = "due"+key;
                 long due = p.getLong(deadline,0);

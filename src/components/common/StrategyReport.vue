@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {stability} from '../../utils/analysis'
 import PresetReplay from './PresetReplay.vue'
 import { sliceReport } from '../../utils/ranges'
 import { computed, ref, watch } from 'vue'
@@ -53,6 +54,7 @@ const comparison=computed(()=>{
   return ranked.filter(r=>all.value || ['random','ml','ensemble','bayes','adaptive','custom','monte','recent'].includes(r.id))
     .map(r=>({...r,diff:(r.mean-random)/6*100})).sort((a,b)=>b.mean-a.mean)
 })
+const stable=computed(()=>rows.value.map(r=>({name:r.name,stats:stability(r.trend,report.value.rounds)})).sort((a,b)=>(a.stats?.deviation??0)-(b.stats?.deviation??0)))
 const chosen = computed(() => rows.value[index.value]!)
 const base = computed(() => rows.value[0]!)
 const total = computed(() => report.value.rounds * report.value.samples)
@@ -85,6 +87,20 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       <p class="col-span-2 text-xs">101~{{source.end}}회 중에서 선택하세요. 각 추첨 직전 자료로 생성한 결과를 집계해요.</p>
     </form>
     <p v-else class="my-3 text-xs">이전 버전의 전체 성적이에요. 최신 자료를 받아오면 회차를 선택할 수 있어요.</p>
+    <details class="mt-4 rounded-2xl border border-slate-300/60 p-3 text-sm">
+      <summary class="cursor-pointer py-1 font-bold">장기 성적 안정성</summary>
+      <p v-if="!stable[0]?.stats" class="mt-2">최소 50회 이상 선택하세요.</p>
+      <template v-else>
+        <p class="my-3 text-xs leading-5">선택 기간의 25회 단위 {{stable[0].stats.n}}구간을 비교해요. 마지막 25회 미만은 제외해요. 일치율 표준편차가 작을수록 구간 간 차이가 작아요. 평균 성적과 함께 확인하세요.</p>
+        <div class="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-2 text-xs tabular-nums">
+          <b>전략 · 최저~최고</b><b>평균</b><b>표준편차</b>
+          <template v-for="s in stable" :key="s.name">
+            <div>{{s.name}}<small class="block">{{s.stats?.min.toFixed(1)}}~{{s.stats?.max.toFixed(1)}}%</small></div>
+            <span>{{s.stats?.mean.toFixed(2)}}%</span><b>{{s.stats?.deviation.toFixed(2)}}%p</b>
+          </template>
+        </div>
+      </template>
+    </details>
     <PresetReplay :key="game+report.start+'-'+report.end" :game="game" :start="report.start" :end="report.end"/>
     <p v-if="report.rounds<100" class="my-3 text-xs">100회 미만 구간은 표본이 적어 통계적 유의성을 판단하지 않아요.</p>
     <p v-else class="mt-4 border-l-4 border-emerald-500 pl-3 text-sm font-semibold leading-6">{{ summary.length ? summary.join(', ') + '의 과거 일치율이 무작위보다 유의하게 높았습니다.' : '무작위보다 일치율이 유의하게 높은 전략은 없었습니다.' }} 미래 당첨을 보장하지 않아요.</p>

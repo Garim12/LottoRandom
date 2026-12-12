@@ -87,7 +87,7 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
           try {
             const parsed=parseQR(qr.data)
             correction.value='용지 QR에서 번호를 읽었어요.'
-            if(collect) collect({...parsed,date:''})
+            if(collect) collect({...parsed,date:'',quality:'QR 형식 확인'})
             else emit('qr',parsed)
             return
           } catch { /* fall through to printed text */ }
@@ -122,15 +122,27 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
       try { return receipt(text) } catch { return null }
     }
     let result=parse(first.data.text)
+    const scores=[first.data.confidence]
+    let conflict=false
     const expected=first.data.text.match(/[자수]\s*동|[1-5]\s*조/g)?.length??0
     if (auto.value && (!result || !result.round || expected>result.codes.length || first.data.confidence<75)) {
       correction.value+=' 다른 배치로 다시 읽었어요.'
       await Promise.race([worker.setParameters({tessedit_pageseg_mode:PSM.SPARSE_TEXT}),failed])
       const second=await Promise.race([worker.recognize(canvas),failed])
       if (canceled || !current()) return
-      result=combineReadings(result,parse(second.data.text))
+      const again=parse(second.data.text)
+      scores.push(second.data.confidence)
+      conflict=!!(result&&again&&(result.game!==again.game||result.codes.join()!==again.codes.join()||
+        result.round&&again.round&&result.round!==again.round||result.date&&again.date&&result.date!==again.date))
+      result=combineReadings(result,again)
     }
     if (!current()) return
+    if(result){
+      const low=Math.min(...scores)<75
+      result.quality='OCR 신뢰도 '+scores.map(n=>Math.round(n)+'/100').join(' → ')+
+        (low?' · 낮음':'')+(conflict?' · 두 판독 결과가 달라요':'')+
+        (expected>result.codes.length?' · 누락 의심':'')+' · 원본 대조 필요'
+    }
     if (result && collect) collect(result)
     else if (result) emit('read',result)
     else error.value=live?'번호를 찾지 못했어요. 용지를 더 가까이 비춰 주세요.':'번호를 찾지 못했어요. 사진 방향을 바꾸거나 번호 부분을 잘라 다시 선택하세요.'

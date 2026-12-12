@@ -8,8 +8,9 @@ import { damaged, ticketData, claimData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
 defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [] }>()
-const status = ref({ claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string}[] })
+const status = ref({ channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string}[] })
 const changes={
+  '1.9.0':'장기 안정성, 프리셋 동시 비교, 조합별 분석과 구매 전 검사, 지출 전망, 수령 기한 달력, OCR 신뢰도, 알림 검색과 개별 설정, 위젯 색상, 전체 백업',
   '1.8.0':'전략 순위 및 비교 그래프, 프리셋 백테스트, 역대 당첨 조회, 통합 백업, 복권별 지출, 원근 보정, 알림 및 위젯 보관함, 테마와 오프라인 관리',
   '1.7.0':'전략 프리셋, 번호 선택 이유, 유사도 비교, 예산 알림, 사진 원본 대조와 인식 개선, 구매 일괄 수정·삭제와 실행 취소, 결과 이미지 공유, Android 위젯 뽑기, 홈과 다크 모드 개선, 업데이트 내역',
   '1.6.0':'회차 지정 백테스트, 출현 통계, 영수증 묶음 등록, 구매 검색·수정, 홈 편집과 알림 회차 이동',
@@ -32,11 +33,18 @@ function refresh() {
 refresh()
 window.addEventListener('lucky-status', refresh)
 onUnmounted(() => window.removeEventListener('lucky-status', refresh))
-function toggle(field: 'draw'|'wins') {
-  const s = status.value
-  s[field] = !s[field]
-  native?.alerts(s.draw,s.wins,histories.lotto.draws.length,histories.pension.draws.length,ticketData())
+function toggle(index:number) {
+  native?.selectChannels(status.value.channels^(1<<index),histories.lotto.draws.length,histories.pension.draws.length,ticketData())
   refresh()
+}
+function widgetText(game:'lotto'|'pension'){
+  const d=histories[game].draws.at(-1)!
+  return ('numbers' in d?d.numbers.join(' '):d.group+'조 '+d.number)+' + '+d.bonus
+}
+const color=ref(status.value.style?.startsWith('#')?status.value.style:'#155e75')
+const contrast=()=> {
+  const [r=0,g=0,b=0]=color.value.slice(1).match(/../g)!.map(x=>parseInt(x,16)/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4)
+  return r*.2126+g*.7152+b*.0722>.179?'#000':'#fff'
 }
 </script>
 <template>
@@ -57,8 +65,8 @@ function toggle(field: 'draw'|'wins') {
     </article>
     <article>
       <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='1.8.0'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='1.8.0'?'· 현재 버전':''}}</summary>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='1.9.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='1.9.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>
@@ -70,8 +78,8 @@ function toggle(field: 'draw'|'wins') {
       </article>
       <article>
         <h2>추첨 알림</h2>
-        <label v-for="(name,field) in {draw:'새 추첨 결과',wins:'내 구매 번호 당첨'}" :key="field" class="flex min-h-12 items-center justify-between font-bold">
-          {{ name }}<input type="checkbox" class="size-6 accent-emerald-700" :checked="status[field]" @change="toggle(field)" />
+        <label v-for="(name,field) in ['로또 추첨 결과','연금복권 추첨 결과','로또 당첨','연금복권 당첨']" :key="field" class="flex min-h-12 items-center justify-between font-bold">
+          {{ name }}<input type="checkbox" class="size-6 accent-emerald-700" :checked="!!(status.channels & (1<<field))" @change="toggle(field)" />
         </label>
         <label class="flex min-h-12 items-center justify-between font-bold">당첨금 수령 기한
           <input type="checkbox" :checked="status.claims" class="size-6 accent-emerald-700" @change="native?.claimAlerts(!status.claims,claimData())"/>
@@ -106,10 +114,19 @@ function toggle(field: 'draw'|'wins') {
             </span>{{ d.label }}
           </button>
         </div>
+        <label class="flex items-center justify-between font-bold">사용자 색상<input type="color" v-model="color" class="h-12 w-16"></label>
+        <div class="space-y-2 rounded-2xl p-4 text-sm font-bold tabular-nums" :style="{backgroundColor:color,color:contrast()}" aria-label="위젯 색상 미리보기">
+          <div v-for="game in (['lotto','pension'] as const)" :key="game" class="flex justify-between gap-1">
+            <span>{{game==='lotto'?'로또':'연금복권'}} {{histories[game].draws.length}}회<br>{{widgetText(game)}}</span><span class="self-center">뽑기</span>
+          </div>
+        </div>
+        <button class="secondary-button" @click="native.design(color)">{{status.style===color?'✓ 적용된 기본 색상':'기본 위젯에 색상 적용'}}</button>
         <div v-for="w in status.widgets" :key="w.id" class="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
           위젯 #{{ w.id }}
           <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 디자인 '+w.id" :value="w.style" @change="native?.widgetStyle(w.id,($event.target as HTMLSelectElement).value)">
             <option value="">기본 디자인</option>
+            <option v-if="w.style.startsWith('#') && w.style!==color" :value="w.style">{{w.style}}</option>
+            <option :value="color">선택 색상 {{color}}</option>
             <option v-for="d in designs" :key="d.key" :value="d.key">{{d.label}}</option>
           </select>
           <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 크기 '+w.id" :value="w.size" @change="native?.widgetSize(w.id,($event.target as HTMLSelectElement).value)">

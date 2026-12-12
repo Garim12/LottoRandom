@@ -141,7 +141,23 @@ public final class DeliveryChecks extends Instrumentation {
             Archive.clear(c,Archive.PICKS);
             check(Archive.read(c,Archive.PICKS).equals("[]")&&!Archive.read(c,Archive.ALERTS).equals("[]"),"Independent clearing");
             Archive.clear(c,Archive.ALERTS);
-            result.putString("stream","PASS notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
+            RefreshJob.selectChannels(c,9,1253,345,"[]");
+            check(RefreshJob.channels(p)==9,"Channel selection");
+            p.edit().putInt("drawpension",344).putInt("winslotto",1252).commit();
+            RefreshJob.deliverCached(c,false);
+            check(!p.contains("duedrawpension")&&!p.contains("duewinslotto")&&p.getInt("drawpension",0)==344,"Muted channel");
+            RefreshJob.selectChannels(c,15,1253,345,"[]");
+            check(p.getInt("drawpension",0)>=345 && p.getInt("winslotto",0)>=1253,"Channel baseline");
+            RefreshJob.selectChannels(c,0,1253,345,"[]");
+            check(!p.contains("tickets")&&RefreshJob.channels(p)==0,"Disable channels");
+            check(DrawWidget.custom("#ffeeAA")&&!DrawWidget.custom("#XYZ")&&DrawWidget.contrast(0xffffffff)==0xff000000,"Custom widget");
+            android.widget.RemoteViews colored=DrawWidget.views(c,widgetData,"#0a1736",14,42);
+            runOnMainSync(()->{
+                android.view.View root=colored.apply(c,new android.widget.FrameLayout(c));
+                android.widget.TextView label=root.findViewById(R.id.lotto);
+                check(label.getCurrentTextColor()==0xffffffff,"Custom contrast");
+            });
+            result.putString("stream","PASS channels, custom color, notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
             finish(Activity.RESULT_OK,result);
         } catch (Exception e) {
             result.putString("stream","FAIL " + e);

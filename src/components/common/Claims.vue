@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ClaimCalendar from './ClaimCalendar.vue'
 import {computed,onUnmounted,ref} from 'vue'
 import { BellRing } from 'lucide-vue-next'
 import { commit,entries } from '../../book'
@@ -34,6 +35,7 @@ function update(p:Checked,change:{claimed?:boolean,claimBy?:string}) {
     </summary>
     <p class="my-3 text-xs leading-5">추첨일 1년 뒤를 임시 알림일로 표시해요. 실제 기한은 지급개시일과 은행 영업일에 따라 달라져요. 연금복권은 용지의 표시기한을 확인하고 날짜를 수정하세요. <a href="https://www.dhlottery.co.kr/guide/wnrGuide?tab=3" target="_blank" rel="noopener" class="underline">지급 안내 ↗</a></p>
     <p v-if="native" class="mb-3 text-xs">설정에서 수령 기한 알림을 켜면 앱을 닫아도 알려드려요.</p>
+    <ClaimCalendar :rows="all" :today="today"/>
     <div class="grid grid-cols-2 gap-2">
       <button v-for="(name,i) in ['미수령','수령 완료']" :key="name" class="selector-mode" :class="{'selector-mode-active':paid===!!i}" :aria-pressed="paid===!!i" @click="paid=!!i;limit=8">{{name}}</button>
     </div>
