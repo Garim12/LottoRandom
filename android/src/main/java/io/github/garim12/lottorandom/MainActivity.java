@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
     private boolean multiple;
     private final java.util.concurrent.atomic.AtomicReference<String> target=new java.util.concurrent.atomic.AtomicReference<>("");
     static String destination(Intent intent) {
+        if(intent.getBooleanExtra("papers",false))return "papers";
         String game=intent.getStringExtra("drawGame");
         int round=intent.getIntExtra("drawRound",0);
         return ("lotto".equals(game)||"pension".equals(game)) && round>0 && round<10000 ? game+":"+round : "";
@@ -210,7 +211,7 @@ public final class MainActivity extends Activity {
             SharedPreferences p = RefreshJob.prefs(MainActivity.this);
             try {
                 return new JSONObject().put("draw",p.getBoolean("draw",false)).put("wins",p.getBoolean("wins",false))
-                    .put("channels",RefreshJob.channels(p)).put("locked",appLock.enabled()).put("time",p.getString("time",""))
+                    .put("conceal",p.getInt("conceal",0)).put("channels",RefreshJob.channels(p)).put("locked",appLock.enabled()).put("time",p.getString("time",""))
                     .put("style",p.getString("style","green")).put("widgets",DrawWidget.styles(MainActivity.this))
                     .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
                     .put("events",new JSONArray(p.getString("events21","[]")))
@@ -264,6 +265,15 @@ public final class MainActivity extends Activity {
             if(appLock.hidden())return;
             File[] files=new File(getCacheDir(),"shared-results").listFiles();
             if(files!=null)for(File f:files)if(f.getName().startsWith("result-")&&f.getName().endsWith(".png"))f.delete();
+        }
+        @JavascriptInterface public void pendingPapers(String data){
+            PaperAlerts.store(MainActivity.this,data);
+        }
+        @JavascriptInterface public void conceal(int mode){
+            if(mode<0||mode>3)return;
+            RefreshJob.prefs(MainActivity.this).edit().putInt("conceal",mode).apply();
+            DrawWidget.update(MainActivity.this);
+            runOnUiThread(MainActivity.this::changed);
         }
         @JavascriptInterface public String takeDraw() {
             return appLock.hidden()?"":target.getAndSet("");

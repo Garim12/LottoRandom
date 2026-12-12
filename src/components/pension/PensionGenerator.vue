@@ -145,7 +145,7 @@ function makeSpread() {
     if(latin.value&&canBalance.value){
       spread.value=latinBatch()
       explain(spread.value,plan)
-      log.value.spread={strategy:'spread',trace:'v2.3.0 / 5개 조와 각 자리 숫자 중복 없이 분산'}
+      log.value.spread={strategy:'spread',trace:'v2.4.0 / 5개 조와 각 자리 숫자 중복 없이 분산'}
       emit('rememberSpread',spread.value.map(t=>({...t})),'spread',log.value.spread.trace)
       return
     }
@@ -201,6 +201,12 @@ function saveCurrent() {
 <template>
   <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_290px] lg:items-start">
     <div class="min-w-0 space-y-6">
+      <details v-if="!simple" class="paper24"><summary>내 목적에 맞는 전략 찾기</summary>
+        <p>끝자리를 다르게 만들 때는 분산, 같은 여섯 자리로 모든 조를 선택할 때는 세트, 여러 기준을 섞을 때는 AI 커스텀을 선택하세요.</p>
+        <button class="secondary-button" @click="mode='spread';method='random'">끝자리 분산</button>
+        <button class="secondary-button" @click="mode='set';method='random'">모든 조 선택</button>
+        <button class="secondary-button" @click="method='strategies';strategy='custom'">여러 기준 혼합</button>
+      </details>
       <section class="relative overflow-clip rounded-[30px] bg-violet-800 px-5 py-7 text-white shadow-xl shadow-violet-950/15 sm:px-8 sm:py-9">
         <div class="pointer-events-none absolute -right-10 -top-16 size-60 rounded-full border-[40px] border-white/5" aria-hidden="true"></div>
         <div class="relative">

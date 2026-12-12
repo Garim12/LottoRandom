@@ -11,7 +11,7 @@ const props=defineProps<{password:string,disabled:boolean}>()
 const busy=defineModel<boolean>('busy',{required:true})
 const source=shallowRef<Awaited<ReturnType<typeof openBook>>>()
 const message=ref(''),choices=ref(new Map<string,Resolve>())
-const options={rows:'구매 기록',budgets:'월 예산 · 겹치는 달은 현재 값 유지',favorites:'즐겨찾기 · 같은 번호 제외',history:'생성 이력 · 합친 뒤 최신 30개',presets:'프리셋 · 같은 이름은 현재 값 유지',settings:'화면·판매점·자동 가중치·예산 알림 설정 덮어쓰기'}
+const options={rows:'구매 기록',budgets:'월 예산 · 겹치는 달은 현재 값 유지',favorites:'즐겨찾기 · 같은 번호 제외',history:'생성 이력 · 합친 뒤 최신 30개',presets:'프리셋 · 같은 이름은 현재 값 유지',settings:'주간 한도·계획·컬렉션·화면·판매점·자동 가중치·예산 알림 설정 덮어쓰기'}
 const selected=ref<string[]>(['rows'])
 const duplicates=computed(()=>conflicts(entries.value,source.value?.purchases??[]))
 const limit=ref(10)
@@ -64,7 +64,7 @@ async function apply(){
       for(const k of Object.keys(prior)){
         if(k.startsWith('presets:')){
           if(has('presets'))next[k]=mergePresets(prior[k]!,extra.settings[k]!)
-        }else if(has('settings'))next[k]=extra.settings[k]!
+        }else if(has('settings')&&(k!=='weekly'||extra.settings[k]!=null))next[k]=extra.settings[k]!
       }
     }
     failure='복구본 저장에 실패했어요. 저장 공간과 현재 기록을 확인하세요.'

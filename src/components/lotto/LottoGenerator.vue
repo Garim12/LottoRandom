@@ -135,6 +135,13 @@ function selectMode(value: typeof mode.value) {
 
 <template>
   <div class="space-y-6">
+    <details v-if="!simple" class="paper24"><summary>내 목적에 맞는 전략 찾기</summary>
+      <p>여러 게임을 다양하게 만들려면 게임 간 분산, 정한 숫자를 유지하려면 번호 고정, 과거 통계가 궁금할 때는 빈도 균형을 선택하세요. 조건은 직접 확인해 주세요.</p>
+      <button class="secondary-button" @click="selectMode('spread')">겹침 줄이기</button>
+      <button class="secondary-button" @click="selectMode('random');selectorOpen=true">고정 번호 선택</button>
+      <button class="secondary-button" @click="selectMode('strategies');strategy='frequency'">빈도 균형</button>
+      <button class="secondary-button" @click="selectMode('strategies');strategy='custom'">여러 기준 혼합</button>
+    </details>
     <section class="relative overflow-clip rounded-[30px] bg-emerald-800 px-5 py-7 text-white shadow-xl shadow-emerald-950/15 sm:px-8 sm:py-9">
       <div class="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full border-[42px] border-white/5" aria-hidden="true"></div>
       <div class="pointer-events-none absolute -bottom-28 right-28 size-64 rounded-full bg-emerald-500/20 blur-3xl" aria-hidden="true"></div>

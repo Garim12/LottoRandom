@@ -143,6 +143,7 @@ public final class RefreshJob extends JobService {
                     edit.putInt(k,Math.max(i%2==0?lotto:pension,p.getInt(i%2==0?"latestlotto":"latestpension",0)));
                 }
                 if(!on)c.getSystemService(NotificationManager.class).cancel(k,1);
+                if(i>=2&&!on)PaperAlerts.disable(c,Draws.GAMES[i-2]);
             }
             edit.apply();
             DrawWidget.update(c);
@@ -272,11 +273,20 @@ public final class RefreshJob extends JobService {
         notify(c,key,title,text,open(c));
     }
     @android.annotation.SuppressLint("MissingPermission")
-    private static void notify(Context c,String key,String title,String text,PendingIntent link) {
+    static void notify(Context c,String key,String title,String text,PendingIntent link) {
         if (!permitted(c)) return;
-        Notification n = new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.notice)
+        SharedPreferences options=prefs(c);
+        int hide=options.getBoolean("appLock",false)?3:options.getInt("conceal",0);
+        boolean draw=key.startsWith("draw"),win=key.startsWith("wins");
+        if((draw||win)&&hide>0){
+            title=hide>=3?"행운번호":hide==1&&win?"당첨 내역이 있어요":"새 추첨 결과";
+            text="앱에서 확인하세요.";
+        }
+        Notification.Builder builder = new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.notice)
                 .setContentTitle(title).setContentText(text).setContentIntent(link).setOnlyAlertOnce(false)
-                .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
+                .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE);
+        if(draw||win)PaperAlerts.actions(c,builder,key);
+        Notification n=builder.build();
         c.getSystemService(NotificationManager.class).notify(key,1,n);
         for(String k:ALERT_KEYS)if(k.equals(key))prefs(c).edit().putLong("posted",System.currentTimeMillis()).apply();
         Archive.append(c,Archive.ALERTS,key,title+" · "+text);

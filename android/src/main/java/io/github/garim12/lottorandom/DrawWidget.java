@@ -1,6 +1,7 @@
 package io.github.garim12.lottorandom;
 
 import android.appwidget.*;
+import android.app.PendingIntent;
 import android.content.*;
 import android.widget.RemoteViews;
 import org.json.*;
@@ -86,7 +87,7 @@ public final class DrawWidget extends AppWidgetProvider {
         onUpdate(c,m,new int[]{id});
     }
     static void setMode(Context c,int id,String mode) {
-        if(mode==null||!mode.matches("draw|private|status|mine|wins|next"))return;
+        if(mode==null||!mode.matches("draw|private|status|mine|wins|next|papers"))return;
         for(int active:ids(c))if(active==id){
             RefreshJob.prefs(c).edit().putString("mode-"+id,mode).apply();
             update(c);
@@ -97,6 +98,8 @@ public final class DrawWidget extends AppWidgetProvider {
         boolean lotto="lotto".equals(game);
         int n=rows.length();
         JSONObject latest=rows.getJSONObject(n-1);
+        if("papers".equals(mode))return PaperAlerts.description(p,game,n);
+        if("draw".equals(mode)&&p.getInt("conceal",0)>0)return "앱에서 확인";
         if("draw".equals(mode))return Draws.numbers(latest).replace(" · 보너스 "," + ");
         if("status".equals(mode)){
             long stamp=p.getLong("checkedAt",0);
@@ -108,6 +111,7 @@ public final class DrawWidget extends AppWidgetProvider {
             return due.isAfter(java.time.Instant.now())?stampText(due)+" 예정":"결과 대기";
         }
         if("private".equals(mode)||p.getBoolean("appLock",false))return "정보 숨김";
+        if(p.getInt("conceal",0)>=2)return "앱에서 확인";
         if((RefreshJob.channels(p)&(lotto?4:8))==0||p.getBoolean("paused",false))return "당첨 알림 설정 확인";
         boolean mine="mine".equals(mode);
         int count=0;
@@ -224,9 +228,10 @@ public final class DrawWidget extends AppWidgetProvider {
         }
         views.setOnClickPendingIntent(R.id.pick_lotto,action(c,id,"lotto"));
         views.setOnClickPendingIntent(R.id.pick_pension,action(c,id,"pension"));
-        views.setOnClickPendingIntent(R.id.lotto,RefreshJob.open(c));
-        views.setOnClickPendingIntent(R.id.pension,RefreshJob.open(c));
-        views.setOnClickPendingIntent(R.id.widget,RefreshJob.open(c));
+        PendingIntent open="papers".equals(mode)?PaperAlerts.open(c):RefreshJob.open(c);
+        views.setOnClickPendingIntent(R.id.lotto,open);
+        views.setOnClickPendingIntent(R.id.pension,open);
+        views.setOnClickPendingIntent(R.id.widget,open);
         return views;
     }
 }

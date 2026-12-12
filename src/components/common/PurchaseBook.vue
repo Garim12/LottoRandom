@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch,shallowRef,onUnmounted } from 'vue'
 import { ArrowDownToLine, Upload, Trash2, TicketCheck, Plus, X } from 'lucide-vue-next'
+import PaperDesk from './PaperDesk.vue'
+import Plans from './Plans.vue'
+import {warnings as weeklyWarnings,weeklyDamaged} from '../../weekly'
 import {settingsSnapshot,restoreSettings,validateExtras,deviceSettings} from '../../utils/portable'
 import { KEY,strictFavorites } from '../../composables/useLotteryStorage'
 import type { LotteryStore, LotteryTab, StoredLottery } from '../../types/lottery'
@@ -28,7 +31,7 @@ import PersonalStats from './PersonalStats.vue'
 import type { receipt } from '../../utils/receipt'
 import QrScanner from './QrScanner.vue'
 
-const props = defineProps<{ saved:LotteryStore,game: LotteryTab, quick: boolean, entry?: StoredLottery }>()
+const props = defineProps<{ week?:{start:string,filter:string},saved:LotteryStore,game: LotteryTab, quick: boolean, entry?: StoredLottery }>()
 const emit = defineEmits<{ restored:[items:StoredLottery[]],close: [] }>()
 const reader=ref<InstanceType<typeof ReceiptReader>>()
 const live=ref(false)
@@ -220,6 +223,8 @@ function scan(data: ReturnType<typeof parseQR>) {
   message.value = '회차와 번호를 확인하고 구매일을 맞춰 주세요. 이전 회차는 추첨일로 채웠어요.'
 }
 function record(after:Purchase[]) {
+  const weeklyOver=weeklyWarnings(entries.value,after)
+  if(weeklyOver.length&&!confirm(weeklyOver.join(' · ')+' · 실제 지출을 기록할까요?'))return false
   const warnings=budgetWarnings(entries.value,after,budgets.value)
   if (warnings.length) {
     const text=warnings.map(w=>w.month+' 예산 '+money(w.limit)+' · 저장 후 '+money(w.over)+' 초과').join('\n')
@@ -238,7 +243,8 @@ function add() {
         if(!Number.isInteger(round)||round<1||round>nextDraw(game,Date.now()).round) throw Error('각 용지의 회차를 확인하세요.')
         const codes=batchCodes(game,text)
         if (!date || date > latestPurchaseDay(game, round)) throw Error('구매일을 확인해 주세요.')
-        return codes.map(code => ({ id: randomId(), game, round, code, date, cost: cost.value, strategy: strategy.value }))
+        const slip=randomId()
+        return codes.map(code => ({ slip,id: randomId(), game, round, code, date, cost: cost.value, strategy: strategy.value }))
       })
       const seen = new Set(entries.value.map(t => [t.game,t.round,t.code].join()))
       for(const t of rows) {
@@ -261,7 +267,8 @@ function add() {
     if (round.value > suggested()) throw Error('구매 회차를 다시 확인해 주세요.')
     if ((new Set(codes).size!==codes.length || codes.some(code => entries.value.some(p => p.id!==original.value?.id && p.game === kind.value && p.round === round.value && p.code === code)))
       && !confirm('같은 회차와 번호가 이미 있어요. 추가 구매로 기록할까요?')) return
-    const rows = codes.map(code => ({ id: randomId(), game: kind.value, date: date.value, round: round.value,
+    const slip=original.value?.slip??randomId()
+    const rows = codes.map(code => ({ slip,id: randomId(), game: kind.value, date: date.value, round: round.value,
       code, strategy: strategy.value, cost: cost.value, ...(props.entry?.trace&&props.entry.type===kind.value&&props.entry.strategy===strategy.value&&!original.value&&entryCodes.includes(code)?{trace:props.entry.trace}:{}) }))
     const latest = latestPurchaseDay(kind.value, round.value)
     if (date.value > latest) throw Error('구매일은 ' + latest + '까지 선택할 수 있어요.')
@@ -382,8 +389,9 @@ async function restore(e: Event|File) {
     if (start!==entries.value || previous!==localStorage.getItem(KEY))throw Error()
     const favorites=book.favorites
     const extra=book.extras
+    if(extra&&extra.settings.weekly==null)extra.settings.weekly=prior.weekly??null
     const device=native&&extra?.device
-    const info=book.skippedSettings?'생성 이력과 설정은 읽을 수 없어 기존 값을 유지해요. 즐겨찾기는 '+favorites!.length+'개로 교체해요. 장부와 즐겨찾기만 복원할까요?':extra?'즐겨찾기, 최근 생성 이력, 프리셋, 판매점, 화면 및 예산 알림 설정도 교체하고 앱을 다시 열어요.'+
+    const info=book.skippedSettings?'생성 이력과 설정은 읽을 수 없어 기존 값을 유지해요. 즐겨찾기는 '+favorites!.length+'개로 교체해요. 장부와 즐겨찾기만 복원할까요?':extra?'즐겨찾기, 최근 생성 이력, 주간 설정·계획·컬렉션, 프리셋, 판매점, 화면 및 예산 알림 설정도 교체하고 앱을 다시 열어요.'+
       (device?' Android 추첨·당첨·수령·업데이트 알림과 기본 위젯 설정도 바뀝니다.':''):favorites?'즐겨찾기도 '+favorites.length+'개로 교체합니다.':'기존 즐겨찾기는 유지합니다.'
     const ids=new Set(book.purchases.map(p=>p.id))
     const existing=new Map(start.map(p=>[p.id,JSON.stringify(p)]))
@@ -425,6 +433,7 @@ async function restore(e: Event|File) {
       password.value=''
       if(device&&native){
         try{
+          if(device.conceal!==undefined)native.conceal(Math.max(device.conceal,JSON.parse(native.status()).conceal??0))
           native.restoreOptions(device.channels,histories.lotto.draws.length,histories.pension.draws.length,
             ticketData(),device.time,device.claims,claimData(),device.updates,device.style)
         }catch{alert('장부를 복원했어요. Android 알림과 위젯 설정은 직접 확인해 주세요.')}
@@ -447,7 +456,12 @@ async function restore(e: Event|File) {
       <h1 id="book-title" class="flex items-center gap-2 text-2xl font-black"><TicketCheck class="text-emerald-600" />내 복권</h1>
       <button class="icon-button" :disabled="busy" aria-label="구매 기록 닫기" @click="back"><X /></button>
     </div>
+    <p v-if="weeklyDamaged" role="alert">주간 설정을 읽을 수 없어 전체 백업과 복구본 생성이 중단됐어요. 기본 백업으로 장부를 저장한 후 설정 → 사용 방식과 접근성 → 손상된 주간 기록 원본 보관 후 초기화를 선택하세요.</p>
     <p v-if="damaged" role="alert">기록을 읽을 수 없어요. 백업을 복원해 주세요.</p>
+    <template v-if="!editing&&!busy&&!damaged">
+      <PaperDesk :week="week" :selected="selected"/>
+      <Plans :saved="saved"/>
+    </template>
     <button v-if="!editing" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR · 사진 인식</button>
     <form v-else class="book-card space-y-3" @submit.prevent="add">
       <h2 v-if="original" class="font-black">구매 기록 수정 · 한 장</h2>
@@ -593,6 +607,7 @@ async function restore(e: Event|File) {
     </div>
     <div class="book-card space-y-3">
     <h2 class="font-extrabold">구매 기록 · 월 예산 · 즐겨찾기 통합 백업</h2>
+    <p v-if="weeklyDamaged" role="alert">주간 설정이 손상됐어요. 기본 백업은 사용할 수 있어요. 전체 백업·복원·병합 전에 설정에서 ‘손상된 주간 기록 원본 보관 후 초기화’를 선택하세요.</p>
     <label class="block text-sm">백업·복원 비밀번호
       <input v-model="password" :disabled="busy" autocomplete="off" class="mt-2 min-h-11 w-full rounded-xl border p-2" type="password" maxlength="256" placeholder="8자 이상 입력" />
     </label>

@@ -68,3 +68,22 @@ html.contrast.dark :is(.dark\:text-slate-400,.dark\:text-slate-300) { color:#fff
 
 :focus-visible{outline:3px solid #009d85;outline-offset:3px}
 [role=dialog] button, .lab summary{min-height:44px}
+
+.weekly{display:grid;gap:14px;font-size:14px;min-width:0;overflow-wrap:anywhere}
+.weekly>*{min-width:0}
+.hero24,.paper24{border-radius:21px;padding:17px}
+.hero24{background:#006956;color:white}
+.paper24{border:1px solid #b6cfc766;background:white;color:#173137}
+.dark .paper24{background:#182337;color:#f0fbfa}
+.paper24 summary{font-weight:800;cursor:pointer;min-height:44px;line-height:1.6;padding:9px 0}
+.paper24>*+*{margin-top:9px}
+.weekly input:not([type=checkbox]),.weekly select,.weekly textarea{display:block;width:100%;min-width:0;max-width:100%;border:1px solid #819e96;border-radius:11px;padding:9px;min-height:44px;background:#f6faf9;color:#153431;font-size:16px}
+.weekly label{display:block}
+.cta24{display:block;width:100%;min-height:46px;background:#006956;color:white;font-weight:750;border-radius:14px;padding:9px}
+.hero24 .cta24,.dark .cta24{background:#d5ff98;color:#123b31}
+
+.ring24{float:right;display:grid;place-items:center;width:65px;height:65px;border-radius:50%;font-size:13px}
+.ring24 b{display:grid;place-items:center;border-radius:50%;width:55px;height:55px;background:#006956;color:white}
+.slip24>summary{background:#1e3941;color:white;padding:15px;margin:-17px -17px 0;border-radius:21px}
+.slip24[open]>summary{border-radius:21px 21px 0 0}
+.slip24:not([open])>summary{margin-bottom:-17px}

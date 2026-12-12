@@ -56,6 +56,15 @@ public final class DeliveryChecks extends Instrumentation {
             }
             check(MainActivity.destination(new Intent().putExtra("drawGame","pension").putExtra("drawRound",345)).equals("pension:345"),"Pension link");
             check(MainActivity.destination(new Intent().putExtra("drawGame","lotto").putExtra("drawRound",0)).isEmpty(),"Invalid link");
+            check(MainActivity.destination(new Intent().putExtra("papers",true)).equals("papers"),"Paper destination");
+            PaperAlerts.store(c,"{\"lotto-1253\":2,\"lotto-1254\":1}");
+            check(PaperAlerts.description(p,"lotto",1253).contains("2장"),"Pending papers");
+            p.edit().putInt("conceal",3).apply();
+            check(!PaperAlerts.description(p,"lotto",1253).contains("2장"),"Conceal");
+            for(String mode:new String[]{"mine","wins"})check(DrawWidget.detail(p,mode,"lotto",RefreshJob.current(c).rows("lotto")).equals("앱에서 확인"),"Widget conceal "+mode);
+            p.edit().remove("conceal").apply();
+            PaperAlerts.store(c,"{}");
+            check(PaperAlerts.description(p,"lotto",1253).contains("없음"),"Confirmed papers");
             Map<String,Long> before = records(manager);
             check(before.containsKey("drawlotto") && before.containsKey("winslotto"),"Missing notifications");
             RefreshJob.deliverCached(c,false);
@@ -170,7 +179,7 @@ public final class DeliveryChecks extends Instrumentation {
                 android.widget.TextView label=root.findViewById(R.id.lotto);
                 check(label.getCurrentTextColor()==0xffffffff,"Custom contrast");
             });
-            result.putString("stream","PASS channels, custom color, notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
+            result.putString("stream","PASS paper status and privacy, channels, custom color, notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
             finish(Activity.RESULT_OK,result);
         } catch (Exception e) {
             result.putString("stream","FAIL " + e);

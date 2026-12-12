@@ -19,7 +19,9 @@ export function mergeRows(local:Purchase[],incoming:Purchase[],choices:Map<strin
     if(!here||choices.get(p.id)==='incoming')out.set(p.id,p)
     else if(choices.get(p.id)==='both'&&JSON.stringify(here)!==JSON.stringify(p)){
       const id=randomId()
-      out.set(id,{...p,id})
+      const copy={...p,id}
+      delete copy.slip
+      out.set(id,copy)
     }
   }
   if(out.size>5000)throw Error('구매 기록 한도 5,000장을 넘어요.')

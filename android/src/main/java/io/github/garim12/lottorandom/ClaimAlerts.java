@@ -69,7 +69,7 @@ final class ClaimAlerts {
             if(!sent.contains(key)) changed=true;
         }
         if(changed) {
-            boolean locked=p.getBoolean("appLock",false);
+            boolean locked=p.getBoolean("appLock",false)||p.getInt("conceal",0)>=2;
             RefreshJob.notify(c,TAG,locked?"행운번호":"당첨금 수령일을 확인하세요",
                 locked?"앱에서 새 소식을 확인하세요.":"내 복권에서 임시 알림일과 실제 지급기한을 확인하세요.");
         } else if(current.isEmpty()) c.getSystemService(NotificationManager.class).cancel(TAG,1);
