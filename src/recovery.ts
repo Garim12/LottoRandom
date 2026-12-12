@@ -3,7 +3,7 @@ import {latestBook} from './book'
 import {KEY,strictFavorites} from './composables/useLotteryStorage'
 import {native} from './sync'
 import {deviceSettings,settingsSnapshot,validateExtras} from './utils/portable'
-import {seal} from './utils/vault'
+import {seal,backupLimit} from './utils/vault'
 
 export const copies=ref<number[]>([])
 export const automatic=ref(false)
@@ -62,7 +62,7 @@ function snapshot(){
 }
 
 async function storeCopy(json:string,id:number){
-  if(json.length>3000000)throw Error()
+  if(json.length>backupLimit)throw Error()
   await transact('readwrite',store=>{
     const keys=store.getAllKeys()
     keys.onsuccess=()=>{

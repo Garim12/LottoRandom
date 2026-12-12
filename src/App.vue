@@ -26,6 +26,8 @@ import { useLotteryStorage, createLottoEntry, createPensionEntry, createPensionS
 import { useTheme } from './composables/useTheme'
 import { useToast } from './composables/useToast'
 import { copyText } from './utils/clipboard'
+import {nextTick,watch} from 'vue'
+import {persistDrafts} from './drafts'
 import {simple,feedback} from './display'
 import type { LotteryTab, StoredLottery } from './types/lottery'
 
@@ -84,13 +86,32 @@ function page(target: Page, item?: StoredLottery, scan=false) {
   mode.value = target
   window.scrollTo({ top: 0, behavior: 'instant' })
 }
+const analysis=ref(0)
 const comparing = computed(() => mode.value === 'report')
 const tab = ref<LotteryTab>('lotto')
+const scroll={lotto:0,pension:0}
+watch(tab,async (next,old)=>{
+  if(mode.value!=='generate')return
+  scroll[old]=window.scrollY
+  await nextTick()
+  window.scrollTo({top:scroll[next],behavior:'instant'})
+})
+onMounted(()=>{
+  if(!persistDrafts.value)return
+  const last=storage.history.value
+  const lotto=last.find(i=>i.type==='lotto')
+  if(lotto?.type==='lotto')lottoRestore.value=lotto.numbers
+  pensionRestore.value=last.find(i=>i.type==='pension')??null
+})
 const drawer = ref<'favorites' | 'history' | null>(null)
 const pendingClear = ref<'favorites' | 'history' | null>(null)
 const lottoRestore = ref<number[] | null>(null)
 const pensionRestore = ref<StoredLottery | null>(null)
 const storage = useLotteryStorage()
+function removeIds(ids:string[]){
+  if(ids.length>1&&!confirm('선택한 번호 중 보호되지 않은 번호를 삭제할까요?'))return
+  storage.manage(ids)
+}
 const theme = useTheme()
 const toast = useToast()
 const drawerItems = computed(() => drawer.value === 'favorites' ? storage.favorites.value : storage.history.value)
@@ -101,6 +122,7 @@ function saveWidget(item:StoredLottery){
 }
 function save(item: StoredLottery) {
   const added = storage.save(item)
+  if(!added&&storage.error.value){toast.show(storage.error.value,'error');return}
   toast.show(added ? '번호를 저장했습니다.' : '이미 저장한 번호입니다.', added ? 'success' : 'info')
 }
 async function copy(text: string) {
@@ -121,15 +143,12 @@ function restore(item: StoredLottery) {
   toast.show('번호를 불러왔습니다.', 'success')
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
-function removeFavorite(id: string) {
-  storage.removeFavorite(id)
-  toast.show('저장한 번호를 삭제했습니다.', 'success')
-}
 function clearConfirmed() {
-  if (pendingClear.value === 'favorites') storage.clearFavorites()
+  const history=pendingClear.value==='history'
+  if (!history) storage.clearFavorites()
   if (pendingClear.value === 'history') storage.clearHistory()
   pendingClear.value = null
-  toast.show('목록을 모두 삭제했습니다.', 'success')
+  if(!storage.error.value)toast.show(history?'최근 생성 기록을 삭제했습니다.':'보호된 번호를 제외하고 삭제했습니다.', 'success')
 }
 </script>
 
@@ -148,6 +167,8 @@ function clearConfirmed() {
         </div>
       </nav>
       <BudgetAlert/>
+      <p v-if="storage.error.value" class="lab mb-3" role="alert">{{storage.error.value}}</p>
+      <button v-if="storage.undo.value&&!drawer" class="secondary-button mb-2" @click="storage.revert">보관함 변경 취소</button>
       <div v-if="pendingDraw" class="mb-3 flex gap-2">
         <button class="secondary-button flex-1 justify-center" @click="showPendingDraw">
           알림 열기 · {{pendingDraw.game==='lotto'?'로또':'연금복권'}} {{pendingDraw.round}}회
@@ -161,25 +182,30 @@ function clearConfirmed() {
       </div>
       <Dashboard @desk="game=>{tab=game;page('book')}" @book="page('book')" v-else-if="mode==='home'" :favorites="storage.favorites.value" @register="item=>page('book',item)" @generate="page('generate')" @scan="page('book', undefined, true)" />
       <Preferences @save-widget="saveWidget" @guide="guide=true" v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
-      <PurchaseBook :saved="storage.store.value" @restored="items=>storage.store.value={...storage.store.value,favorites:items}" ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
+      <PurchaseBook :saved="storage.store.value" @restored="storage.reload" ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
       <div v-show="mode==='generate' || comparing">
       <div v-if="!comparing" class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div><p class="text-xs font-extrabold uppercase tracking-[.18em] text-emerald-700 dark:text-emerald-300">Lucky number studio</p><h1 class="mt-1 text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">가볍게 고르는 오늘의 번호</h1></div>
         <p class="hidden max-w-[18rem] text-right text-xs leading-5 text-slate-500 dark:text-slate-400 sm:block">조건을 골라 나만의 조합을 만들고,<br />마음에 드는 번호를 보관하세요.</p>
       </div>
-      <LotteryTabs v-model="tab" class="mb-6 max-w-lg" />
+      <LotteryTabs :report="comparing" v-model="tab" class="mb-6 max-w-lg" />
       <DrawSummary v-if="!comparing" :game="tab" @compare="page('report')" @saved="drawer = 'favorites'" />
-      <Evaluation v-if="comparing&&!simple" :key="'eval'+tab" :game="tab"/>
-      <LiveScores v-if="comparing" :key="'live'+tab" :game="tab"/>
-      <Performance v-if="comparing && !simple" :key="tab" :game="tab" />
-      <OccurrenceChart v-if="comparing" :game="tab"/>
+      <div v-if="comparing" :id="tab+'-analysis'" role="tabpanel" :aria-label="tab==='lotto'?'로또 분석':'연금복권 분석'">
+      <div v-if="!simple" class="grid grid-cols-4 mb-4 gap-1" role="group" aria-label="분석 보기">
+        <button v-for="(name,i) in ['요약','순위','실전','상세']" :key="name" class="selector-mode" :class="{'selector-mode-active':analysis===i}" :aria-pressed="analysis===i" @click="analysis=i">{{name}}</button>
+      </div>
+      <Evaluation v-if="comparing&&!simple&&analysis===0" :key="'eval'+tab" :game="tab"/>
+      <LiveScores v-if="comparing&&(simple||analysis===2)" :key="'live'+tab" :game="tab"/>
+      <Performance v-if="comparing && !simple && analysis===2" :key="tab" :game="tab" />
+      <OccurrenceChart v-if="comparing&&(simple||analysis===3)" :game="tab"/>
       <button v-if="comparing&&simple" class="secondary-button" @click="simple=false">전문가 모드로 전체 분석 보기</button>
-      <StrategyReport v-if="comparing && !simple" :game="tab" @close="page('generate')" />
+      <StrategyReport v-if="comparing && !simple && (analysis===1||analysis===3)" :detail="analysis===3" :game="tab" @close="page('generate')" />
+      </div>
       <div v-show="!comparing">
-      <section v-if="tab === 'lotto'" id="lotto-panel" role="tabpanel" aria-label="로또 6/45 생성기">
+      <section v-show="tab === 'lotto'" id="lotto-panel" role="tabpanel" aria-label="로또 6/45 생성기">
         <LottoGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="lottoRestore" @copy="copy" @save="(numbers,source) => save({...createLottoEntry(numbers),...source})" @remember="(numbers, strategy, trace) => storage.remember({ ...createLottoEntry(numbers), strategy, trace })" @notify="(message: string, tone: 'error' | 'info') => toast.show(message, tone)" />
       </section>
-      <section v-else id="pension-panel" role="tabpanel" aria-label="연금복권 720+ 생성기">
+      <section v-show="tab === 'pension'" id="pension-panel" role="tabpanel" aria-label="연금복권 720+ 생성기">
         <PensionGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="pensionRestore" @copy="copy" @save-single="(ticket,source) => save({...createPensionEntry(ticket),...source})" @save-set="(number,source) => save({...createPensionSetEntry(number),...source})" @save-spread="(tickets,source) => save({...createPensionSpreadEntry(tickets),...source})" @remember-single="(ticket, strategy, trace) => storage.remember({ ...createPensionEntry(ticket), strategy, trace })" @remember-set="(number, strategy, trace) => storage.remember({ ...createPensionSetEntry(number), strategy, trace })" @remember-spread="(tickets, strategy, trace) => storage.remember({ ...createPensionSpreadEntry(tickets), strategy, trace })" @notify="(message: string) => toast.show(message, 'error')" />
       </section>
       <section class="mt-9 grid gap-3 sm:grid-cols-2" aria-label="내 번호 보관함">
@@ -192,8 +218,8 @@ function clearConfirmed() {
     <footer class="border-t border-slate-200/80 bg-white/60 px-4 py-7 dark:border-slate-800 dark:bg-slate-900/50">
       <div class="mx-auto max-w-6xl text-xs leading-6 text-slate-500 dark:text-slate-400"><p class="font-semibold text-slate-700 dark:text-slate-300">책임 있는 이용 안내</p><p>본 사이트는 무작위 번호 생성 도구입니다. 당첨 번호를 예측하거나 당첨을 보장하지 않습니다. 모든 번호 조합의 당첨 가능성은 동일합니다.</p><p>복권 구매는 관련 법령의 연령 제한을 따릅니다. 미성년자는 복권을 구매할 수 없습니다.</p></div>
     </footer>
-    <SavedNumbers v-if="drawer" :kind="drawer" :items="drawerItems" @close="drawer = null" @copy="copy" @load="restore" @purchase="item => page('book', item)" @remove="removeFavorite" @clear="pendingClear = drawer" />
-    <ConfirmDialog :open="pendingClear !== null" :title="pendingClear === 'favorites' ? '저장한 번호를 모두 삭제할까요?' : '최근 생성 기록을 모두 삭제할까요?'" description="삭제한 목록은 되돌릴 수 없습니다." @confirm="clearConfirmed" @cancel="pendingClear = null" />
+    <SavedNumbers v-if="drawer" :kind="drawer" :items="drawerItems" @close="drawer = null" @copy="copy" @load="restore" @purchase="item => page('book', item)" @remove="removeIds" @patch="(ids,p)=>storage.manage(ids,p)" :undo="!!storage.undo.value" :error="storage.error.value" :damaged="storage.damaged.value" @rescue="storage.rescue" @reset="storage.resetDamaged" @undo="storage.revert" @switch="drawer=$event" @clear="pendingClear = drawer" />
+    <ConfirmDialog :open="pendingClear !== null" :title="pendingClear === 'favorites' ? '저장한 번호를 모두 삭제할까요?' : '최근 생성 기록을 모두 삭제할까요?'" description="보호 번호는 남겨요. 다음 변경 전까지 취소할 수 있어요." @confirm="clearConfirmed" @cancel="pendingClear = null" />
     <ToastContainer :toasts="toast.toasts.value" @dismiss="toast.dismiss" />
   </div>
 </template>

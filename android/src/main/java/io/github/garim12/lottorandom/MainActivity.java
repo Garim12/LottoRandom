@@ -56,6 +56,9 @@ public final class MainActivity extends Activity {
         if(!draw.isEmpty()) { target.set(draw); changed(); }
     }
     private File pendingExport;
+    private void exported(boolean ok) {
+        if(!isDestroyed())web.evaluateJavascript("window.dispatchEvent(new CustomEvent('lucky-export',{detail:"+ok+"}))",null);
+    }
     private static final int EXCEL = 6, LOCATION = 7;
     private byte[] workbook;
     private GeolocationPermissions.Callback locationCallback;
@@ -165,7 +168,7 @@ public final class MainActivity extends Activity {
                 if (picker != null) return false;
                 picker = cb;
                 String mime = String.join(",", params.getAcceptTypes()).contains("image") ? "image/*" : "*/*";
-                multiple=mime.equals("image/*") && params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE;
+                multiple=params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE;
                 try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multiple).addCategory(Intent.CATEGORY_OPENABLE).setType(mime), FILE); }
                 catch (android.content.ActivityNotFoundException e) { picker = null; return false; }
                 return true;
@@ -369,7 +372,7 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void exportJson(String json) {
             runOnUiThread(() -> {
-                if (pendingExport != null || json == null || json.length() > 3000000 || isFinishing()) return;
+                if (pendingExport != null || json == null || json.length() > 24000000 || isFinishing()) {exported(false);return;}
                 try {
                     // Keep only the encrypted envelope across process recreation in the picker.
                     pendingExport = File.createTempFile("backup-", ".json",getCacheDir());
@@ -377,11 +380,11 @@ public final class MainActivity extends Activity {
                         out.write(json.getBytes(StandardCharsets.UTF_8));
                     }
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("application/json").putExtra(Intent.EXTRA_TITLE, "lucky-backup.json"), EXPORT);
+                            .setType("application/json").putExtra(Intent.EXTRA_TITLE, "lucky-backup-"+System.currentTimeMillis()+".json"), EXPORT);
                 } catch (IOException | RuntimeException e) {
                     if (pendingExport != null) pendingExport.delete();
                     pendingExport = null;
-                    notifyUser("백업 파일을 준비하지 못했어요.");
+                    exported(false);notifyUser("백업 파일을 준비하지 못했어요.");
                 }
             });
         }
@@ -411,7 +414,7 @@ public final class MainActivity extends Activity {
         if (code == FILE && picker != null) {
             android.content.ClipData clip=result==RESULT_OK && data!=null && multiple?data.getClipData():null;
             if(clip!=null && clip.getItemCount()>10) {
-                notifyUser("사진은 최대 10장까지 선택하세요.");
+                notifyUser("파일은 최대 10개까지 선택하세요.");
                 picker.onReceiveValue(null);
             } else if(clip!=null) {
                 java.util.List<Uri> files=new java.util.ArrayList<>();
@@ -446,10 +449,10 @@ public final class MainActivity extends Activity {
             pendingExport = null;
             if (uri == null) {
                 if (file != null) file.delete();
-                return;
+                exported(false);return;
             }
             if (file == null || file.length() == 0) {
-                notifyUser("백업 저장 실패 · 다시 시도해 주세요.");
+                exported(false);notifyUser("백업 저장 실패 · 다시 시도해 주세요.");
                 return;
             }
             Uri target = uri;
@@ -457,12 +460,12 @@ public final class MainActivity extends Activity {
                 try (InputStream input = new FileInputStream(file);
                      OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
                     if (out == null) throw new IOException();
-                    RefreshJob.copy(input,out,3000000);
+                    RefreshJob.copy(input,out,24000000);
                 } catch (IOException | RuntimeException e) {
-                    runOnUiThread(() -> notifyUser("백업 저장 실패"));
+                    runOnUiThread(() -> {exported(false);notifyUser("백업 저장 실패");});
                     return;
                 } finally { file.delete(); }
-                runOnUiThread(() -> notifyUser("구매 기록을 백업했어요."));
+                runOnUiThread(() -> {exported(true);notifyUser("파일을 저장했어요.");});
             }).start();
         }
     }

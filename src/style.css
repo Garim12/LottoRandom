@@ -65,3 +65,6 @@ html.contrast :is(.selector-mode-active,.number-choice-fixed) { background:#054e
 html.contrast .number-choice-excluded { background:#8b1435!important;color:white!important;text-decoration:line-through }
 html.contrast:not(.dark) :is(.text-slate-400,.text-slate-500,.text-slate-600) { color:#182333 }
 html.contrast.dark :is(.dark\:text-slate-400,.dark\:text-slate-300) { color:#fff }
+
+:focus-visible{outline:3px solid #009d85;outline-offset:3px}
+[role=dialog] button, .lab summary{min-height:44px}

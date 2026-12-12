@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {persistDrafts} from '../../drafts'
+import Resources from './Resources.vue'
 import Diagnostics from './Diagnostics.vue'
 import {simple,large,contrast,haptic,feedback} from '../../display'
 import { ref, onUnmounted } from 'vue'
@@ -12,6 +14,7 @@ defineProps<{ dark: boolean }>()
 defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [] }>()
 const status = ref({ channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
 const changes={
+  '2.3.0':'저장 보호, 복구 센터, 압축 백업, 통합 보관함, 전략 탭, 간편 비율, 선택 자료 관리',
   '2.2.0':'전략 진단, 복권별 채점, 가중치 이력, 분산 비교, 모의 추첨과 PDF·엑셀 보고서',
   '2.1.0':'갱신 진단, 사전 평가와 이동 검증, 프리셋 이력, 선택 병합, 숫자 대조, 회차별 내 번호와 위젯, 간편 모드 및 접근성',
   '2.0.0':'이달의 내 복권, 전략 조합과 과적합 점검, 히트맵, 중복 최소화, 연간 리포트와 PDF, 연속 인식, 공유 디자인, 위젯 배치와 자동 백업',
@@ -64,10 +67,13 @@ const widgetContrast=()=> {
       <h2>사용 방식과 접근성</h2>
       <div class="grid grid-cols-2 gap-2"><button v-for="(name,i) in ['간편 모드','전문가 모드']" :key="name" class="selector-mode" :aria-pressed="simple===!i" :class="{'selector-mode-active':simple===!i}" @click="simple=!i">{{name}}</button></div>
       <p>{{simple?'홈에 핵심 정보만 표시하고 기본 무작위로 생성해요. 세부 분석은 전문가 모드에서 볼 수 있어요.':'모든 생성 조건과 전략 분석을 사용할 수 있어요.'}}</p>
+      <label class="flex min-h-11 items-center justify-between">다음 실행 때 조건과 복권별 최근 번호 1건 복원<input type="checkbox" v-model="persistDrafts" class="size-5"/></label>
       <label class="flex min-h-11 items-center justify-between">큰 글씨<input v-model="large" class="size-5" type="checkbox"></label>
       <label class="flex min-h-11 items-center justify-between">고대비 표시<input v-model="contrast" class="size-5" type="checkbox"></label>
       <label class="flex min-h-11 items-center justify-between">메뉴 진동 · 지원 기기<input v-model="haptic" class="size-5" type="checkbox" @change="feedback"></label>
     </article>
+    <h2>시스템 관리 센터</h2>
+    <Resources/>
     <Diagnostics/>
     <LocalSettings @save="$emit('saveWidget',$event)"/>
     <article>
@@ -79,8 +85,8 @@ const widgetContrast=()=> {
     </article>
     <article>
       <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.2.0'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.2.0'?'· 현재 버전':''}}</summary>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.3.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.3.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>

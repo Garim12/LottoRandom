@@ -29,7 +29,7 @@ export function useLocalStorage<T>(key: string, fallback: T, parse: (value: unkn
     try {
       localStorage.setItem(key, JSON.stringify(value))
     } catch {
-      // Quota and privacy settings must not break number generation.
+      if(typeof window!=='undefined')window.dispatchEvent(new Event('lucky-setting-failed'))
     }
   }, { deep: true, flush: 'sync' })
   return state

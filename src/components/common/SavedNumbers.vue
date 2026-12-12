@@ -6,15 +6,26 @@ import TicketResult from './TicketResult.vue'
 import { formatLotto } from '../../utils/lotto'
 import { formatPension } from '../../utils/pension'
 
-const props = defineProps<{ kind: 'favorites' | 'history'; items: StoredLottery[] }>()
+const props = defineProps<{ kind: 'favorites' | 'history'; items: StoredLottery[],undo:boolean,error:string,damaged:boolean }>()
 const emit = defineEmits<{
   close: []
   copy: [text: string]
   purchase: [item: StoredLottery]
   load: [item: StoredLottery]
-  remove: [id: string]
+  remove: [ids: string[]]
+  patch:[ids:string[],patch:{pinned?:boolean,tag?:string}]
+  undo:[]
+  switch:[kind:'favorites'|'history']
+  rescue:[]
+  reset:[]
   clear: []
 }>()
+const selected=ref<string[]>([]),query=ref(''),tag=ref(''),page=ref(0)
+const filtered=computed(()=>props.items.filter(i=>(labelFor(i)+textFor(i)+(i.tag??'')).replace(/\s/g,'').includes(query.value.replace(/\s/g,''))))
+const visible=computed(()=>filtered.value.slice(page.value*20,(page.value+1)*20))
+const viewport=ref<HTMLElement>()
+watch([query,()=>props.kind,()=>props.items],()=>{page.value=0;selected.value=[]})
+watch(page,()=>viewport.value?.scrollTo(0,0))
 const title = computed(() => props.kind === 'favorites' ? '저장한 번호' : '최근 생성 기록')
 const closeButton = ref<HTMLButtonElement | null>(null)
 watch(() => props.kind, async () => { await nextTick(); closeButton.value?.focus() }, { immediate: true })
@@ -46,10 +57,27 @@ function dateFor(item: StoredLottery): string {
           </div>
           <button ref="closeButton" type="button" class="icon-button" aria-label="목록 닫기" @click="emit('close')"><X :size="20" aria-hidden="true" /></button>
         </div>
-        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-6">
+        <div class="px-4 pt-2 flex gap-2 flex-wrap text-sm text-slate-900 dark:text-white">
+          <input v-model="query" aria-label="번호 또는 태그 검색" class="w-24 flex-1 min-h-11 px-2 rounded-lg border bg-transparent" placeholder="번호 · 태그 검색"/>
+          <button class="secondary-button" @click="emit('switch',kind==='history'?'favorites':'history')">{{kind==='history'?'즐겨찾기':'최근 이력'}}</button>
+          <p v-if="error" role="alert" class="w-full">{{error}}</p>
+          <button v-if="damaged" class="secondary-button" @click="emit('rescue')">원본 저장</button>
+          <button v-if="damaged&&error.startsWith('원본 저장')" @click="emit('reset')" class="secondary-button">초기화</button>
+          <button v-if="undo" class="secondary-button" @click="emit('undo')">변경 취소</button>
+          <template v-if="selected.length">
+            <input v-model="tag" class="w-24 min-h-11 border rounded-lg bg-transparent px-2" maxlength="24" aria-label="태그" placeholder="태그"/>
+            <button @click="emit('patch',selected,{tag:tag.trim()})" class="secondary-button">태그 적용</button>
+            <button @click="emit('patch',selected,{pinned:true})" class="secondary-button">보호</button>
+            <button @click="emit('patch',selected,{pinned:false})" class="secondary-button">보호 해제</button>
+            <button @click="emit('remove',selected)" class="secondary-button">선택 삭제 {{selected.length}}</button>
+          </template>
+          <p v-if="query" role="status">검색 결과 {{filtered.length}}개</p>
+        </div>
+        <div ref="viewport" class="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-6">
           <div v-if="!items.length" class="grid min-h-56 place-items-center text-center"><div><Heart :size="31" class="mx-auto text-slate-300 dark:text-slate-600" aria-hidden="true" /><p class="mt-3 text-sm font-bold text-slate-700 dark:text-slate-200">{{ kind === 'favorites' ? '아직 저장한 번호가 없어요' : '아직 생성 기록이 없어요' }}</p><p class="mt-1 text-xs text-slate-500 dark:text-slate-400">번호를 생성하면 여기에서 다시 볼 수 있어요.</p></div></div>
-          <article v-for="item in items" :key="item.id" class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+          <article v-for="item in visible" :key="item.id" class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
             <div class="flex items-start justify-between gap-2"><span class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">{{ labelFor(item) }}</span><time class="text-[11px] text-slate-500 dark:text-slate-400" :datetime="item.createdAt">{{ dateFor(item) }}</time></div>
+            <label v-if="kind==='favorites'" class="flex items-center min-h-11 gap-2 text-sm break-all dark:text-white"><input type="checkbox" v-model="selected" :value="item.id"/>선택 {{item.pinned?'· 보호 중':''}} {{item.tag}}</label>
             <TicketResult v-if="kind === 'favorites'" :item="item" />
             <p v-else class="mt-2 whitespace-pre-line break-words text-sm font-bold leading-7 text-slate-900 dark:text-white">{{ textFor(item) }}</p>
             <details v-if="item.trace" class="my-2 break-words text-xs leading-relaxed"><summary class="cursor-pointer py-2 font-bold">생성 당시 설정</summary>{{item.trace}}</details>
@@ -57,9 +85,14 @@ function dateFor(item: StoredLottery): string {
               <button type="button" class="secondary-button" @click="emit('purchase', item)">구매 등록</button>
               <button type="button" class="secondary-button" @click="emit('load', item)"><RotateCcw :size="15" aria-hidden="true" /> 불러오기</button>
               <button type="button" class="secondary-button" @click="emit('copy', textFor(item))"><Copy :size="15" aria-hidden="true" /> 복사</button>
-              <button v-if="kind === 'favorites'" type="button" class="secondary-button text-rose-600 dark:text-rose-300" :aria-label="`${labelFor(item)} 저장 번호 삭제`" @click="emit('remove', item.id)"><Trash2 :size="15" aria-hidden="true" /> 삭제</button>
+              <button v-if="kind === 'favorites'" type="button" class="secondary-button text-rose-600 dark:text-rose-300" :aria-label="`${labelFor(item)} 저장 번호 삭제`" :disabled="item.pinned" @click="emit('remove', [item.id])"><Trash2 :size="15" aria-hidden="true" /> 삭제</button>
             </div>
           </article>
+          <div v-if="filtered.length>20" class="flex justify-between items-center dark:text-white">
+            <button :disabled="!page" class="secondary-button" @click="page--">이전</button>
+            {{page+1}} / {{Math.ceil(filtered.length/20)}}
+            <button :disabled="(page+1)*20>=filtered.length" class="secondary-button" @click="page++">다음</button>
+          </div>
         </div>
         <div v-if="items.length" class="shrink-0 border-t border-slate-100 p-4 dark:border-slate-800 sm:px-6"><button type="button" class="secondary-button w-full justify-center text-rose-600 dark:text-rose-300" @click="emit('clear')"><Trash2 :size="16" aria-hidden="true" /> {{ title }} 전체 삭제</button></div>
       </section>

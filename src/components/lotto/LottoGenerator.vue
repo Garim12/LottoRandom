@@ -88,6 +88,9 @@ function explain(numbers:number[],rules?:ReturnType<typeof strategyPlan>['rules'
   })
   return {title,detail,items}
 }
+import {useDraft} from '../../drafts'
+useDraft('lotto',{count,mode,strategy,customWeights,selection,filters,historyWindow,excludeKnown,spread,optimize,mix})
+if(simple.value)mode.value='random'
 watch(() => props.restore, (numbers) => {
   if (!numbers) return
   log.value=[]

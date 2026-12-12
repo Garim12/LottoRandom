@@ -101,6 +101,9 @@ function explain(rows:PensionTicketType[],plan:PensionOptions,part=''){
       ...[...t.number].map((d,i)=>factor((i+1)+'번째 · '+d,+d,plan.digitWeights?.[i],part==='group'||plan.fixedDigits?.[i]!=null,method.value==='random'||choice.value==='random'?'무작위':'조건 충족'))]
   }))
 }
+import {useDraft} from '../../drafts'
+useDraft('pension',{mode,method,strategy,customWeights,selection,filters,historyWindow,excludeKnown,latin,optimize,mix})
+if(simple.value)method.value='random'
 watch(() => props.restore, (item) => {
   if (!item || item.type !== 'pension') return
   delete log.value[item.mode]
@@ -142,7 +145,7 @@ function makeSpread() {
     if(latin.value&&canBalance.value){
       spread.value=latinBatch()
       explain(spread.value,plan)
-      log.value.spread={strategy:'spread',trace:'v2.2.0 / 5개 조와 각 자리 숫자 중복 없이 분산'}
+      log.value.spread={strategy:'spread',trace:'v2.3.0 / 5개 조와 각 자리 숫자 중복 없이 분산'}
       emit('rememberSpread',spread.value.map(t=>({...t})),'spread',log.value.spread.trace)
       return
     }

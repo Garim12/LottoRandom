@@ -17,7 +17,7 @@ import TicketHistory from "./TicketHistory.vue"
 import { budgetWarnings } from "../../utils/insights"
 import { ticketData,claimData,budgets,commit, damaged, entries, results, latestBook } from '../../book'
 import { native } from '../../sync'
-import { seal, openBook } from '../../utils/vault'
+import { seal, openBook, backupLimit, splitBackup, joinBackup } from '../../utils/vault'
 import MergeBook from './MergeBook.vue'
 import DigitCheck from './DigitCheck.vue'
 import ZoomPhoto from './ZoomPhoto.vue'
@@ -297,7 +297,7 @@ function correctDate(p: Purchase, event: Event) {
     message.value = '구매일을 수정했어요.'
   } catch (e) { input.value = p.date; message.value = (e as Error).message }
 }
-import {automatic,copies,progress,refreshCopies,enable,disable,recover,removeCopy} from '../../recovery'
+import {checkpoint,automatic,copies,progress,refreshCopies,enable,disable,recover,removeCopy} from '../../recovery'
 void refreshCopies()
 async function fromCopy(time:number){
   try{await restore(await recover(time))}
@@ -306,7 +306,22 @@ async function fromCopy(time:number){
 const password = ref('')
 const busy = ref(false)
 const notice = ref('')
-async function download(full=false) {
+import {exportNative} from '../../utils/exportNative'
+const savedParts=ref<number[]>([])
+const parts=shallowRef<string[]>([])
+async function exportPart(i:number){
+  if(busy.value)return
+  const part=parts.value[i]!
+  if(native){
+    busy.value=true
+    const ok=await exportNative(part)
+    busy.value=false
+    if(ok)savedParts.value.push(i)
+    else notice.value='조각 저장 취소 또는 실패 · 다시 저장하세요.'
+  }
+  else saveFile(part,'-part-'+(i+1))
+}
+async function download(full=false,split=false) {
   if (busy.value) return
   busy.value = true
   notice.value = ''
@@ -325,41 +340,68 @@ async function download(full=false) {
     const extras=full?validateExtras({settings:settingsSnapshot(),history:props.saved.history,
       device:native?deviceSettings(JSON.parse(native.status())):undefined}):undefined
     const json=await seal(JSON.stringify({...JSON.parse(latestBook()),favorites,extras}),password.value)
-    if(json.length>3000000)throw Error()
+    if(json.length>backupLimit){notice.value='백업 용량 24MB를 넘었어요.';return}
+    savedParts.value=[]
+    parts.value=split?splitBackup(json):[]
     password.value = ''
-    if (native) native.exportJson(json)
+    if(split){notice.value=parts.value.length+'개 조각을 각각 저장하고 복원할 때 함께 선택하세요.';return}
+    if (native){
+      if(!await exportNative(json))notice.value='저장 취소 또는 실패 · 다시 저장하세요.'
+    }
     else saveFile(json)
-  } catch { notice.value = '백업 실패 · 비밀번호 8자 이상과 저장된 기록을 확인해 주세요.' }
+  } catch(e) { notice.value = e instanceof Error&&e.message.includes('용량')?'암호화 전 백업 용량 18MB를 넘었어요.':'백업 실패 · 비밀번호 8자 이상과 저장된 기록을 확인해 주세요.' }
   finally { busy.value = false }
 }
-function saveFile(json: string) {
+function saveFile(json: string,suffix='') {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-  link.download = 'lucky-' + dayKST() + '.json'
+  link.download = 'lucky-' + dayKST() + suffix + '.json'
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
 async function restore(e: Event|File) {
   const input=e instanceof File?null:e.target as HTMLInputElement
-  const file=e instanceof File?e:input?.files?.[0]
+  const files=e instanceof File?[e]:Array.from(input?.files??[])
+  const file=files[0]
   if(input)input.value=''
   if (!file || busy.value || editing.value) return
   busy.value = true
   const start = entries.value
   try {
     const previous=localStorage.getItem(KEY)
+    if(previous!==null){
+      try{
+        const store=JSON.parse(previous)
+        strictFavorites(store.favorites)
+        if(store.version!==1||!Array.isArray(store.history)||store.history.length!==props.saved.history.length)throw Error()
+      }catch{notice.value='저장한 번호에서 손상된 보관함의 원본을 저장하고 초기화한 뒤 복원하세요.';return}
+    }
     const prior=settingsSnapshot()
-    if (file.size > 3000000) throw Error()
-    const book = await openBook(await file.text(), password.value)
+    const text=await joinBackup(files)
+    const book = await openBook(text, password.value)
     if (start!==entries.value || previous!==localStorage.getItem(KEY))throw Error()
     const favorites=book.favorites
     const extra=book.extras
     const device=native&&extra?.device
     const info=book.skippedSettings?'생성 이력과 설정은 읽을 수 없어 기존 값을 유지해요. 즐겨찾기는 '+favorites!.length+'개로 교체해요. 장부와 즐겨찾기만 복원할까요?':extra?'즐겨찾기, 최근 생성 이력, 프리셋, 판매점, 화면 및 예산 알림 설정도 교체하고 앱을 다시 열어요.'+
       (device?' Android 추첨·당첨·수령·업데이트 알림과 기본 위젯 설정도 바뀝니다.':''):favorites?'즐겨찾기도 '+favorites.length+'개로 교체합니다.':'기존 즐겨찾기는 유지합니다.'
-    if(!confirm('기존 장부를 백업 파일의 구매 '+book.purchases.length+'장과 월 예산으로 교체할까요? '+info+' 이 작업은 취소할 수 없어요.'))return
+    const ids=new Set(book.purchases.map(p=>p.id))
+    const existing=new Map(start.map(p=>[p.id,JSON.stringify(p)]))
+    const added=book.purchases.filter(p=>!existing.has(p.id)).length
+    const removed=start.filter(p=>!ids.has(p.id)).length
+    const changed=book.purchases.filter(p=>existing.has(p.id)&&existing.get(p.id)!==JSON.stringify(p)).length
+    const preview='구매 '+start.length+' → '+ids.size+'장 · 추가 '+added+' · 변경 '+changed+' · 삭제 '+removed+'\n'
+    if(!confirm(preview+'기존 장부를 백업 파일의 구매 '+book.purchases.length+'장과 월 예산으로 교체할까요? '+info+' 이 작업은 취소할 수 없어요.'))return
     if(start!==entries.value || previous!==localStorage.getItem(KEY))throw Error()
     if(extra&&JSON.stringify(prior)!==JSON.stringify(settingsSnapshot()))throw Error()
+    if(!damaged.value&&(start.length||previous||Object.keys(budgets.value).length||extra)){
+      if(password.value.length<8){
+        if(!confirm('이전 형식 파일이에요. 복구본 없이 교체할까요? 취소 후 비밀번호를 입력하면 현재 자료도 보관해요.'))return
+      }else{
+        await checkpoint(password.value)
+        if(start!==entries.value||previous!==localStorage.getItem(KEY)||JSON.stringify(prior)!==JSON.stringify(settingsSnapshot()))throw Error()
+      }
+    }
     if(automatic.value)disable()
     const history=extra?.history??props.saved.history
     if(favorites){
@@ -394,7 +436,7 @@ async function restore(e: Event|File) {
     password.value = ''
     filter.value = 'all'
     notice.value = book.skippedSettings?'장부와 즐겨찾기만 복원했어요. 생성 이력과 설정은 유지했어요.':favorites?'구매 기록과 월 예산, 즐겨찾기를 복원했어요.':'구매 기록과 월 예산을 복원했어요.'
-  } catch { notice.value = '복원 실패 · 비밀번호와 파일, 저장 공간, 다른 창의 변경을 확인해 주세요.' }
+  } catch { notice.value = '복원 실패 · 모든 분할 파일, 비밀번호, 저장 공간과 다른 창의 변경을 확인하세요.' }
   finally { busy.value = false }
 }
 </script>
@@ -558,10 +600,12 @@ async function restore(e: Event|File) {
     <div class="flex flex-wrap gap-2">
       <button class="secondary-button" :disabled="busy || damaged" @click="download()"><ArrowDownToLine :size="16" />암호화 백업</button>
       <button class="secondary-button" :disabled="busy||damaged" @click="download(true)">전체 암호화 백업</button>
-      <label class="secondary-button relative cursor-pointer focus-within:ring"><Upload :size="16" />복원<input type="file"  :disabled="busy || editing" accept=".json,application/json" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="restore" /></label>
+      <button class="secondary-button" :disabled="busy||damaged" @click="download(true,true)">전체 분할 백업</button>
+      <button v-for="(_,i) in parts" :key="i" class="secondary-button" :disabled="busy" @click="exportPart(i)">{{savedParts.includes(i)?'✓ ':''}}조각 {{i+1}} / {{parts.length}} 저장</button>
+      <label class="secondary-button relative cursor-pointer focus-within:ring"><Upload :size="16" />복원<input type="file" multiple :disabled="busy || editing" accept=".json,application/json" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="restore" /></label>
     </div>
     <section class="my-3 space-y-2 rounded-xl bg-slate-100 p-4 text-sm dark:bg-slate-900">
-      <h3 class="font-bold">자동 백업과 복구</h3>
+      <h3 class="font-bold">복구 센터 · 자동 백업과 복구</h3><p class="text-xs">복원 전 장부 변경 건수를 확인하세요. 현재 자료는 입력한 비밀번호로 복구본을 만들어요. 기존 장부가 손상되면 복구본이 생성되지 않아요. 큰 파일은 지원 기기에서 압축해요.</p>
       <p class="text-xs leading-5">위 비밀번호로 전체 백업을 만들고 앱 화면이 열려 있는 동안 15초마다 변경을 확인해요. 새로 열 때 다시 켜 주세요. 비밀번호는 파일에 저장하지 않아요. 이 기기의 최신 3개만 남으며 앱 삭제나 저장소 초기화에 대비해 파일도 따로 보관하세요.</p>
       <button class="secondary-button" :disabled="busy||(!automatic&&damaged)" @click="automatic?disable():(enable(password),password='')">{{automatic?'자동 백업 끄기':'자동 백업 켜기'}}</button>
       <p role="status" class="text-xs">{{progress}}</p>

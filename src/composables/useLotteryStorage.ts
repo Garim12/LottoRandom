@@ -1,5 +1,6 @@
+import {exportNative} from '../utils/exportNative'
 import { computed } from 'vue'
-import { useLocalStorage } from './useLocalStorage'
+import { shallowRef, ref, getCurrentScope, onScopeDispose } from 'vue'
 import { randomId } from '../utils/random'
 import type { LotteryStore, PensionTicket, StoredLottery } from '../types/lottery'
 
@@ -16,6 +17,7 @@ function validTicket(value: unknown): value is PensionTicket {
 function validEntry(value: unknown): value is StoredLottery {
   if (!value || typeof value !== 'object') return false
   const item = value as Record<string, unknown>
+  if(item.pinned!==undefined&&typeof item.pinned!=='boolean'||item.tag!==undefined&&(typeof item.tag!=='string'||item.tag.length>24))return false
   if(item.trace!==undefined&&(typeof item.trace!=='string'||item.trace.length>600))return false
   if (typeof item.id !== 'string' || typeof item.createdAt !== 'string') return false
   if (item.type === 'lotto') {
@@ -74,24 +76,94 @@ export function strictFavorites(value:unknown): StoredLottery[]{
   return value
 }
 export function useLotteryStorage() {
-  const store = useLocalStorage(KEY, empty(), parseLotteryStore, true)
-  const favorites = computed(() => store.value.favorites)
-  const history = computed(() => store.value.history)
-
-  function save(item: StoredLottery): boolean {
-    if (store.value.favorites.some((current) => signature(current) === signature(item))) return false
-    store.value.favorites.unshift(item)
-    store.value.favorites.splice(200)
-    return true
+  const store=shallowRef(empty()), error=ref(''), damaged=ref(false)
+  const undo=shallowRef<LotteryStore>()
+  let original:string|null=null
+  function reload(){
+    undo.value=undefined
+    try{
+      original=localStorage.getItem(KEY)
+      const obj=original===null?empty():JSON.parse(original)
+      const valid=parseLotteryStore(obj)
+      strictFavorites(obj.favorites)
+      if(obj.version!==1||!Array.isArray(obj.history)||obj.history.length!==valid.history.length)throw Error()
+      store.value=valid
+      damaged.value=false
+      error.value=''
+    }catch{
+      damaged.value=true
+      error.value='번호 보관함을 읽지 못해 원본을 보호 중이에요. 보관함에서 원본을 저장하세요.'
+    }
   }
-  function remember(item: StoredLottery): void {
-    store.value.history.unshift(item)
-    store.value.history.splice(30)
+  reload()
+  if(typeof window!=='undefined'&&getCurrentScope()){
+    const sync=(e:StorageEvent)=>{if(!e.key||e.key===KEY)reload()}
+    window.addEventListener('storage',sync)
+    onScopeDispose(()=>window.removeEventListener('storage',sync))
   }
-  function removeFavorite(id: string): void {
-    store.value.favorites = store.value.favorites.filter((item) => item.id !== id)
+  function write(next:LotteryStore,allowUndo=false){
+    if(damaged.value)return false
+    try{
+      if(original!==localStorage.getItem(KEY)){
+        reload()
+        if(!damaged.value)error.value='다른 창의 기록을 반영했어요. 다시 시도해 주세요.'
+        return false
+      }
+      const text=JSON.stringify(next)
+      localStorage.setItem(KEY,text)
+      if(localStorage.getItem(KEY)!==text)throw Error()
+      original=text
+      undo.value=allowUndo?store.value:undefined
+      store.value=next
+      error.value=''
+      return true
+    }catch{
+      error.value='저장 실패 · 저장 공간과 권한을 확인한 후 다시 시도하세요.'
+      return false
+    }
   }
-  function clearFavorites(): void { store.value.favorites = [] }
-  function clearHistory(): void { store.value.history = [] }
-  return { store, favorites, history, save, remember, removeFavorite, clearFavorites, clearHistory }
+  async function rescue(){
+    if(original===null)return
+    if(location.hostname==='appassets.androidplatform.net'){
+      const prior=original
+      error.value='파일 저장 중…'
+      const ok=await exportNative(JSON.stringify({damagedNumbers:original}))
+      if(prior===original)error.value=ok?'원본 저장 완료 · 파일을 안전한 곳에 보관하세요.':'저장 취소 또는 실패 · 원본이 유지돼요.'
+      return
+    }
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([original],{type:'application/json'}))
+    link.download='numbers-original.json'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    error.value='원본 저장을 요청했어요. 초기화하려면 저장한 파일부터 확인하세요.'
+  }
+  function resetDamaged(){
+    if(!damaged.value||original===null||!confirm('원본 파일이 안전하게 저장됐나요? 현재 보관함을 초기화할까요?'))return
+    damaged.value=false
+    if(!write(empty()))reload()
+  }
+  const favorites=computed(()=>store.value.favorites),history=computed(()=>store.value.history)
+  function save(item:StoredLottery){
+    if(damaged.value)return false
+    error.value=''
+    if(favorites.value.some(f=>signature(f)===signature(item)))return false
+    if(favorites.value.length>=200){error.value='보관함이 가득 찼어요. 기존 번호를 직접 정리해 주세요.';return false}
+    return write({...store.value,favorites:[item,...favorites.value]})
+  }
+  function remember(item:StoredLottery){
+    const before=original
+    const append=()=>write({...store.value,history:[item,...history.value].slice(0,30)})
+    if(append())return true
+    return !damaged.value&&original!==before&&!history.value.some(h=>h.id===item.id)&&append()
+  }
+  function manage(ids:string[],patch?:{tag?:string,pinned?:boolean}){
+    const selected=new Set(ids)
+    const list=favorites.value.flatMap(f=>!selected.has(f.id)?[f]:patch?[{...f,...patch}]:f.pinned?[f]:[])
+    return write({...store.value,favorites:list},true)
+  }
+  return {store,favorites,history,error,damaged,rescue,resetDamaged,reload,undo,save,remember,manage,
+    revert:()=>undo.value&&write(undo.value),
+    clearFavorites:()=>manage(favorites.value.map(f=>f.id)),
+    clearHistory:()=>write({...store.value,history:[]},true)}
 }

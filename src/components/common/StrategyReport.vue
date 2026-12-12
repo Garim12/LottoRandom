@@ -11,7 +11,7 @@ import { PENSION_STRATEGIES } from '../../utils/pensionStrategies'
 import { STRATEGIES } from '../../utils/lottoStrategies'
 import type { LotteryTab } from '../../types/lottery'
 
-const props = defineProps<{ game: LotteryTab }>()
+const props = defineProps<{ game: LotteryTab,detail:boolean }>()
 defineEmits<{ close: [] }>()
 const index = ref(14)
 const source=computed(()=>reports[props.game])
@@ -79,7 +79,7 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       </div>
       <button class="icon-button" aria-label="전략 성적 닫기" @click="$emit('close')"><X :size="19" aria-hidden="true" /></button>
     </div>
-    <p v-if="game==='pension'" class="my-2 text-xs leading-5">이 보고서는 같은 위치의 숫자 일치 개수를 비교합니다. 위 전략 진단에서는 당첨 방식에 맞춰 오른쪽 끝부터 연속으로 맞은 길이를 비교합니다.</p>
+    <p v-if="game==='pension'" class="my-2 text-xs leading-5">이 보고서는 같은 위치의 숫자 일치 개수를 비교합니다. 요약 탭의 전략 진단에서는 당첨 방식에 맞춰 오른쪽 끝부터 연속으로 맞은 길이를 비교합니다.</p>
     <form v-if="hasReplay" class="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900" @submit.prevent="apply">
       <label v-for="(_,i) in 2" :key="i">{{i?'종료 회차':'시작 회차'}}
         <input :value="i?to:from" @input="i?to=Number(($event.target as HTMLInputElement).value):from=Number(($event.target as HTMLInputElement).value)" type="number" required min="101" :max="source.end" class="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base font-bold"/>
@@ -90,6 +90,7 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       <p class="col-span-2 text-xs">101~{{source.end}}회 중에서 선택하세요. 각 추첨 직전 자료로 생성한 결과를 집계해요.</p>
     </form>
     <p v-else class="my-3 text-xs">이전 버전의 전체 성적이에요. 최신 자료를 받아오면 회차를 선택할 수 있어요.</p>
+    <template v-if="detail">
     <details class="mt-4 rounded-2xl border border-slate-300/60 p-3 text-sm">
       <summary class="cursor-pointer py-1 font-bold">장기 성적 안정성</summary>
       <p v-if="!stable[0]?.stats" class="mt-2">최소 50회 이상 선택하세요.</p>
@@ -120,9 +121,10 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
     </details>
     <WindowCheck v-if="hasReplay" :game="game" :rows="rows" :start="report.start" />
     <PresetReplay :key="game+report.start+'-'+report.end" :game="game" :start="report.start" :end="report.end"/>
+    </template>
     <p v-if="report.rounds<100" class="my-3 text-xs">100회 미만 구간은 표본이 적어 통계적 유의성을 판단하지 않아요.</p>
     <p v-else class="mt-4 border-l-4 border-emerald-500 pl-3 text-sm font-semibold leading-6">{{ summary.length ? summary.join(', ') + '의 과거 일치율이 무작위보다 유의하게 높았습니다.' : '무작위보다 일치율이 유의하게 높은 전략은 없었습니다.' }} 미래 당첨을 보장하지 않아요.</p>
-    <section class="mt-5 space-y-3 rounded-2xl bg-emerald-950 p-4 text-white tabular-nums">
+    <section v-if="!detail" class="mt-5 space-y-3 rounded-2xl bg-emerald-950 p-4 text-white tabular-nums">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="font-black">AI 전략 순위</h3>
         <select v-model="blocks" aria-label="전략 비교 구간" class="min-h-11 rounded-xl bg-emerald-900 px-3 text-xs">
