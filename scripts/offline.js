@@ -17,7 +17,7 @@ self.addEventListener('fetch', event => {
   const req = event.request
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return
   if (req.mode === 'navigate') {
-    event.respondWith(fetch(req, { cache: 'no-cache' }).catch(async () => (await caches.open(version)).match('index.html')))
+    event.respondWith(fetch(req, { cache: 'no-cache' }).catch(async () => (await caches.open(version)).match('index.html', { ignoreVary: true })))
   } else if (files.includes(req.url.slice(self.registration.scope.length))) {
     event.respondWith(caches.open(version).then(async cache => (await cache.match(req, { ignoreVary: true })) || fetch(req)))
   }

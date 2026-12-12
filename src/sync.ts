@@ -7,6 +7,9 @@ interface Android {
   tickets(text: string): void
   status(): string
   alerts(draw: boolean, wins: boolean, lotto: number, pension: number, tickets: string): void
+  lock(): void
+  delivery(time: string): void
+  design(name: string): void
   widget(): void
   update(): void
   preview(): void

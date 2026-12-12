@@ -1,0 +1,73 @@
+package io.github.garim12.lottorandom;
+
+import android.app.*;
+import android.content.*;
+import android.os.Bundle;
+import android.service.notification.StatusBarNotification;
+import java.time.*;
+import java.util.*;
+
+public final class DeliveryChecks extends Instrumentation {
+    private boolean lockTest;
+    @Override public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        lockTest = arguments != null && "true".equals(arguments.getString("lockTest"));
+        start();
+    }
+    @Override public void onStart() {
+        Bundle result = new Bundle();
+        try {
+            Context c = getTargetContext();
+            if (!c.getPackageName().endsWith(".debug")) throw new IllegalStateException("Debug only");
+            if (lockTest) {
+                RefreshJob.prefs(c).edit().putBoolean("appLock",true).commit();
+                result.putString("stream","Debug app lock enabled. Launch the activity and authenticate.\n");
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
+            NotificationManager manager = c.getSystemService(NotificationManager.class);
+            manager.cancelAll();
+            RefreshJob.schedule(c);
+            check(RefreshJob.permitted(c),"Grant POST_NOTIFICATIONS to the debug APK first");
+            SharedPreferences p = RefreshJob.prefs(c);
+            String time = LocalTime.now().plusHours(1).toString().substring(0,5);
+            p.edit().clear().putBoolean("draw",true).putBoolean("wins",true)
+                .putInt("drawlotto",1252).putInt("winslotto",1252)
+                .putString("tickets","[[\"lotto\",1253,\"061216203241\"]]").putString("time",time).commit();
+            RefreshJob.deliverCached(c,false);
+            long due = p.getLong("duedrawlotto",0);
+            check(due > System.currentTimeMillis() && p.getInt("drawlotto",0)==1252,"Premature delivery");
+            RefreshJob.deliverCached(c,false);
+            check(due==p.getLong("duedrawlotto",0) && manager.getActiveNotifications().length==0,"Retry moved the deadline");
+            RefreshJob.mirror(c,"");
+            p.edit().putLong("duedrawlotto",1).putLong("duewinslotto",1).commit();
+            RefreshJob.deliverCached(c,false);
+            check(p.getInt("drawlotto",0)>=1253 && p.getInt("winslotto",0)==1252 && p.contains("duewinslotto"),"Paused mirror advanced");
+            p.edit().putInt("drawpension",344).commit();
+            RefreshJob.deliverCached(c,false);
+            check(p.getInt("drawpension",0)==344 && p.getLong("duedrawpension",0)>System.currentTimeMillis(),"Cross-channel early delivery");
+            RefreshJob.mirror(c,"[[\"lotto\",1253,\"061216203241\"]]");
+            RefreshJob.deliverCached(c,false);
+            Thread.sleep(700);
+            check(p.getInt("winslotto",0)>=1253 && !p.contains("duewinslotto"),"Missing win");
+            Map<String,Long> before = records(manager);
+            check(before.containsKey("drawlotto") && before.containsKey("winslotto"),"Missing notifications");
+            RefreshJob.deliverCached(c,false);
+            Thread.sleep(500);
+            check(before.equals(records(manager)),"Duplicate notification");
+            result.putString("stream","PASS deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
+            finish(Activity.RESULT_OK,result);
+        } catch (Exception e) {
+            result.putString("stream","FAIL " + e);
+            finish(Activity.RESULT_CANCELED,result);
+        }
+    }
+    private static void check(boolean condition,String text) {
+        if (!condition) throw new IllegalStateException(text);
+    }
+    private static Map<String,Long> records(NotificationManager manager) {
+        Map<String,Long> result = new HashMap<>();
+        for (StatusBarNotification n : manager.getActiveNotifications()) result.put(n.getTag(),n.getPostTime());
+        return result;
+    }
+}

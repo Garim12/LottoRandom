@@ -2,6 +2,26 @@
 
 로또 6/45와 연금복권 720+ 번호를 브라우저에서 무작위로 생성하는 모바일 우선 웹앱입니다. [GitHub Pages](https://garim12.github.io/LottoRandom/)에서 사용합니다.
 
+## v1.2.0 사용 안내
+
+- 홈의 **내 주변 복권 판매점**에서 [동행복권 지도](https://www.dhlottery.co.kr/prchsplcsrch/home)를 엽니다. 위치 권한은 외부 지도에서 선택합니다. 지역 또는 역 이름을 입력하면 선택한 복권 종류와 함께 Google 지도에서 검색합니다. 판매 여부는 공식 지도와 매장에서 확인하세요.
+- **내 복권 → 구매 등록 → 영수증 사진으로 번호 읽기**에서 한 장의 사진을 선택하세요. 한글·영문 Tesseract.js 모델과 엔진은 웹에서 최초 캐시 준비 시 내려받으며 APK에는 내장합니다. 기기에서만 인식하고 회차·구매일·번호는 직접 대조한 후 저장합니다. 흐릿하거나 잘린 줄은 누락될 수 있습니다. QR 연속 스캔을 끄면 OCR로 돌아갑니다.
+- 누적 구매 성적에서 추첨 완료 건의 당첨률과 구매액 대비 세전 당첨금, 등수별 건수 및 구매가 있는 최근 여섯 달의 그래프를 확인합니다. 월별 구매액은 대기 건을 포함합니다.
+- Android 설정의 앱 잠금은 기기 인증을 사용합니다. 기기 화면 잠금이 필요하며 지문·얼굴 또는 기기 PIN 등 등록한 인증 수단을 사용합니다. 등록 정보를 제거하기 전에 앱 잠금을 꺼 주세요. 앱 잠금은 화면 접근을 제한하며 원본 장부를 별도 암호화하지 않습니다.
+- Android에서 추첨·당첨 알림은 기본적으로 결과를 확인한 즉시 보냅니다. 시간 지정 시 결과를 확인한 뒤 처음 돌아오는 기기 현지 시각에 전달합니다. 절전 모드에서는 OS가 발송을 지연할 수 있습니다. 설정에서 모든 홈 위젯에 포레스트, 크림, 밤하늘 중 한 가지 디자인을 적용합니다.
+
+### Android 알림 회귀 검사
+
+웹 빌드 후 전용 에뮬레이터에서만 아래 순서로 진행합니다. 테스트는 디버그 앱 내부 시험 데이터를 초기화하고 내장 결과를 사용해 발송 보류·재개 및 중복 방지를 확인합니다. Android 12 이하는 알림 권한 부여 단계를 생략하세요.
+
+```sh
+android/gradlew -p android assembleDebug assembleDebugAndroidTest
+adb -s EMULATOR install -r android/build/outputs/apk/debug/LottoRandom-debug.apk
+adb -s EMULATOR install -r android/build/outputs/apk/androidTest/debug/LottoRandom-debug-androidTest.apk
+adb -s EMULATOR shell pm grant io.github.garim12.lottorandom.debug android.permission.POST_NOTIFICATIONS
+adb -s EMULATOR shell am instrument -w io.github.garim12.lottorandom.debug.test/io.github.garim12.lottorandom.DeliveryChecks
+```
+
 ## 기능
 
 - 로또 1·3·5게임 생성, 개별/전체 재생성, 완전 중복 조합 방지
@@ -51,7 +71,7 @@ AI 커스텀의 자동 모드는 처음 50회는 기본값을 사용하고 이�
 ## 설치와 배포
 
 - HTTPS 웹사이트에서 홈 화면에 추가할 수 있습니다. 첫 온라인 실행에서 서비스 워커가 화면과 분석 자료를 저장합니다. 연결 시 사이트를 새로 열면 새 배포본을 받습니다.
-- Android 9 이상과 최신 Android System WebView를 권장합니다. Node 24, JDK 17, Android SDK 36과 ANDROID_HOME 설정 후 npm ci, npm run build, android/gradlew -p android testDebugUnitTest assembleRelease lintRelease 순으로 빌드합니다. android/build/outputs/apk/release의 unsigned APK를 별도로 보관하는 동일 키로 apksigner 서명해야 업데이트할 수 있습니다. 배포 시 versionCode를 올리세요.
+- Android 9 이상과 최신 Android System WebView가 필요합니다. 오래된 WebView에서 열리지 않으면 앱을 삭제하지 말고 WebView를 먼저 업데이트하세요. Node 24, JDK 17, Android SDK 36과 ANDROID_HOME 설정 후 npm ci, npm run build, android/gradlew -p android testDebugUnitTest assembleRelease lintRelease 순으로 빌드합니다. android/build/outputs/apk/release의 unsigned APK를 별도로 보관하는 동일 키로 apksigner 서명해야 업데이트할 수 있습니다. 배포 시 versionCode를 올리세요.
 - APK에는 빌드한 화면과 이력을 내장합니다. 실행, 화면 복귀(최소 5초 간격), 재연결, 활성 상태에서 15분마다 Pages의 results-v1.json을 확인합니다. 회차·시간이 후퇴하거나 전략 보고서 검증에 실패하면 이전 이력을 유지합니다. 앱 기능 변경은 새 APK 설치가 필요합니다. [최신 APK](https://github.com/Garim12/LottoRandom/releases/latest)를 내려받아 기존 설치 위에 업데이트하세요.
 - Android 설정 탭에서 추첨 결과 및 개인 당첨 알림을 따로 선택할 수 있습니다. 개인 알림을 켜면 구매한 종류·회차·번호만 앱 전용 저장소에 복제합니다. 끄면 사본을 삭제합니다. 구매 정보는 기기 밖으로 보내지 않습니다. 홈 위젯에는 공개 결과만 보입니다. 인터넷이 연결되면 JobScheduler가 약 1시간 주기로 결과를 확인합니다. 절전·강제 종료·권한 차단에 따라 늦어지거나 중단될 수 있습니다.
 - 설정에서 새 버전 확인을 누르면 GitHub 정식 릴리스를 조회합니다. 태그 vX.Y.Z와 파일 LottoRandom-vX.Y.Z.apk를 사용하세요. 다운로드 동의 후 GitHub SHA-256, 패키지명, 서명 인증서와 더 높은 버전 코드를 확인합니다. Android에서 이 출처의 앱 설치 허용과 최종 설치 확인이 필요합니다.

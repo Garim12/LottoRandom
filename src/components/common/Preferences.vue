@@ -5,7 +5,16 @@ import { damaged, ticketData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
 defineEmits<{ theme: [], book: [] }>()
-const status = ref({ draw:false, wins:false, granted:false, version:'', update:'', scheduled:false })
+const status = ref({ draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green' })
+const designs = [
+  {key:'green',label:'포레스트',color:'bg-emerald-900 text-white'},
+  {key:'paper',label:'크림',color:'bg-amber-50 text-emerald-950'},
+  {key:'night',label:'밤하늘',color:'bg-linear-to-r from-slate-950 to-violet-950 text-amber-200'},
+]
+function setTime(e: Event) {
+  const value = (e.target as HTMLInputElement).value
+  if (value) native?.delivery(value)
+}
 function refresh() {
   if (native) status.value = JSON.parse(native.status())
 }
@@ -28,10 +37,25 @@ function toggle(field: 'draw'|'wins') {
     </article>
     <template v-if="native">
       <article>
+        <button class="flex min-h-12 w-full items-center justify-between font-bold" role="switch" :aria-checked="status.locked" @click="native.lock()">생체인증 앱 잠금<span>{{ status.locked ? '켜짐' : '꺼짐' }}</span></button>
+        <p>앱을 열거나 다른 앱에서 돌아오면 지문·얼굴 또는 기기 화면 잠금으로 인증해요. 잠금을 켜면 화면 캡처를 제한하고 개인 당첨 알림 내용을 숨겨요.</p>
+      </article>
+      <article>
         <h2>추첨 알림</h2>
         <label v-for="(name,field) in {draw:'새 추첨 결과',wins:'내 구매 번호 당첨'}" :key="field" class="flex min-h-12 items-center justify-between font-bold">
           {{ name }}<input type="checkbox" class="size-6 accent-emerald-700" :checked="status[field]" @change="toggle(field)" />
         </label>
+        <fieldset class="space-y-2 rounded-2xl bg-slate-50 p-3 dark:bg-slate-900">
+          <legend class="text-sm font-bold">알림 시각</legend>
+          <div class="grid grid-cols-2 gap-2">
+            <button class="selector-mode" :class="{'selector-mode-active':!status.time}" :aria-pressed="!status.time" @click="native.delivery('')">확인 즉시</button>
+            <button class="selector-mode" :class="{'selector-mode-active':!!status.time}" :aria-pressed="!!status.time" @click="native.delivery(status.time || '09:00')">시간 지정</button>
+          </div>
+          <label v-if="status.time" class="flex flex-wrap items-center justify-between gap-2 text-sm">기기 현지 시간
+            <input class="min-h-11 rounded-xl border px-3" type="time" :value="status.time" required @change="setTime"/>
+          </label>
+          <p v-if="status.time">새 결과를 확인한 뒤 처음 돌아오는 {{ status.time }}에 모아서 알려드려요. 절전 상태에서는 늦어질 수 있어요.</p>
+        </fieldset>
         <p v-if="damaged" role="alert">구매 기록을 복원할 때까지 당첨 알림 검사를 보류해요.</p>
         <p>설정 이후 새로 반영되는 회차부터 알려드려요. 당첨 알림을 켜면 복권 종류·회차·번호를 앱 내부에 추가로 보관하고, 끄면 이 사본을 지워요.</p>
         <p v-if="!status.granted">알림 권한이 꺼져 있어요. Android 앱 설정에서 알림을 허용해 주세요.</p>
@@ -41,6 +65,15 @@ function toggle(field: 'draw'|'wins') {
         <h2>당첨 이력과 위젯</h2>
         <p>{{ status.scheduled ? '백그라운드 갱신 예약됨' : '갱신 예약 확인 필요' }} · 절전 상태와 네트워크에 따라 늦어질 수 있어요.</p>
         <p>{{ syncStatus }}</p>
+        <p>모든 행운번호 위젯에 같은 디자인이 적용돼요.</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button v-for="d in designs" :key="d.key" class="rounded-xl p-1 text-xs font-bold aria-pressed:ring-2 aria-pressed:ring-emerald-500" :aria-pressed="d.key===status.style" @click="native.design(d.key)">
+            <span class="mb-2 grid h-15 content-center gap-1 rounded-lg px-2" :class="d.color" aria-hidden="true">
+              <span class="flex gap-0.5" :class="{'justify-center':d.key==='night'}"><i v-for="n in 6" :key="n" class="size-1.5 rounded-full bg-current"></i></span>
+              <i class="block h-1 w-3/4 rounded bg-current opacity-60" :class="{'mx-auto':d.key==='night'}"></i>
+            </span>{{ d.label }}
+          </button>
+        </div>
         <button class="secondary-button mr-2" @click="native.refresh()">지금 확인</button>
         <button class="secondary-button" @click="native.widget()">홈 화면 위젯 추가</button>
       </article>

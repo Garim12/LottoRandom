@@ -45,3 +45,5 @@ android/local.properties
 *.apk
 *.idsig
 .playwright-cli/
+
+/public/ocr/

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
+import StoreMap from './StoreMap.vue'
 import { ChevronLeft, ChevronRight, Clock3, Dices, ScanLine, CalendarDays } from 'lucide-vue-next'
 import { budgets, commit, damaged, entries, results } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
@@ -93,8 +94,9 @@ const details = computed(() => events.value.map.get(selected.value))
       </section>
       <div class="mt-4 grid grid-cols-2 gap-3">
         <button class="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="$emit('generate')"><Dices :size="20" />번호 생성</button>
-        <button class="secondary-button justify-center rounded-2xl text-base" @click="$emit('scan')"><ScanLine :size="20" />QR 등록</button>
+        <button class="secondary-button justify-center rounded-2xl text-base" @click="$emit('scan')"><ScanLine :size="20" />QR · 사진 등록</button>
       </div>
+      <StoreMap />
       <p v-if="syncStatus" class="mt-2 text-center text-xs text-slate-500 dark:text-slate-300">{{ syncStatus }}</p>
     </div>
     <section class="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-700 dark:bg-slate-800">

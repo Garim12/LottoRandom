@@ -26,6 +26,7 @@ public final class MainActivity extends Activity {
     private static final int CAMERA = 1, FILE = 2, EXPORT = 3;
     private WebView web;
     private Updater updater;
+    private AppLock appLock;
     private long last;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs,key) -> {
         if ("snapshot".equals(key)) syncComplete();
@@ -55,6 +56,9 @@ public final class MainActivity extends Activity {
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(0xff064e3b);
         root.addView(web);
+        android.widget.Button unlock = new android.widget.Button(this);
+        root.addView(unlock,new android.widget.FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        appLock = new AppLock(this,web,unlock);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -72,7 +76,8 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri uri = req.getUrl();
                 if (req.isForMainFrame() && HOME.equals(uri.buildUpon().fragment(null).build().toString())) return false;
-                if (req.isForMainFrame() && "https".equals(uri.getScheme()) && "www.dhlottery.co.kr".equals(uri.getHost())) {
+                if (req.isForMainFrame() && "https".equals(uri.getScheme()) && ("www.dhlottery.co.kr".equals(uri.getHost()) ||
+                    ("www.google.com".equals(uri.getHost()) && "/maps/search/".equals(uri.getPath())))) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
                     catch (android.content.ActivityNotFoundException ignored) { notifyUser("브라우저를 찾지 못했어요."); }
                 }
@@ -83,15 +88,16 @@ public final class MainActivity extends Activity {
                 if (!req.isForMainFrame() && DATA.equals(url)) return null;
                 if (url.startsWith(ORIGIN + "/LottoRandom/")) {
                     String path = url.substring(ORIGIN.length() + 1);
-                    if (path.matches("LottoRandom/(assets/)?[a-zA-Z0-9_.-]+")) {
+                    if (path.matches("LottoRandom/((assets|ocr)/)?[a-zA-Z0-9_.-]+")) {
                         String type = path.endsWith(".js") ? "application/javascript" :
                                 path.endsWith(".css") ? "text/css" : path.endsWith(".html") ? "text/html" :
+                                path.endsWith(".traineddata") ? "application/octet-stream" :
                                 path.endsWith(".png") ? "image/png" : "application/manifest+json";
                         try {
-                            WebResourceResponse res = new WebResourceResponse(type, "UTF-8", getAssets().open(path));
+                            WebResourceResponse res = new WebResourceResponse(type, path.endsWith(".traineddata") ? null : "UTF-8", getAssets().open(path));
                             res.setResponseHeaders(Collections.singletonMap("Content-Security-Policy",
-                                    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-                                    "connect-src " + DATA + "; frame-src 'none'; object-src 'none'; base-uri 'none'"));
+                                    "default-src 'self'; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+                                    "connect-src 'self' " + DATA + "; frame-src 'none'; object-src 'none'; base-uri 'none'"));
                             return res;
                         } catch (IOException ignored) { }
                     }
@@ -134,6 +140,7 @@ public final class MainActivity extends Activity {
     @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed() { handleBack(); }
     private void handleBack() {
+        if (appLock.hidden()) { moveTaskToBack(true); return; }
         web.evaluateJavascript("window.dispatchEvent(new Event('lucky-back', {cancelable:true}))", result -> {
             if (!"false".equals(result) && !isFinishing()) moveTaskToBack(true);
         });
@@ -158,10 +165,24 @@ public final class MainActivity extends Activity {
             SharedPreferences p = RefreshJob.prefs(MainActivity.this);
             try {
                 return new JSONObject().put("draw",p.getBoolean("draw",false)).put("wins",p.getBoolean("wins",false))
+                    .put("locked",appLock.enabled()).put("time",p.getString("time",""))
+                    .put("style",p.getString("style","green"))
                     .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
                     .put("scheduled",getSystemService(JobScheduler.class).getPendingJob(RefreshJob.ID) != null)
                     .put("update",updater.status).put("sync",RefreshJob.sync).toString();
             } catch (JSONException e) { throw new IllegalStateException(e); }
+        }
+        @JavascriptInterface public void lock() { runOnUiThread(appLock::toggle); }
+        @JavascriptInterface public void delivery(String value) {
+            if (!Delivery.valid(value)) return;
+            RefreshJob.setTime(getApplicationContext(),value);
+            runOnUiThread(MainActivity.this::changed);
+        }
+        @JavascriptInterface public void design(String style) {
+            if (!"green".equals(style) && !"paper".equals(style) && !"night".equals(style)) return;
+            RefreshJob.prefs(MainActivity.this).edit().putString("style",style).apply();
+            DrawWidget.update(getApplicationContext());
+            runOnUiThread(MainActivity.this::changed);
         }
         @JavascriptInterface public void tickets(String text) { RefreshJob.mirror(MainActivity.this,text); }
         @JavascriptInterface public void alerts(boolean draw, boolean wins, int lotto, int pension, String tickets) {
@@ -216,6 +237,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == AppLock.CREDENTIAL) appLock.credentialResult(result == RESULT_OK);
         if (code == 5) updater.resumeInstall();
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri != null && !"content".equals(uri.getScheme())) uri = null;
@@ -248,11 +270,13 @@ public final class MainActivity extends Activity {
             }).start();
         }
     }
-    @Override protected void onPause() { web.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); changed(); }
+    @Override protected void onStop() { appLock.stop(); super.onStop(); }
+    @Override protected void onPause() { appLock.pause(); web.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); appLock.resume(); web.onResume(); changed(); }
     @Override protected void onDestroy() {
         if (picker != null) picker.onReceiveValue(null);
         RefreshJob.prefs(this).unregisterOnSharedPreferenceChangeListener(listener);
+        appLock.close();
         web.destroy();
         super.onDestroy();
     }
