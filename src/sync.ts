@@ -1,6 +1,9 @@
 import { histories, reports, syncStatus, validateSnapshot } from './utils/histories'
 
 interface Android {
+  shareImage(data:string):void
+  budgetAlert(month:string,level:number):void
+  budgetPermission():void
   takeDraw():string
   claimRows(data:string):void
   claimAlerts(on:boolean,data:string):void

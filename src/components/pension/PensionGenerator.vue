@@ -5,11 +5,15 @@ import PensionTicket from './PensionTicket.vue'
 import PensionSet from './PensionSet.vue'
 import PensionStrategies from './PensionStrategies.vue'
 import { defaultPensionFilters, PENSION_POSITIONS, formatPension, generatePensionDigits, generatePensionNumber, generatePensionSet, generatePensionSpread, regenerateGroup } from '../../utils/pension'
-import { pensionStrategyPlan, summarizePensionHistory, trainPensionModel } from '../../utils/pensionStrategies'
+import { PENSION_STRATEGIES, pensionStrategyPlan, summarizePensionHistory, trainPensionModel } from '../../utils/pensionStrategies'
 import { DEFAULT_STRATEGY_WEIGHTS, type StrategyId, type StrategyWeights } from '../../utils/lottoStrategies'
 import { histories } from '../../utils/histories'
 import type { PensionOptions, PensionSet as PensionSetType, PensionTicket as PensionTicketType, StoredLottery } from '../../types/lottery'
 
+import StrategyPresets from '../common/StrategyPresets.vue'
+import SelectionReasons from '../common/SelectionReasons.vue'
+import {factor,type Reason,type Preset} from '../../utils/personal'
+import {choices} from '../../utils/ledger'
 import Diversity from '../common/Diversity.vue'
 import { entries } from '../../book'
 import { nextDraw } from '../../utils/results'
@@ -38,6 +42,13 @@ const mode = ref<'single' | 'set' | 'spread'>('single')
 const method = ref<'random' | 'filtered' | 'strategies'>('random')
 const filters = ref(defaultPensionFilters())
 const strategy = ref<StrategyId>('random')
+const editor=ref(0)
+function applyPreset(p:Preset){
+  editor.value++
+  strategy.value=p.strategy
+  historyWindow.value=p.period
+  customWeights.value={...p.weights}
+}
 const historyWindow = ref(100)
 const customWeights = ref<StrategyWeights>({ ...DEFAULT_STRATEGY_WEIGHTS })
 const draws = computed(() => historyWindow.value ? histories.pension.draws.slice(-historyWindow.value) : histories.pension.draws)
@@ -59,8 +70,20 @@ const spread = ref<PensionTicketType[]>([])
 const current = computed(() => mode.value === 'single' ? ticket.value !== null : mode.value === 'set' ? set.value !== null : spread.value.length === 5)
 const modeLabel = computed(() => ({ single: '낱장 번호', set: '5개조 세트', spread: '분산 5장' })[mode.value])
 
+const reasons=ref<Record<typeof mode.value,Reason[]>>({single:[],set:[],spread:[]})
+function explain(rows:PensionTicketType[],plan:PensionOptions,part=''){
+  const title=choices.find(c=>c.id===choice.value)!.name
+  const detail=choice.value==='custom'?'학습·출현·미출현·수열을 '+Object.values(customWeights.value).join(' / ')+' 비율로 반영했어요.':method.value==='strategies'?PENSION_STRATEGIES.find(s=>s.id===strategy.value)!.description:
+    method.value==='filtered'?'설정한 자리별 조건과 숫자 구성을 적용했어요.':'각 자리의 허용 숫자에서 무작위로 뽑았어요.'
+  reasons.value[mode.value]=rows.map(t=>({
+    title,detail:detail+(mode.value==='spread'?' 끝자리가 모두 달라요.':mode.value==='set'?' 모든 조가 같은 번호를 사용해요.':''),
+    items:[factor(t.group+'조',t.group-1,plan.groupWeights,mode.value==='set'||!!plan.group||part==='digits'),
+      ...[...t.number].map((d,i)=>factor((i+1)+'번째 · '+d,+d,plan.digitWeights?.[i],part==='group'||plan.fixedDigits?.[i]!=null,method.value==='random'||choice.value==='random'?'무작위':'조건 충족'))]
+  }))
+}
 watch(() => props.restore, (item) => {
   if (!item || item.type !== 'pension') return
+  reasons.value[item.mode]=[]
   if (item.mode === 'single') {
     mode.value = 'single'
     ticket.value = { ...item.ticket }
@@ -75,19 +98,25 @@ watch(() => props.restore, (item) => {
 
 function makeSingle() {
   safely(() => {
-    ticket.value = generatePensionNumber(options())
+    const plan=options()
+    ticket.value = generatePensionNumber(plan)
+    explain([ticket.value],plan)
     emit('rememberSingle', { ...ticket.value }, choice.value)
   })
 }
 function makeSet() {
   safely(() => {
-    set.value = generatePensionSet(options())
+    const plan=options()
+    set.value = generatePensionSet(plan)
+    explain(set.value.tickets,plan)
     emit('rememberSet', set.value.number, choice.value)
   })
 }
 function makeSpread() {
   safely(() => {
-    spread.value = generatePensionSpread(options())
+    const plan=options()
+    spread.value = generatePensionSpread(plan)
+    explain(spread.value,plan)
     emit('rememberSpread', spread.value.map((ticket) => ({ ...ticket })), choice.value)
   })
 }
@@ -100,14 +129,18 @@ function generate() {
 function changeGroup() {
   if (!ticket.value) return
   safely(() => {
-    ticket.value = regenerateGroup(ticket.value!, options())
+    const plan=options()
+    ticket.value = regenerateGroup(ticket.value!,plan)
+    explain([ticket.value],plan,'group')
     emit('rememberSingle', { ...ticket.value }, choice.value)
   })
 }
 function changeDigits() {
   if (!ticket.value) return
   safely(() => {
-    ticket.value = { ...ticket.value!, number: generatePensionDigits({...options(),group:ticket.value!.group}) }
+    const plan=options()
+    ticket.value = { ...ticket.value!, number: generatePensionDigits({...plan,group:ticket.value!.group}) }
+    explain([ticket.value],plan,'digits')
     emit('rememberSingle', { ...ticket.value }, choice.value)
   })
 }
@@ -162,7 +195,8 @@ function saveCurrent() {
               <p class="mt-2 text-xs leading-5 text-violet-100">조를 제외한 6자리 기준 · 구간 0–2 / 3–5 / 6–9 · 0은 짝수입니다.</p>
               <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="count-button text-xs" @click="filters = { sumMin: 18, sumMax: 36, oddCount: 3, maxRepeat: 2, minRanges: 3 }">균형 조건 예시</button><button type="button" class="count-button text-xs" @click="filters = defaultPensionFilters()">조합 조건 초기화</button></div>
             </fieldset>
-            <PensionStrategies v-if="method === 'strategies'" v-model:strategy="strategy" v-model:window="historyWindow" v-model:weights="customWeights" :draws="draws" :stats="stats" :model="model" />
+            <StrategyPresets v-if="method==='strategies'" game="pension" :current="{strategy,period:historyWindow,weights:customWeights}" @apply="applyPreset"/>
+          <PensionStrategies :key="editor" v-if="method === 'strategies'" v-model:strategy="strategy" v-model:window="historyWindow" v-model:weights="customWeights" :draws="draws" :stats="stats" :model="model" />
             <p class="mt-3 text-xs leading-5 text-violet-100">전략·조건은 다음 생성과 재생성부터 적용됩니다. 부분 재생성은 선택한 부분만 바꿉니다. 당첨 확률을 높이는 기능은 아닙니다.</p>
             <label class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" v-model="excludeKnown" class="size-5"/>저장한 번호 · 최근 생성 기록 · 이번 회차 구매와 중복 제외</label>
             <p v-if="excludeKnown && selection.fixedDigits.every(n=>n!==null)" class="mt-1 text-xs">여섯 자리를 모두 고정해도 이미 사용한 조는 제외돼요. 같은 번호와 조를 다시 만들려면 중복 제외를 꺼 주세요.</p>
@@ -180,6 +214,7 @@ function saveCurrent() {
         </div>
         <p v-if="showAnalysis" class="px-1 text-xs leading-5 text-slate-500 dark:text-slate-400">현재 6자리 번호의 구성을 계산합니다. 합계의 이론 평균은 27이며 예측 점수가 아닙니다. 세트는 같은 번호의 분석을 한 번 표시합니다.</p>
         <div v-if="current" class="space-y-4">
+          <SelectionReasons :rows="reasons[mode]"/>
           <Diversity game="pension" :codes="(mode==='single'?[ticket!]:mode==='set'?set!.tickets:spread).map(pensionCode)"/>
           <PensionTicket v-if="mode === 'single' && ticket" :ticket="ticket" :analysis="showAnalysis" />
           <PensionSet v-if="mode === 'set' && set" :set="set" :analysis="showAnalysis" />

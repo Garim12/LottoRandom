@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch,shallowRef,onUnmounted } from 'vue'
 import { ArrowDownToLine, Upload, Trash2, TicketCheck, Plus, X } from 'lucide-vue-next'
 import type { LotteryTab, StoredLottery } from '../../types/lottery'
 import { nextDraw, pensionTickets } from '../../utils/results'
@@ -8,6 +8,7 @@ import { randomId } from '../../utils/random'
 import { latestPurchaseDay, assess, choices, totals, breakdown, dayKST, parseCode, parseQR, formatCode, type Purchase, type Strategy } from '../../utils/ledger'
 import MatchedNumbers from './MatchedNumbers.vue'
 import Claims from './Claims.vue'
+import {editMany} from '../../utils/personal'
 import {findPurchases,revise,batchCodes} from '../../utils/studio'
 import TicketHistory from "./TicketHistory.vue"
 import { budgetWarnings } from "../../utils/insights"
@@ -26,24 +27,73 @@ const reader=ref<InstanceType<typeof ReceiptReader>>()
 const live=ref(false)
 const uploading=ref(false)
 async function recognize(video:HTMLVideoElement,current:()=>boolean) {
+  discardPhotos()
   await reader.value?.read(video,current)
 }
 const scanner = ref<InstanceType<typeof QrScanner>>()
 const continuous = ref(false)
-type Slip={game:LotteryTab,round:number,date:string,text:string,source:string}
+type Slip={preview?:string,game:LotteryTab,round:number,date:string,text:string,source:string}
 const queue=ref<Slip[]>([])
 const original=ref<Purchase>()
 const query=ref('')
+const previews=ref<string[]>([])
+const preview=ref('')
+const expanded=ref('')
+function discardPhotos(){
+  previews.value.forEach(url=>URL.revokeObjectURL(url))
+  previews.value=[]
+  preview.value=''
+  expanded.value=''
+}
+function photos(files:File[]){
+  discardPhotos()
+  previews.value=files.map(file=>URL.createObjectURL(file))
+  if(files.length===1)preview.value=previews.value[0]!
+}
+onUnmounted(discardPhotos)
+const selected=ref<string[]>([])
+const patchDate=ref(''),patchCost=ref<number|''>(''),patchStrategy=ref<Strategy|''>('')
+const undo=shallowRef<{before:Purchase[],after:Purchase[]}>()
+const feedback=ref('')
+function clearSelection(){
+  selected.value=[]
+  patchDate.value=''
+  patchCost.value=''
+  patchStrategy.value=''
+}
+watch(entries,()=>{clearSelection();undo.value=undefined;feedback.value=''}, {flush:'sync'})
+function changeMany(remove:boolean){
+  try{
+    const before=entries.value
+    const ids=new Set(selected.value)
+    const next=editMany(before,ids,remove?null:{
+      ...(patchDate.value?{date:patchDate.value}:{}),
+      ...(patchCost.value!==''?{cost:patchCost.value}:{}),
+      ...(patchStrategy.value?{strategy:patchStrategy.value}:{}),
+    })
+    if(!confirm('선택한 '+ids.size+'장'+(remove?'을 삭제':'의 내용을 수정')+'할까요?'))return
+    if(!record(next))return
+    undo.value={before,after:entries.value}
+    feedback.value=ids.size+'장 '+(remove?'삭제':'수정')+' 완료'
+  }catch(e){feedback.value=(e as Error).message}
+}
+function revert(){
+  try{
+    if(!undo.value||undo.value.after!==entries.value)return
+    if(record(undo.value.before))feedback.value='이전 구매 기록으로 복원했어요.'
+  }catch(e){feedback.value=(e as Error).message}
+}
 function batch(items:(ReturnType<typeof receipt>|null)[]) {
   if(!editing.value || continuous.value || original.value) return
-  if(lines.value.trim() && !confirm('입력 중인 번호를 사진 묶음으로 교체할까요?')) return
+  if(lines.value.trim() && !confirm('입력 중인 번호를 사진 묶음으로 교체할까요?')) {discardPhotos();return}
   lines.value=''
   continuous.value=true
   queue.value=items.map((v,i)=>({
-    source:'사진 '+(i+1)+(v?'':' · 인식 실패, 직접 입력하거나 빼세요'),
+    preview:previews.value[i],source:'사진 '+(i+1)+(v?'':' · 인식 실패, 직접 입력하거나 빼세요'),
     game:v?.game??kind.value, round:v?.round??0,
     date:v?.date||'',text:v?.codes.map(code=>formatCode(v.game,code)).join('\n')??'',
   }))
+  expanded.value=previews.value[0]??''
   strategy.value='manual'
   message.value='사진 '+items.length+'장 · 회차, 게임 수, 구매일, 번호를 모두 확인하세요. 빈칸은 직접 입력하세요.'
 }
@@ -63,6 +113,7 @@ function editRow(p:Purchase) {
   window.scrollTo({top:0})
 }
 function clearForm() {
+  discardPhotos()
   original.value=undefined
   lines.value=''
   queue.value=[]
@@ -105,12 +156,13 @@ const stats = computed(() => breakdown(checked.value, by.value))
 const peak=computed(()=>Math.max(1,...stats.value.map(s=>Math.abs(s.net))))
 const limit = ref(15)
 const found=computed(()=>findPurchases(checked.value,query.value))
+watch([filter,query,editing],clearSelection)
 watch([filter,query],()=>limit.value=15)
 const money = (n: number) => n.toLocaleString('ko-KR') + '원'
 function readPhoto(data: ReturnType<typeof receipt>) {
   if (!editing.value || continuous.value) return
   scanner.value?.closeCamera()
-  if (lines.value.trim() && !confirm('입력 중인 내용을 인식한 번호로 교체할까요?')) return
+  if (lines.value.trim() && !confirm('입력 중인 내용을 인식한 번호로 교체할까요?')) {discardPhotos();return}
   kind.value = data.game
   round.value = data.round
   date.value = data.date
@@ -131,7 +183,7 @@ function scan(data: ReturnType<typeof parseQR>) {
     return
   }
   scanner.value?.closeCamera()
-  if (lines.value.trim() && !confirm('입력 중인 번호를 스캔한 번호로 바꿀까요?')) return
+  if (lines.value.trim() && !confirm('입력 중인 번호를 스캔한 번호로 바꿀까요?')) {discardPhotos();return}
   kind.value = data.game
   round.value = data.round
   date.value = latestPurchaseDay(data.game, data.round)
@@ -272,8 +324,8 @@ async function restore(e: Event) {
       <h2 v-if="original" class="font-black">구매 기록 수정 · 한 장</h2>
       <template v-else>
       <label class="flex items-center gap-3"><input v-model="continuous" :disabled="uploading || !!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR 연속 스캔 · {{ queue.length }}개 담음</label>
-      <QrScanner v-show="!uploading" ref="scanner" :recognize="recognize" @live="live=$event" :continuous="continuous" @scan="scan" />
-      <ReceiptReader @batch="batch" ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" v-if="!continuous" @read="readPhoto" @qr="scan" />
+      <QrScanner v-show="!uploading" ref="scanner" :recognize="recognize" @live="live=$event" :continuous="continuous" @scan="data=>{discardPhotos();scan(data)}" />
+      <ReceiptReader @photos="photos" @batch="batch" ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" v-if="!continuous" @read="readPhoto" @qr="scan" />
       </template>
       <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
       <template v-if="continuous">
@@ -281,6 +333,10 @@ async function restore(e: Event) {
         <div v-for="(t, i) in queue" :key="i" class="border-t pt-2 text-sm">
           <button class="float-right icon-button" type="button" aria-label="묶음 빼기" @click="queue.splice(i,1)"><X /></button>
           <b>{{t.source}}</b>
+          <div v-if="t.preview" class="my-2">
+            <button type="button" class="secondary-button" :aria-expanded="expanded===t.preview" @click="expanded=expanded===t.preview?'':t.preview">{{expanded===t.preview?'원본 닫기':'원본과 대조'}}</button>
+            <div v-if="expanded===t.preview" class="mt-2 max-h-64 overflow-auto"><img :src="t.preview" loading="lazy" decoding="async" class="w-full" :alt="t.source+' 원본'"/></div>
+          </div>
           <div class="clear-both grid grid-cols-2 gap-2">
             <label>복권 종류<select v-model="t.game"><option value="lotto">로또</option><option value="pension">연금복권</option></select></label>
             <label>회차<input v-model.number="t.round" type="number" min="1" :max="nextDraw(t.game,Date.now()).round" required/></label>
@@ -294,6 +350,10 @@ async function restore(e: Event) {
         <label>복권 종류<select v-model="kind" @change="round = suggested(); lines = ''"><option value="lotto">로또 6/45</option><option value="pension">연금복권 720+</option></select></label>
         <label>구매 회차<input v-model.number="round" type="number" required min="1" :max="suggested()" /></label>
       </div>
+      <details v-if="preview" open>
+        <summary class="cursor-pointer text-sm font-bold">원본과 대조 · 번호를 확인하고 수정하세요</summary>
+        <div class="max-h-72 overflow-auto"><img decoding="async" :src="preview" class="w-full" alt="구매 용지 원본"/></div>
+      </details>
       <label class="block">구매 번호 · 한 줄에 한 장씩 최대 5장
         <textarea v-model="lines" required rows="2" maxlength="180" :placeholder="kind === 'lotto' ? '예) 1 7 12 23 31 45' : '예) 2조 001234'"></textarea>
       </label>
@@ -357,8 +417,26 @@ async function restore(e: Event) {
       <p class="my-2 text-xs leading-5">초록은 로또 본번호 또는 연금 끝자리 연속 일치, 보라는 조 일치, 노랑은 보너스예요. 당첨 등수는 아래 판정을 확인하세요.</p>
       <input v-model="query" type="search" aria-label="구매 내역 검색" class="my-2 min-h-11 w-full rounded-xl border px-3 text-sm" placeholder="회차, 번호, 구매일 또는 전략 검색"/>
       <p v-if="query" role="status" class="text-xs">검색 결과 {{found.length}}장 · 위 통계는 검색 전 기준이에요.</p>
+      <div v-if="!editing&&!busy" class="batch-form my-2 space-y-2 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <strong>선택 {{selected.length}}장</strong>
+          <button v-if="found.length" class="secondary-button" @click="selected.length===found.length?clearSelection():selected=found.map(p=>p.id)">{{selected.length===found.length?'선택 해제':'검색 결과 전체 선택 ('+found.length+')'}}</button>
+        </div>
+        <template v-if="selected.length">
+          <p class="text-xs">비워 둔 항목은 그대로 유지해요. 다음 변경이나 화면 이동 전까지 실행 취소할 수 있어요.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <label>구매일<input v-model="patchDate" aria-label="일괄 구매일" type="date" :max="dayKST()"/></label>
+            <label>장당 금액<input v-model.number="patchCost" aria-label="일괄 금액" type="number" min="1" max="1000000"/></label>
+          </div>
+          <select v-model="patchStrategy" aria-label="일괄 전략"><option value="">전략 유지</option><option v-for="s in choices" :key="s.id" :value="s.id">{{s.name}}</option></select>
+          <div class="flex justify-between"><button class="secondary-button" @click="changeMany(false)">일괄 수정</button><button class="font-bold text-rose-700 dark:text-rose-300" @click="changeMany(true)">선택 삭제</button></div>
+        </template>
+        <p role="status">{{feedback}}</p>
+        <button v-if="undo" class="secondary-button" @click="revert">실행 취소</button>
+      </div>
       <article v-for="p in found.slice(0, limit)" :key="p.id" class="mt-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs dark:border-slate-700">
         <div class="space-y-1">
+          <label v-if="!editing&&!busy" class="flex min-h-10 items-center gap-2 font-bold"><input v-model="selected" type="checkbox" class="size-5" :value="p.id"/>이 기록 선택</label>
           <p>{{ p.date }} · {{ p.game === 'lotto' ? '로또' : '연금' }} {{ p.round }}회 · {{ money(p.cost) }}</p>
           <MatchedNumbers :item="p"/>
           <label v-if="p.date > latestPurchaseDay(p.game, p.round)" class="block text-amber-700 dark:text-amber-300">구매일 수정 필요
@@ -392,6 +470,6 @@ async function restore(e: Event) {
 <style scoped>
 @reference "../../style.css";
 .book-card { @apply rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-700 dark:bg-slate-800; }
-form label { @apply min-w-0 text-xs font-semibold; }
-form input:not([type=file],[type=checkbox]), form textarea, form select { @apply mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 p-2 text-base font-medium dark:border-slate-600 dark:bg-slate-900; }
+form label, .batch-form label { @apply min-w-0 text-xs font-semibold; }
+form input:not([type=file],[type=checkbox]), form textarea, form select, .batch-form select, .batch-form input { @apply mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 p-2 text-base font-medium dark:border-slate-600 dark:bg-slate-900; }
 </style>
