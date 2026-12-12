@@ -8,8 +8,9 @@ import { damaged, ticketData, claimData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
 defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [] }>()
-const status = ref({ channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string}[] })
+const status = ref({ channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,layout?:string}[] })
 const changes={
+  '2.0.0':'이달의 내 복권, 전략 조합과 과적합 점검, 히트맵, 중복 최소화, 연간 리포트와 PDF, 연속 인식, 공유 디자인, 위젯 배치와 자동 백업',
   '1.9.0':'장기 안정성, 프리셋 동시 비교, 조합별 분석과 구매 전 검사, 지출 전망, 수령 기한 달력, OCR 신뢰도, 알림 검색과 개별 설정, 위젯 색상, 전체 백업',
   '1.8.0':'전략 순위 및 비교 그래프, 프리셋 백테스트, 역대 당첨 조회, 통합 백업, 복권별 지출, 원근 보정, 알림 및 위젯 보관함, 테마와 오프라인 관리',
   '1.7.0':'전략 프리셋, 번호 선택 이유, 유사도 비교, 예산 알림, 사진 원본 대조와 인식 개선, 구매 일괄 수정·삭제와 실행 취소, 결과 이미지 공유, Android 위젯 뽑기, 홈과 다크 모드 개선, 업데이트 내역',
@@ -65,8 +66,8 @@ const contrast=()=> {
     </article>
     <article>
       <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='1.9.0'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='1.9.0'?'· 현재 버전':''}}</summary>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.0.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.0.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>
@@ -123,6 +124,13 @@ const contrast=()=> {
         <button class="secondary-button" @click="native.design(color)">{{status.style===color?'✓ 적용된 기본 색상':'기본 위젯에 색상 적용'}}</button>
         <div v-for="w in status.widgets" :key="w.id" class="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
           위젯 #{{ w.id }}
+          <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 배치 '+w.id" :value="w.layout||'both'" @change="native?.widgetLayout(w.id,($event.target as HTMLSelectElement).value)">
+            <option v-for="(label,k) in {both:'모두 · 왼쪽','both-center':'모두 · 가운데',lotto:'로또만 · 왼쪽','lotto-center':'로또만 · 가운데',pension:'연금만 · 왼쪽','pension-center':'연금만 · 가운데'}" :key="k" :value="k">{{label}}</option>
+          </select>
+          <div class="w-full rounded-xl bg-slate-900 p-3 text-xs leading-6 text-white" :class="{'text-center':w.layout?.endsWith('-center')}">
+            <div v-if="!w.layout?.startsWith('pension')">로또 {{widgetText('lotto')}}</div>
+            <div v-if="!w.layout?.startsWith('lotto')">연금 {{widgetText('pension')}}</div>
+          </div>
           <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 디자인 '+w.id" :value="w.style" @change="native?.widgetStyle(w.id,($event.target as HTMLSelectElement).value)">
             <option value="">기본 디자인</option>
             <option v-if="w.style.startsWith('#') && w.style!==color" :value="w.style">{{w.style}}</option>

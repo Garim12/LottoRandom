@@ -24,7 +24,7 @@ export function replay({draws,preset,start,end}:Request,progress?:(n:number)=>vo
     const past=draws.slice(period?Math.max(0,i-period):0,i)
     if('numbers' in actual){
       const history=past as LottoDraw[]
-      const plan=strategyPlan(strategy,summarizeHistory(history),model?trainLottoModel(history):null,weights)
+      const plan=strategyPlan(strategy,summarizeHistory(history),model?trainLottoModel(history):null,weights,preset.mix)
       for(let j=0;j<samples;j++){
         const ticket=generateLottoGames(1,undefined,false,plan.filters,plan.rules,rng)[0]!
         const result=lottoResult(ticket,actual)
@@ -33,7 +33,7 @@ export function replay({draws,preset,start,end}:Request,progress?:(n:number)=>vo
       }
     }else{
       const history=past as PensionDraw[]
-      const plan=pensionStrategyPlan(strategy,summarizePensionHistory(history),model?trainPensionModel(history):null,weights)
+      const plan=pensionStrategyPlan(strategy,summarizePensionHistory(history),model?trainPensionModel(history):null,weights,preset.mix)
       for(let j=0;j<samples;j++){
         const result=pensionResult(generatePensionNumber(plan,rng),actual)
         ranks[result.rank]!++

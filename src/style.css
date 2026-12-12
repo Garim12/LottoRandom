@@ -3,13 +3,25 @@
 
 :root { font-family: Inter, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
 html { scroll-behavior: smooth; }
-body { min-width: 280px; margin: 0; background: #f5f7f4; }
+body { min-width: 280px; margin: 0; background: #f1f5fa; }
 html.dark { color-scheme:dark; }
 html.dark body { background: #0b1220; }
 html.dark input::placeholder { color:#94a3b8; }
 html.dark summary:focus-visible { outline: 2px solid #5eead4; outline-offset:2px; }
 html.dark input[type=date] { color-scheme:dark; }
-button { cursor: pointer; }
+button { cursor: pointer; touch-action:manipulation; }
+body { letter-spacing:-.018em; font-variant-numeric:tabular-nums; word-break:keep-all; overflow-wrap:anywhere }
+h1,h2,h3 { letter-spacing:-.04em }
+#top > header { padding-block:14px }
+main > nav[aria-label="주요 기능"] { box-shadow:0 -5px 24px #1028440a }
+main > nav button[aria-current] { font-weight:800 }
+main > nav button[aria-current] span { background:#0b7169; color:white }
+main :is(section,details).rounded-3xl { border-radius:20px; box-shadow:0 3px 15px #10284409 }
+main details > summary { min-height:44px; align-content:center }
+main details[open] > summary { font-weight:800 }
+main button:active:not(:disabled){filter:brightness(.93)}
+@media(min-width: 768px){main > nav[aria-label="주요 기능"]{margin:auto;max-width:610px;bottom:10px;border-radius:24px;box-shadow:0 6px 40px #10284424}}
+@media(max-width:359px){#top > main,#top > header{padding-inline:10px}#top > header nav{gap:0}#top > header img{width:30px;height:30px}}
 button:disabled { cursor: not-allowed; opacity: .46; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #10b981; outline-offset: 3px; }
 

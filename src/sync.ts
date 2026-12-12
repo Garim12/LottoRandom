@@ -11,6 +11,8 @@ interface Android {
   claimRows(data:string):void
   claimAlerts(on:boolean,data:string):void
   widgetSize(id:number,size:string):void
+  exportPdf(data:string):void
+  widgetLayout(id:number,layout:string):void
   exportExcel(data: string): void
   widgetStyle(id:number, style:string): void
   exportJson(text: string): void

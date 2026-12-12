@@ -6,6 +6,9 @@ import type { LottoDraw } from '../../utils/lottoHistory'
 
 const strategy = defineModel<StrategyId>('strategy', { required: true })
 const window = defineModel<number>('window', { required: true })
+import MixEditor from '../common/MixEditor.vue'
+import type {Mix} from '../../utils/mix'
+const mix=defineModel<Mix>('mix')
 const weights = defineModel<StrategyWeights>('weights', { required: true })
 defineProps<{ draws: readonly LottoDraw[]; stats: ReturnType<typeof summarizeHistory>; model: ReturnType<typeof trainLottoModel> | null }>()
 const selected = computed(() => STRATEGIES.find((item) => item.id === strategy.value)!)
@@ -32,7 +35,8 @@ const selected = computed(() => STRATEGIES.find((item) => item.id === strategy.v
       <a href="https://www.dhlottery.co.kr/lt645/result" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">동행복권 원본</a>
       보너스 번호는 분석에서 제외합니다.
     </p>
-    <StrategyWeightsEditor v-if="strategy === 'custom'" v-model="weights" />
+    <MixEditor v-if="strategy==='custom'" v-model="mix"/>
+    <StrategyWeightsEditor v-if="strategy === 'custom' && !mix" v-model="weights" />
     <div v-if="strategy === 'adaptive'" class="mt-3 rounded-xl bg-black/15 p-3 text-xs leading-5">
       <p class="font-bold">현재 반영 비율 · 균등 / 베이지안 / 최근</p>
       <div v-for="(s, i) in [stats.series]" :key="i">

@@ -2,11 +2,12 @@ import { breakdown, choices, formatCode, totals, type Checked } from './ledger'
 import { personalStats } from './receipt'
 
 export function monthlyReport(rows: Checked[], month: string) {
-  const selected = rows.filter(p=>p.date.slice(0,7)===month)
-  const previous = new Date(month+'-01T00:00:00Z')
-  previous.setUTCMonth(previous.getUTCMonth()-1)
-  const prior = previous.toISOString().slice(0,7)
-  const before = rows.filter(p=>p.date.slice(0,7)===prior)
+  const annual=month.length===4
+  const selected = rows.filter(p=>p.date.startsWith(month))
+  const previous = new Date(month+(annual?'-01':'')+'-01T00:00:00Z')
+  previous.setUTCMonth(previous.getUTCMonth()-(annual?12:1))
+  const prior = previous.toISOString().slice(0,month.length)
+  const before = rows.filter(p=>p.date.startsWith(prior))
   const stats = totals(selected)
   return {
     ...stats, ...personalStats(selected),

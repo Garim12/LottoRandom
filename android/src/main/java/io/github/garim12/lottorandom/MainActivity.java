@@ -332,19 +332,25 @@ public final class MainActivity extends Activity {
             });
         }
         // Never persist a plain spreadsheet in the backup cache.
-        @JavascriptInterface public void exportExcel(String data) {
+        @JavascriptInterface public void exportExcel(String data) { exportDocument(data,false); }
+        @JavascriptInterface public void exportPdf(String data) { exportDocument(data,true); }
+        @JavascriptInterface public void widgetLayout(int id,String layout) {
+            DrawWidget.setLayout(getApplicationContext(),id,layout);
+            runOnUiThread(MainActivity.this::changed);
+        }
+        private void exportDocument(String data,boolean pdf) {
             runOnUiThread(() -> {
                 if (isFinishing()) return;
-                if (workbook != null) { notifyUser("진행 중인 엑셀 저장을 먼저 마쳐 주세요."); return; }
+                if (workbook != null) { notifyUser("진행 중인 파일 저장을 먼저 마쳐 주세요."); return; }
                 try {
                     if (data==null || data.length()>8000000) throw new IllegalArgumentException();
                     workbook = android.util.Base64.decode(data,android.util.Base64.DEFAULT);
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                        .putExtra(Intent.EXTRA_TITLE,"행운번호-구매내역.xlsx"),EXCEL);
+                        .setType(pdf?"application/pdf":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                        .putExtra(Intent.EXTRA_TITLE,pdf?"행운번호-리포트.pdf":"행운번호-구매내역.xlsx"),EXCEL);
                 } catch (RuntimeException e) {
                     workbook = null;
-                    notifyUser("엑셀 파일을 준비하지 못했어요.");
+                    notifyUser("파일을 준비하지 못했어요.");
                 }
             });
         }
@@ -416,10 +422,10 @@ public final class MainActivity extends Activity {
                     if (out==null) throw new IOException();
                     out.write(bytes);
                 } catch (IOException | RuntimeException e) {
-                    runOnUiThread(() -> notifyUser("엑셀 저장 실패"));
+                    runOnUiThread(() -> notifyUser("파일 저장 실패"));
                     return;
                 }
-                runOnUiThread(() -> notifyUser("엑셀 파일을 저장했어요."));
+                runOnUiThread(() -> notifyUser("파일을 저장했어요."));
             }).start();
         }
         if (code == EXPORT) {

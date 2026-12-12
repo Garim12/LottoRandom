@@ -7,6 +7,9 @@ import { PENSION_POSITIONS } from '../../utils/pension'
 import type { PensionDraw } from '../../utils/pensionHistory'
 const strategy = defineModel<StrategyId>('strategy', { required: true })
 const window = defineModel<number>('window', { required: true })
+import MixEditor from '../common/MixEditor.vue'
+import type {Mix} from '../../utils/mix'
+const mix=defineModel<Mix>('mix')
 const weights = defineModel<StrategyWeights>('weights', { required: true })
 defineProps<{ draws: readonly PensionDraw[]; stats: ReturnType<typeof summarizePensionHistory>; model: ReturnType<typeof trainPensionModel> | null }>()
 const selected = computed(() => PENSION_STRATEGIES.find((item) => item.id === strategy.value)!)
@@ -23,7 +26,8 @@ const position = ref(1)
     <p id="pension-strategy-help" class="mt-3 text-sm leading-6">{{ selected.description }}</p>
     <p class="mt-2 text-xs leading-5 text-violet-100">데이터 기준: {{ draws[0]!.round }}~{{ draws[draws.length - 1]!.round }}회 · {{ draws.length }}회 · 마지막 추첨 {{ draws[draws.length - 1]!.date }}.
       <a href="https://www.dhlottery.co.kr/pt720/result" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">동행복권 원본</a>의 1등 조·번호만 분석하며 보너스 번호는 제외합니다. 매일 08:17·22:17, 추첨일 21:43과 다음 날 05:43에 갱신을 예약합니다(한국 시간). 실행은 지연될 수 있어요. 공식 사이트 점검 중에는 기존 이력을 유지합니다. 갱신 후 페이지를 새로고침해 주세요.</p>
-    <StrategyWeightsEditor v-if="strategy === 'custom'" v-model="weights" pension />
+    <MixEditor v-if="strategy==='custom'" v-model="mix"/>
+    <StrategyWeightsEditor v-if="strategy === 'custom' && !mix" v-model="weights" pension />
     <div v-if="strategy === 'adaptive'" class="mt-3 rounded-xl bg-black/15 p-3 text-xs leading-5">
       <p class="font-bold">현재 반영 비율 · 균등 / 베이지안 / 최근</p>
       <div v-for="(s, i) in stats.series" :key="i">

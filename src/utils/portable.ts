@@ -3,7 +3,7 @@ import {readPresets} from './personal'
 import {parseLotteryStore} from '../composables/useLotteryStorage'
 import type {StoredLottery} from '../types/lottery'
 
-const keys=['theme','home:v1','home-color','auto:lotto','auto:pension','budget-alerts','shops:v1','presets:lotto','presets:pension']
+const keys=['home-filter','theme','home:v1','home-color','auto:lotto','auto:pension','budget-alerts','shops:v1','presets:lotto','presets:pension']
 export type Settings=Record<string,string|null>
 export type Device={channels:number,claims:boolean,updates:boolean,time:string,style:string}
 export type Extras={settings:Settings,history:StoredLottery[],device?:Device}
@@ -20,7 +20,7 @@ export function deviceSettings(s:Device):Device{
 }
 export function validateExtras(data:Extras):Extras{
   const {history,device}=data
-  const settings={...data.settings}
+  const settings:Settings={'home-filter':null,...data.settings}
   if(!settings||Object.keys(settings).length!==keys.length||!Array.isArray(history)||history.length>30||
     parseLotteryStore({version:1,favorites:[],history}).history.length!==history.length)invalid()
   for(const key of keys){
@@ -39,6 +39,8 @@ export function validateExtras(data:Extras):Extras{
       if(!Array.isArray(item?.order)||!Array.isArray(item.hidden)||
         ![...item.order,...item.hidden].every(k=>typeof k==='string'))invalid()
       settings[key]=JSON.stringify(homeSettings(item))
+    }else if(key==='home-filter'){
+      if(!['all','lotto','pension'].includes(item))invalid()
     }else if(key==='home-color'){
       if(!['blue','green','plum','rose'].includes(item))invalid()
     }else if(key==='shops:v1'){

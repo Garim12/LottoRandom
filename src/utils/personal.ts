@@ -2,11 +2,12 @@ import { STRATEGIES, type StrategyId,type StrategyWeights } from './lottoStrateg
 import { latestPurchaseDay,type Purchase,type Strategy } from './ledger'
 import type { LotteryTab } from '../types/lottery'
 
-export type Preset={name:string,strategy:StrategyId,period:number,weights:StrategyWeights}
+import {validMix,type Mix} from './mix'
+export type Preset={mix?:Mix,name:string,strategy:StrategyId,period:number,weights:StrategyWeights}
 export function readPresets(rows:unknown):Preset[] {
   if(!Array.isArray(rows))return []
   return rows.filter(v=>v && typeof v.name==='string' && v.name.trim() && v.name.length<=24 &&
-    STRATEGIES.some(s=>s.id===v.strategy) && [0,100,300].includes(v.period) &&
+    (v.mix===undefined || (v.strategy==='custom'&&validMix(v.mix))) && STRATEGIES.some(s=>s.id===v.strategy) && [0,100,300].includes(v.period) &&
     ['ml','frequency','gap','fibonacci'].every(k=>typeof v.weights?.[k]==='number' &&
       v.weights[k]>=0 && v.weights[k]<=10 && Number.isInteger(v.weights[k]*2))).slice(0,20)
 }

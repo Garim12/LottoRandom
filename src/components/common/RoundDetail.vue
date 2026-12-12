@@ -27,6 +27,20 @@ function show(n:number) {
 }
 const draw=computed(()=>history.value.draws[round.value-1]!)
 const purchases=computed(()=>results.value.filter(p=>p.game===game.value && p.round===round.value))
+import {profile} from '../../utils/analysis'
+import {totals} from '../../utils/ledger'
+import {lottoResult,pensionResult} from '../../utils/results'
+const analysis=computed(()=>{
+  const d=draw.value
+  const metrics=profile(game.value,'numbers' in d?d.numbers.map(n=>String(n).padStart(2,'0')).join(''):d.group+d.number)
+  const hits=Array<number>(7).fill(0)
+  for(const p of purchases.value){
+    const n='numbers' in d?lottoResult(p.code.match(/../g)!.map(Number),d).matches:
+      pensionResult({group:Number(p.code[0]),number:p.code.slice(1)},d).suffix
+    hits[n]!++
+  }
+  return {...metrics,...totals(purchases.value),hits}
+})
 const prizes=computed(()=>'numbers' in draw.value?draw.value.prizes??[]:pensionPrizes.slice(1))
 </script>
 <template>
@@ -60,6 +74,15 @@ const prizes=computed(()=>'numbers' in draw.value?draw.value.prizes??[]:pensionP
         </p>
       </div>
       <b class="block">내 구매 {{purchases.length}}장 · 당첨 {{purchases.filter(p=>p.rank).length}}장</b>
+      <div class="space-y-2 rounded-xl bg-slate-100 p-3 text-xs dark:bg-slate-900">
+        <b>당첨번호 분석 · {{game==='lotto'?'보너스 제외':'조 제외'}}</b>
+        <p>합계 {{analysis.sum}} · 홀수 {{analysis.odd}}개 · 짝수 {{6-analysis.odd}}개 · 서로 다른 끝자리 {{analysis.distinct}}개</p>
+        <template v-if="purchases.length">
+          <p>구매 {{analysis.cost.toLocaleString()}}원 · 확인된 세전 당첨금 {{analysis.prize.toLocaleString()}}원</p>
+          <b class="block">{{game==='lotto'?'본번호 일치':'1등 번호 끝자리부터 연속 일치'}}</b>
+          <div v-for="(n,i) in analysis.hits" :key="i" class="flex items-center gap-2">{{i}}개 <div class="flex-1"><div class="h-2 rounded bg-teal-500" :style="{width:100*n/purchases.length+'%'}"></div></div>{{n}}장</div>
+        </template>
+      </div>
       <div v-for="p in purchases.slice(0,count)" :key="p.id">
         <MatchedNumbers :item="p"/>{{p.rank===8?'보너스':p.rank?p.rank+'등':'미당첨'}}
       </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {stability} from '../../utils/analysis'
 import PresetReplay from './PresetReplay.vue'
-import { sliceReport } from '../../utils/ranges'
+import { holdout, sliceReport } from '../../utils/ranges'
 import { computed, ref, watch } from 'vue'
 import { windowMean } from '../../utils/insights'
 import { X } from 'lucide-vue-next'
@@ -57,6 +57,7 @@ const comparison=computed(()=>{
 const stable=computed(()=>rows.value.map(r=>({name:r.name,stats:stability(r.trend,report.value.rounds)})).sort((a,b)=>(a.stats?.deviation??0)-(b.stats?.deviation??0)))
 const chosen = computed(() => rows.value[index.value]!)
 const base = computed(() => rows.value[0]!)
+const split=computed(()=>holdout(report.value))
 const total = computed(() => report.value.rounds * report.value.samples)
 const rate = (mean: number) => (mean / 6 * 100).toFixed(2) + '%'
 const signed = (n: number) => (n > 0 ? '+' : '') + n.toFixed(3)
@@ -100,6 +101,20 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
           </template>
         </div>
       </template>
+    </details>
+    <details class="my-4 rounded-2xl border border-slate-300/40 p-4 text-xs">
+      <summary class="cursor-pointer text-sm font-bold">과적합 점검 · 무작위와 비교</summary>
+      <template v-if="split">
+        <p class="my-3 leading-5">앞 {{report.start}}~{{split.cut}}회 성적으로 순위를 정하고 뒤 {{split.cut+1}}~{{report.end}}회에서 다시 비교했어요. 각 기간에 무작위보다 한 장당 평균 몇 개 더 맞혔는지 보여 줘요.</p>
+        <table class="w-full text-right tabular-nums"><thead><tr><th class="text-left">전략</th><th>앞 구간</th><th>뒤 구간</th><th>검증</th></tr></thead>
+          <tbody><tr v-for="r in split.scores" :key="r.id" class="border-t border-slate-400/20">
+            <th class="py-2 text-left">{{rows.find(x=>x.id===r.id)?.name}}</th><td>{{signed(r.early)}}</td><td>{{signed(r.late)}}</td>
+            <td :class="{'font-bold text-amber-800 dark:text-amber-300':r.warning==='우위 사라짐'}">{{r.warning}}</td>
+          </tr></tbody>
+        </table>
+        <p class="mt-3 leading-5">앞에서만 좋았다면 과거 표본에 맞춰졌거나 우연일 수 있어요. 뒤 구간 100회 이상부터 보정 구간으로 우위·열세를 표시해요. 구간을 반복 선택하면 결과가 편향될 수 있고 미래 당첨을 예측하지 않아요.</p>
+      </template>
+      <p v-else class="mt-2">회차별 자료가 있는 150회 이상을 선택해 주세요.</p>
     </details>
     <PresetReplay :key="game+report.start+'-'+report.end" :game="game" :start="report.start" :end="report.end"/>
     <p v-if="report.rounds<100" class="my-3 text-xs">100회 미만 구간은 표본이 적어 통계적 유의성을 판단하지 않아요.</p>

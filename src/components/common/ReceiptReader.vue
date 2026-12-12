@@ -4,7 +4,7 @@ import { ScanText } from 'lucide-vue-next'
 import { prepare } from '../../utils/photo'
 import { parseQR } from '../../utils/ledger'
 import { combineReadings, receipt } from '../../utils/receipt'
-const props=defineProps<{live:boolean}>()
+const props=defineProps<{live:boolean,continuous?:boolean}>()
 type Reading=ReturnType<typeof receipt>
 const emit = defineEmits<{ photos:[files:File[]], batch:[items:(Reading|null)[]], stop:[], uploading:[value:boolean], read: [data: ReturnType<typeof receipt>], qr:[data:ReturnType<typeof parseQR>] }>()
 const rotate=ref(0)
@@ -162,6 +162,7 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
 </script>
 <template>
   <div class="space-y-2">
+    <template v-if="!continuous">
     <label class="flex min-h-10 items-center gap-2 text-sm"><input v-model="auto" type="checkbox" class="size-5 accent-emerald-700" :disabled="working || live" />QR 우선 인식 · 용지 테두리와 원근 자동 보정</label>
     <label class="flex items-center justify-between gap-2">사진 회전
       <select v-model="rotate" :disabled="working || live" class="max-w-44">
@@ -172,6 +173,7 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
       <ScanText :size="18" />{{ working ? '기기에서 읽는 중… '+progress : '영수증 사진 읽기 · 최대 10장' }}
       <input type="file" multiple accept="image/jpeg,image/png,image/webp" :disabled="working || live" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="upload" />
     </label>
-    <p class="text-xs leading-5" role="status">{{ correction }} {{ error || '어두운 바닥에 용지 한 장을 펴고 회차와 번호를 함께 찍어 주세요. 잘리면 보정을 끄고 다시 시도하세요.' }}</p>
+    </template>
+    <p v-if="!continuous||live||error" class="text-xs leading-5" role="status">{{ correction }} {{ error || '어두운 바닥에 용지 한 장을 펴고 회차와 번호를 함께 찍어 주세요. 잘리면 보정을 끄고 다시 시도하세요.' }}</p>
   </div>
 </template>

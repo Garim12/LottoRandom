@@ -42,12 +42,22 @@ it('round-trips encrypted preferences and excludes unapproved keys',async()=>{
   expect((await openBook(text,'sample-190')).extras).toEqual(extras)
   await expect(openBook(text,'wrong-pass')).rejects.toThrow()
 })
+it('handles the optional dashboard filter on old and new backups',()=>{
+  const map=storage()
+  map.set('lotto-random:home-filter','"pension"')
+  const settings=settingsSnapshot()
+  expect(validateExtras({history:[],settings}).settings['home-filter']).toBe('"pension"')
+  settings['home-filter']='"other"'
+  expect(()=>validateExtras({history:[],settings})).toThrow()
+  delete settings['home-filter']
+  expect(validateExtras({history:[],settings}).settings['home-filter']).toBeNull()
+})
 it('normalizes an older home layout without changing the active settings',()=>{
   storage()
   const settings=settingsSnapshot()
   settings['home:v1']=JSON.stringify({order:['tax','draws','actions','check','rounds','stores'],hidden:['tax']})
   const restored=validateExtras({settings,history:[]})
-  expect(JSON.parse(restored.settings['home:v1']!)).toEqual({order:['tax','draws','actions','check','rounds','stores','calendar'],hidden:['tax']})
+  expect(JSON.parse(restored.settings['home:v1']!)).toEqual({order:['tax','draws','actions','check','rounds','stores','mine','calendar'],hidden:['tax']})
   expect(settings['home:v1']).not.toContain('calendar')
 })
 it('offers a partial restore only for valid records and favorites',async()=>{
