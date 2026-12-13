@@ -19,7 +19,7 @@ import { entries } from '../../book'
 import { nextDraw } from '../../utils/results'
 import { savedCodes,pensionCode } from '../../utils/studio'
 import type { Strategy } from '../../utils/ledger'
-const props = defineProps<{ saved?:StoredLottery[],restore: StoredLottery | null }>()
+const props = defineProps<{ saved?:StoredLottery[],startup?:boolean,restore: StoredLottery | null }>()
 const excludeKnown=ref(true)
 function blocked() {
   const round=nextDraw('pension',Date.now()).round
@@ -102,20 +102,18 @@ function explain(rows:PensionTicketType[],plan:PensionOptions,part=''){
   }))
 }
 import {useDraft} from '../../drafts'
-useDraft('pension',{mode,method,strategy,customWeights,selection,filters,historyWindow,excludeKnown,latin,optimize,mix})
+const restoredDraft=useDraft('pension',{mode,method,strategy,customWeights,selection,filters,historyWindow,excludeKnown,latin,optimize,mix})
 if(simple.value)method.value='random'
 watch(() => props.restore, (item) => {
   if (!item || item.type !== 'pension') return
+  if(!props.startup||!restoredDraft)mode.value=item.mode
   delete log.value[item.mode]
   reasons.value[item.mode]=[]
   if (item.mode === 'single') {
-    mode.value = 'single'
     ticket.value = { ...item.ticket }
   } else if (item.mode === 'set') {
-    mode.value = 'set'
     set.value = { number: item.number, tickets: Array.from({ length: 5 }, (_, index) => ({ group: index + 1, number: item.number })) }
   } else {
-    mode.value = 'spread'
     spread.value = item.tickets.map((ticket) => ({ ...ticket }))
   }
 }, { immediate: true })

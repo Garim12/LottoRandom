@@ -33,5 +33,7 @@ export function evaluationPdf(rows:Summary[],label:string,pension:boolean){
   line('전략당 '+rows[0]!.size.toLocaleString()+'장 · 차이는 같은 회차의 무작위 대비 한 장 평균입니다.',58,1480,1080)
   line(pension?'끝자리는 오른쪽부터 연속 일치한 길이이며, 보너스는 당첨 장수에 포함합니다.':'일치 개수는 보너스 번호를 제외한 본 번호 기준입니다.',58,1540,1080)
   line('시험 번호 성적입니다. 미래 당첨 가능성을 나타내지 않습니다.',58,1600,1080)
-  return pagePdf(Uint8Array.from(atob(canvas.toDataURL('image/jpeg',.94).split(',')[1]!),c=>c.charCodeAt(0)),1190,1684)
+  const image=canvas.toDataURL('image/jpeg',.94)
+  if(!image.startsWith('data:image/jpeg;base64,/9j/'))throw Error('JPEG 변환 실패')
+  return pagePdf(Uint8Array.from(atob(image.split(',')[1]!),c=>c.charCodeAt(0)),1190,1684)
 }

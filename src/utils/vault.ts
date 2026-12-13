@@ -65,7 +65,7 @@ export async function seal(text: string, pass: string) {
   const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await derive(pass, salt), compressed?await transform(raw,true):raw)
   return JSON.stringify({ version: compressed?3:2, salt: encode(salt), iv: encode(iv), body: encode(new Uint8Array(body)) })
 }
-export async function openBook(text: string, pass: string):Promise<Book & {favorites?:StoredLottery[],extras?:Extras,skippedSettings?:boolean}> {
+export async function openBook(text: string, pass: string):Promise<Book & {favorites?:StoredLottery[],extras?:Extras,missingSettings?:string[],skippedSettings?:boolean}> {
   const obj = JSON.parse(text)
   if (obj.version === 1) return parseBook(text)
   if ((obj.version !== 2 && obj.version !== 3) || ![obj.salt, obj.iv, obj.body].every(v => typeof v === 'string')) throw Error()
@@ -77,7 +77,11 @@ export async function openBook(text: string, pass: string):Promise<Book & {favor
   const data=JSON.parse(decoded)
   if('extras' in data){
     const favorites=strictFavorites(data.favorites)
-    try{return {...book,favorites,extras:validateExtras(data.extras)}}
+    try{
+      const extras=validateExtras(data.extras)
+      const missingSettings=Object.keys(extras.settings).filter(k=>!Object.prototype.hasOwnProperty.call(data.extras.settings,k))
+      return {...book,favorites,extras,...(missingSettings.length?{missingSettings}:{})}
+    }
     catch{return {...book,favorites,skippedSettings:true}}
   }
   if(!('favorites' in data))return book
