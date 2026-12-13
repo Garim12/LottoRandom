@@ -8,7 +8,23 @@ const book = ref(empty())
 export const damaged = ref(false)
 export const entries = computed(() => book.value.purchases)
 export const budgets = computed(() => book.value.budgets)
-export const results = computed(() => entries.value.map(assess))
+import {histories} from './utils/histories'
+const calculated=new Map<string,{input:string,draw:unknown,row:ReturnType<typeof assess>}>()
+export const results=computed(()=>{
+  const alive=new Set<string>()
+  const rows=entries.value.map(p=>{
+    alive.add(p.id)
+    const draw=histories[p.game].draws[p.round-1]
+    const cached=calculated.get(p.id)
+    const input=JSON.stringify(p)
+    if(cached&&cached.draw===draw&&cached.input===input)return cached.row
+    const row=assess(p)
+    calculated.set(p.id,{input,draw,row})
+    return row
+  })
+  for(const id of calculated.keys())if(!alive.has(id))calculated.delete(id)
+  return rows
+})
 let original: string | null
 export const ticketData = () => notificationTickets(entries.value, damaged.value)
 export const claimData=()=>damaged.value?'':JSON.stringify(entries.value.filter(p=>!p.claimed).map(p=>[p.game,p.round,p.code,p.claimBy??'']))

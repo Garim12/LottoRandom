@@ -69,6 +69,8 @@ const events = computed(() => {
   }
   let spent = 0
   for (const p of results.value) {
+    const wonOn=p.rank?histories[p.game].draws[p.round-1]?.date:undefined
+    if(!p.date.startsWith(month.value)&&!wonOn?.startsWith(month.value))continue
     const title = (p.game === 'lotto' ? '로또 ' : '연금 ') + p.round + '회 · ' + formatCode(p.game,p.code)
     date(p.date).bought.push(title + ' · ' + money(p.cost))
     if (p.date.startsWith(month.value)) spent += p.cost

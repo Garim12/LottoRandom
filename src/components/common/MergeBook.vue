@@ -3,7 +3,7 @@ import {ref,shallowRef,computed,watch,onUnmounted} from 'vue'
 import {entries,latestBook,commit} from '../../book'
 import {KEY} from '../../composables/useLotteryStorage'
 import {checkpoint,disable} from '../../recovery'
-import {openBook,parseBook} from '../../utils/vault'
+import {openBook,parseBook,joinBackup} from '../../utils/vault'
 import {settingsSnapshot,restoreSettings} from '../../utils/portable'
 import {conflicts,mergeRows,mergePresets,mergeSaved,type Resolve} from '../../utils/merge'
 import {formatCode,type Purchase} from '../../utils/ledger'
@@ -24,7 +24,7 @@ function snapshot(){
   return JSON.stringify([latestBook(),localStorage.getItem(KEY),settingsSnapshot()])
 }
 async function read(e:Event){
-  const input=e.target as HTMLInputElement,file=input.files?.[0]
+  const input=e.target as HTMLInputElement,files=Array.from(input.files??[]),file=files[0]
   input.value=''
   if(!file||props.disabled||busy.value)return
   source.value=undefined
@@ -32,9 +32,8 @@ async function read(e:Event){
   if(props.password.length<8){message.value='복구본을 위한 비밀번호를 위에 8자 이상 입력하세요.';return}
   busy.value=true
   try{
-    if(file.size>3000000)throw Error()
     original=snapshot()
-    const text=await file.text()
+    const text=await joinBackup(files)
     confirmation.value=''
     legacy.value=JSON.parse(text).version===1
     const data=await openBook(text,props.password)
@@ -104,7 +103,7 @@ async function apply(){
   <details class="lab">
     <summary>백업 선택 병합</summary>
     <p>위 비밀번호로 병합 직전 복구본을 저장해요. Android 기기 설정은 유지해요. 구매 ID가 다르면 같은 번호도 각각 보관해요.</p>
-    <input class="w-full py-2" aria-label="병합할 백업" type="file" accept=".json,application/json" :disabled="disabled||busy" @change="read">
+    <input class="w-full py-2" aria-label="병합할 백업" type="file" multiple accept=".json,application/json" :disabled="disabled||busy" @change="read">
     <fieldset v-if="source" :disabled="disabled||busy" class="min-w-0 space-y-2">
       <legend>백업 구매 {{source.purchases.length}}장 · 충돌 {{duplicates.length}}건</legend>
       <label v-if="legacy" class="block">병합 전 복구본 비밀번호 확인

@@ -9,9 +9,25 @@ const props=defineProps<{game:LotteryTab,current:Omit<Preset,'name'>}>()
 const emit=defineEmits<{apply:[value:Preset]}>()
 const key='lotto-random:presets:'+props.game
 const name=ref(''),notice=ref(''),rows=ref<Preset[]>([])
-try {rows.value=readPresets(JSON.parse(localStorage.getItem(key)??'[]'))} catch {notice.value='프리셋을 불러올 수 없어요.'}
+let raw:string|null=null,invalid=false
+function load(){
+  try{
+    raw=localStorage.getItem(key)
+    const data=JSON.parse(raw??'[]')
+    rows.value=readPresets(data)
+    invalid=!Array.isArray(data)||rows.value.length!==data.length
+  }catch{invalid=true}
+  if(invalid)notice.value='프리셋 원본을 보호 중이에요. 백업을 확인하세요.'
+}
+load()
 function write(next:Preset[]){
-  try{localStorage.setItem(key,JSON.stringify(next));rows.value=next;name.value='';notice.value='이 기기에 저장했어요.'}
+  if(invalid)return
+  try{
+    if(localStorage.getItem(key)!==raw){load();notice.value='다른 창의 변경을 반영했어요. 다시 선택하세요.';return}
+    const text=JSON.stringify(next)
+    localStorage.setItem(key,text)
+    if(localStorage.getItem(key)!==text)throw Error()
+    raw=text;rows.value=next;name.value='';notice.value='이 기기에 저장했어요.'}
   catch{notice.value='저장 공간을 확인하세요.'}
 }
 function save(){

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, useId, watch } from 'vue'
+import { ref, computed, onMounted, useId, watch } from 'vue'
 import { BrainCircuit, TrendingUp, Clock3, Hash, RotateCcw } from 'lucide-vue-next'
 import { reports } from '../../utils/histories'
 import { useLocalStorage } from '../../composables/useLocalStorage'
@@ -14,6 +14,12 @@ function applyAutomatic() {
 }
 onMounted(applyAutomatic)
 watch([automatic, () => reports[game]], applyAutomatic)
+const previous=ref('')
+function quick(n:readonly number[]){
+  previous.value=summary.value
+  automatic.value=false
+  weights.value={ml:n[0]!,frequency:n[1]!,gap:n[2]!,fibonacci:n[3]!}
+}
 const id = useId()
 const items = [
   { key: 'ml', label: '학습 패턴', icon: BrainCircuit, help: '과거 데이터를 학습한 결과를 반영해요.' },
@@ -43,7 +49,11 @@ const groupSummary = computed(() => {
         <RotateCcw :size="14" aria-hidden="true" /> 기본 비율로
       </button>
     </div>
-    <p class="text-xs leading-5 text-slate-600 dark:text-slate-300">어떤 기준을 더 참고할까요?</p>
+    <p class="text-xs leading-5 text-slate-600 dark:text-slate-300">어떤 기준을 더 참고할까요? 비율은 번호 선택에 참고하는 정도예요.</p>
+    <div class="flex flex-wrap gap-1 my-2">
+      <button type="button" class="secondary-button" v-for="(n,label) in {'균형':[4,2,2,0],'학습 중심':[6,1,1,0],'빈도 중심':[2,5,1,0],'미출현 중심':[2,1,5,0],'수열 포함':[2,2,2,2]}" :key="label" @click="quick(n)">{{label}}</button>
+    </div>
+    <p class="text-xs" v-if="previous" role="status">변경 전 {{previous}}<br>현재 {{summary}}</p>
 
     <label class="mt-3 flex cursor-pointer items-start gap-2 text-sm font-bold">
       <input v-model="automatic" type="checkbox" class="mt-0.5 size-4 accent-emerald-700" />

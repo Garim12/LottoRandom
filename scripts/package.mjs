@@ -14,6 +14,11 @@ const files = ['index.html', 'icon-192.png', 'icon-512.png', 'app.webmanifest',
   ...(await readdir('dist/assets')).map(f => 'assets/' + f)]
 const template = await readFile('scripts/offline.js', 'utf8')
 const hash = createHash('sha256').update(template)
-for (const f of files) hash.update(await readFile('dist/' + f))
+const assetHashes={}
+for (const f of files) {
+  const data=await readFile('dist/'+f)
+  hash.update(data)
+  if(f.startsWith('ocr/'))assetHashes[f]=createHash('sha256').update(data).digest('hex')
+}
 await writeFile('dist/sw.js', 'const version = "lucky-' + hash.digest('hex').slice(0, 16) +
-  '", files = ' + JSON.stringify(files) + '\n' + template)
+  '", files = ' + JSON.stringify(files) + ', assetHashes = '+JSON.stringify(assetHashes)+'\n' + template)

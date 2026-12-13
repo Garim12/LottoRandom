@@ -50,7 +50,7 @@ export interface PensionSet {
   tickets: PensionTicket[]
 }
 
-export type StoredLottery = { trace?:string; strategy?: import('../utils/ledger').Strategy } & (
+export type StoredLottery = { pinned?:boolean; tag?:string; trace?:string; strategy?: import('../utils/ledger').Strategy } & (
   | { id: string; type: 'lotto'; createdAt: string; numbers: number[] }
   | { id: string; type: 'pension'; createdAt: string; mode: 'single'; ticket: PensionTicket }
   | { id: string; type: 'pension'; createdAt: string; mode: 'set'; number: string }
