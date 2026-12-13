@@ -47,3 +47,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   @keyframes ball-appear { from { opacity: .25; transform: translateY(5px) scale(.9); } to { opacity: 1; transform: translateY(0) scale(1); } }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+.lab { @apply my-3 min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-3 text-sm leading-relaxed text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100; overflow-wrap:anywhere; }
+.lab summary { @apply cursor-pointer py-2 font-bold text-emerald-800 dark:text-emerald-200; }
+.lab summary::marker { color:#0d9488 }
+.lab select { @apply min-h-11 min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900; }
+.lab table { @apply w-full text-left text-xs tabular-nums; }
+.lab th,.lab td { @apply border-b border-slate-200 px-1 py-2 dark:border-slate-700; }
+.lab th { @apply bg-slate-50 font-semibold dark:bg-slate-800; }
+.lab :focus-visible, summary:focus-visible, textarea:focus-visible { outline:3px solid #0d9488; outline-offset:2px; }
+html.large :is(.text-xs,.text-sm,.lab p,.lab td,.lab th,.selector-mode,.secondary-button,select) { font-size:1rem;line-height:1.55;overflow-wrap:anywhere }
+html.large .lotto-ball { font-size:1.15rem }
+html.contrast .lotto-ball { background:#101828!important;color:white!important;border:2px solid currentColor;box-shadow:0 0 0 1px #101828 }
+html.contrast :is(button,input,select,textarea,.lab) { outline:1px solid currentColor;outline-offset:-1px }
+html.contrast :focus-visible { outline:4px solid #ea580c!important;outline-offset:1px }
+html.contrast :is(.selector-mode-active,.number-choice-fixed) { background:#054e36!important;color:white!important;text-decoration:underline }
+html.contrast .number-choice-excluded { background:#8b1435!important;color:white!important;text-decoration:line-through }
+html.contrast:not(.dark) :is(.text-slate-400,.text-slate-500,.text-slate-600) { color:#182333 }
+html.contrast.dark :is(.dark\:text-slate-400,.dark\:text-slate-300) { color:#fff }

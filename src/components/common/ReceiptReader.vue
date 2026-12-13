@@ -20,6 +20,7 @@ function orient(input:HTMLCanvasElement) {
   ctx.drawImage(input,-input.width/2,-input.height/2)
   return out
 }
+const cross=ref(false)
 const auto = ref(true)
 const correction = ref('')
 const working = ref(false)
@@ -70,6 +71,7 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
   working.value = true
   error.value = ''
   let timeout = 0
+  let reference:Reading|undefined
   const live=file instanceof HTMLVideoElement
   try {
     if (file instanceof File && file.size > 15000000) throw Error()
@@ -87,9 +89,12 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
           try {
             const parsed=parseQR(qr.data)
             correction.value='용지 QR에서 번호를 읽었어요.'
-            if(collect) collect({...parsed,date:'',quality:'QR 형식 확인'})
-            else emit('qr',parsed)
-            return
+            reference={...parsed,date:'',quality:'QR 형식 확인'}
+            if(!cross.value){
+              if(collect)collect(reference)
+              else emit('qr',parsed)
+              return
+            }
           } catch { /* fall through to printed text */ }
         }
       }
@@ -125,7 +130,7 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
     const scores=[first.data.confidence]
     let conflict=false
     const expected=first.data.text.match(/[자수]\s*동|[1-5]\s*조/g)?.length??0
-    if (auto.value && (!result || !result.round || expected>result.codes.length || first.data.confidence<75)) {
+    if (auto.value && (cross.value || !result || !result.round || expected>result.codes.length || first.data.confidence<75)) {
       correction.value+=' 다른 배치로 다시 읽었어요.'
       await Promise.race([worker.setParameters({tessedit_pageseg_mode:PSM.SPARSE_TEXT}),failed])
       const second=await Promise.race([worker.recognize(canvas),failed])
@@ -134,7 +139,10 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
       scores.push(second.data.confidence)
       conflict=!!(result&&again&&(result.game!==again.game||result.codes.join()!==again.codes.join()||
         result.round&&again.round&&result.round!==again.round||result.date&&again.date&&result.date!==again.date))
+      const before=result
       result=combineReadings(result,again)
+      if(conflict&&result&&again&&before&&before.game===again.game)
+        result.alternate=result.codes===before.codes?again.codes:before.codes
     }
     if (!current()) return
     if(result){
@@ -143,12 +151,33 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
         (low?' · 낮음':'')+(conflict?' · 두 판독 결과가 달라요':'')+
         (expected>result.codes.length?' · 누락 의심':'')+' · 원본 대조 필요'
     }
+    if(reference){
+      const same=result&&result.game===reference.game&&result.round===reference.round&&result.codes.join()===reference.codes.join()
+      reference.quality=same?'QR과 문자 회차·번호 일치':result?'QR 기준 · 문자와 불일치 또는 일부 누락 · 문자 '+(result.round||'미상')+'회':'QR 기준 · 문자 판독 실패'
+      if(!same&&result?.game===reference.game)reference.alternate=result.codes
+      if(result?.game===reference.game&&result.round===reference.round)reference.date=result.date
+      result=reference
+    }
+    if(live&&result){
+      const sample=document.createElement('canvas')
+      const scale=Math.min(1,720/Math.max(canvas.width,canvas.height))
+      sample.width=Math.round(canvas.width*scale)
+      sample.height=Math.round(canvas.height*scale)
+      sample.getContext('2d')!.drawImage(canvas,0,0,sample.width,sample.height)
+      result.preview=sample.toDataURL('image/jpeg',0.76)
+    }
     if (result && collect) collect(result)
     else if (result) emit('read',result)
     else error.value=live?'번호를 찾지 못했어요. 용지를 더 가까이 비춰 주세요.':'번호를 찾지 못했어요. 사진 방향을 바꾸거나 번호 부분을 잘라 다시 선택하세요.'
   } catch {
     release()
     if (current() && !canceled) {
+      if(reference){
+        reference.quality='QR 기준 · 문자 교차 확인 실패'
+        if(collect)collect(reference)
+        else emit('read',reference)
+        return
+      }
       error.value = live?'문자 인식을 시작할 수 없어 촬영을 멈췄어요. 다시 시작하거나 QR 스캔을 이용하세요.':'사진을 읽지 못했어요. 15MB 이하 사진을 선택하거나 번호를 직접 입력하세요.'
       if (live) emit('stop')
     }
@@ -164,6 +193,7 @@ async function read(file:File|HTMLVideoElement,current:()=>boolean,collect?:(dat
   <div class="space-y-2">
     <template v-if="!continuous">
     <label class="flex min-h-10 items-center gap-2 text-sm"><input v-model="auto" type="checkbox" class="size-5 accent-emerald-700" :disabled="working || live" />QR 우선 인식 · 용지 테두리와 원근 자동 보정</label>
+    <label v-if="auto" class="flex min-h-11 items-center gap-2 text-sm"><input v-model="cross" type="checkbox" class="size-5" :disabled="working||live">QR·문자 교차 확인 · 시간이 더 걸려요</label>
     <label class="flex items-center justify-between gap-2">사진 회전
       <select v-model="rotate" :disabled="working || live" class="max-w-44">
         <option v-for="n in [0,90,180,270]" :key="n" :value="n">{{n?'시계 방향 '+n+'°':'원래 방향'}}</option>

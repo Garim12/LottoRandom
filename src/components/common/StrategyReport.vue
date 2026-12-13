@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {stability} from '../../utils/analysis'
+import WindowCheck from './WindowCheck.vue'
 import PresetReplay from './PresetReplay.vue'
 import { holdout, sliceReport } from '../../utils/ranges'
 import { computed, ref, watch } from 'vue'
@@ -116,6 +117,7 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
       </template>
       <p v-else class="mt-2">회차별 자료가 있는 150회 이상을 선택해 주세요.</p>
     </details>
+    <WindowCheck v-if="hasReplay" :game="game" :rows="rows" :start="report.start" />
     <PresetReplay :key="game+report.start+'-'+report.end" :game="game" :start="report.start" :end="report.end"/>
     <p v-if="report.rounds<100" class="my-3 text-xs">100회 미만 구간은 표본이 적어 통계적 유의성을 판단하지 않아요.</p>
     <p v-else class="mt-4 border-l-4 border-emerald-500 pl-3 text-sm font-semibold leading-6">{{ summary.length ? summary.join(', ') + '의 과거 일치율이 무작위보다 유의하게 높았습니다.' : '무작위보다 일치율이 유의하게 높은 전략은 없었습니다.' }} 미래 당첨을 보장하지 않아요.</p>

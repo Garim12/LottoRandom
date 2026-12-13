@@ -3,15 +3,16 @@ import { latestPurchaseDay,type Purchase,type Strategy } from './ledger'
 import type { LotteryTab } from '../types/lottery'
 
 import {validMix,type Mix} from './mix'
-export type Preset={mix?:Mix,name:string,strategy:StrategyId,period:number,weights:StrategyWeights}
+export type Preset={version?:number,previous?:Preset[],mix?:Mix,name:string,strategy:StrategyId,period:number,weights:StrategyWeights}
 export function readPresets(rows:unknown):Preset[] {
   if(!Array.isArray(rows))return []
-  return rows.filter(v=>v && typeof v.name==='string' && v.name.trim() && v.name.length<=24 &&
+  const valid=(v:Preset)=>v && typeof v.name==='string' && v.name.trim() && v.name.length<=24 &&
+    (v.version===undefined||(Number.isSafeInteger(v.version)&&v.version>0)) &&
     (v.mix===undefined || (v.strategy==='custom'&&validMix(v.mix))) && STRATEGIES.some(s=>s.id===v.strategy) && [0,100,300].includes(v.period) &&
-    ['ml','frequency','gap','fibonacci'].every(k=>typeof v.weights?.[k]==='number' &&
-      v.weights[k]>=0 && v.weights[k]<=10 && Number.isInteger(v.weights[k]*2))).slice(0,20)
+    (['ml','frequency','gap','fibonacci'] as const).every(k=>typeof v.weights?.[k]==='number' &&
+      v.weights[k]>=0 && v.weights[k]<=10 && Number.isInteger(v.weights[k]*2))
+  return rows.filter(v=>valid(v)&&(v.previous===undefined||Array.isArray(v.previous)&&v.previous.length<=10&&v.previous.every((p:Preset)=>valid(p)&&!p.previous&&p.name===v.name))).slice(0,20)
 }
-
 export function similarities(game:LotteryTab,codes:string[]) {
   const parts=codes.map(code=>game==='lotto'?code.match(/../g)!:[...code.slice(1)])
   return parts.flatMap((a,i)=>parts.slice(i+1).map((b,k)=>{
@@ -33,7 +34,7 @@ export function editMany(rows:Purchase[],ids:Set<string>,patch:null|{cost?:numbe
   if(!patch.date && !patch.strategy && patch.cost===undefined)throw Error('바꿀 값을 입력하세요.')
   if(patch.cost!==undefined && (!Number.isInteger(patch.cost)||patch.cost<1||patch.cost>1000000))throw Error('금액을 확인하세요.')
   if(patch.date && targets.some(p=>patch.date!>latestPurchaseDay(p.game,p.round)))throw Error('구매일이 추첨일이나 오늘보다 늦어요.')
-  return rows.map(p=>ids.has(p.id)?{...p,...patch}:p)
+  return rows.map(p=>ids.has(p.id)?{...p,...patch,...(patch.strategy&&patch.strategy!==p.strategy?{trace:undefined}:{})}:p)
 }
 
 export function budgetLevel(spent:number,limit:number){

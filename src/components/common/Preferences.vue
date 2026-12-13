@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Diagnostics from './Diagnostics.vue'
+import {simple,large,contrast,haptic,feedback} from '../../display'
 import { ref, onUnmounted } from 'vue'
 import LocalSettings from './LocalSettings.vue'
 import type {StoredLottery} from '../../types/lottery'
@@ -8,8 +10,9 @@ import { damaged, ticketData, claimData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
 defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [] }>()
-const status = ref({ channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,layout?:string}[] })
+const status = ref({ channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
 const changes={
+  '2.1.0':'갱신 진단, 사전 평가와 이동 검증, 프리셋 이력, 선택 병합, 숫자 대조, 회차별 내 번호와 위젯, 간편 모드 및 접근성',
   '2.0.0':'이달의 내 복권, 전략 조합과 과적합 점검, 히트맵, 중복 최소화, 연간 리포트와 PDF, 연속 인식, 공유 디자인, 위젯 배치와 자동 백업',
   '1.9.0':'장기 안정성, 프리셋 동시 비교, 조합별 분석과 구매 전 검사, 지출 전망, 수령 기한 달력, OCR 신뢰도, 알림 검색과 개별 설정, 위젯 색상, 전체 백업',
   '1.8.0':'전략 순위 및 비교 그래프, 프리셋 백테스트, 역대 당첨 조회, 통합 백업, 복권별 지출, 원근 보정, 알림 및 위젯 보관함, 테마와 오프라인 관리',
@@ -43,7 +46,7 @@ function widgetText(game:'lotto'|'pension'){
   return ('numbers' in d?d.numbers.join(' '):d.group+'조 '+d.number)+' + '+d.bonus
 }
 const color=ref(status.value.style?.startsWith('#')?status.value.style:'#155e75')
-const contrast=()=> {
+const widgetContrast=()=> {
   const [r=0,g=0,b=0]=color.value.slice(1).match(/../g)!.map(x=>parseInt(x,16)/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4)
   return r*.2126+g*.7152+b*.0722>.179?'#000':'#fff'
 }
@@ -56,6 +59,15 @@ const contrast=()=> {
       <button class="secondary-button mr-2" @click="$emit('guide')">사용 가이드 다시 보기</button>
       <button class="secondary-button" @click="$emit('book')">내 복권 · 암호화 백업과 복원</button>
     </article>
+    <article>
+      <h2>사용 방식과 접근성</h2>
+      <div class="grid grid-cols-2 gap-2"><button v-for="(name,i) in ['간편 모드','전문가 모드']" :key="name" class="selector-mode" :aria-pressed="simple===!i" :class="{'selector-mode-active':simple===!i}" @click="simple=!i">{{name}}</button></div>
+      <p>{{simple?'홈에 핵심 정보만 표시하고 기본 무작위로 생성해요. 세부 분석은 전문가 모드에서 볼 수 있어요.':'모든 생성 조건과 전략 분석을 사용할 수 있어요.'}}</p>
+      <label class="flex min-h-11 items-center justify-between">큰 글씨<input v-model="large" class="size-5" type="checkbox"></label>
+      <label class="flex min-h-11 items-center justify-between">고대비 표시<input v-model="contrast" class="size-5" type="checkbox"></label>
+      <label class="flex min-h-11 items-center justify-between">메뉴 진동 · 지원 기기<input v-model="haptic" class="size-5" type="checkbox" @change="feedback"></label>
+    </article>
+    <Diagnostics/>
     <LocalSettings @save="$emit('saveWidget',$event)"/>
     <article>
       <label class="flex min-h-11 items-center justify-between gap-3 font-bold">월 구매 예산 자동 알림
@@ -66,8 +78,8 @@ const contrast=()=> {
     </article>
     <article>
       <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.0.0'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.0.0'?'· 현재 버전':''}}</summary>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.1.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.1.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>
@@ -116,7 +128,7 @@ const contrast=()=> {
           </button>
         </div>
         <label class="flex items-center justify-between font-bold">사용자 색상<input type="color" v-model="color" class="h-12 w-16"></label>
-        <div class="space-y-2 rounded-2xl p-4 text-sm font-bold tabular-nums" :style="{backgroundColor:color,color:contrast()}" aria-label="위젯 색상 미리보기">
+        <div class="space-y-2 rounded-2xl p-4 text-sm font-bold tabular-nums" :style="{backgroundColor:color,color:widgetContrast()}" aria-label="위젯 색상 미리보기">
           <div v-for="game in (['lotto','pension'] as const)" :key="game" class="flex justify-between gap-1">
             <span>{{game==='lotto'?'로또':'연금복권'}} {{histories[game].draws.length}}회<br>{{widgetText(game)}}</span><span class="self-center">뽑기</span>
           </div>
@@ -124,6 +136,10 @@ const contrast=()=> {
         <button class="secondary-button" @click="native.design(color)">{{status.style===color?'✓ 적용된 기본 색상':'기본 위젯에 색상 적용'}}</button>
         <div v-for="w in status.widgets" :key="w.id" class="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
           위젯 #{{ w.id }}
+          <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 내용 '+w.id" :value="w.mode||'draw'" @change="native?.widgetMode(w.id,($event.target as HTMLSelectElement).value)">
+            <option v-for="(label,k) in {draw:'당첨번호',next:'추첨 일정',status:'회차와 갱신 시각',mine:'내 복권 장수',wins:'내 당첨 장수',private:'정보 숨김'}" :key="k" :value="k">{{label}}</option>
+          </select>
+          <p class="w-full text-xs">내 복권·당첨 장수는 해당 당첨 알림이 켜지고 앱 잠금이 꺼져 있을 때만 표시해요. 아래는 기본 번호 배치 예시예요.</p>
           <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 배치 '+w.id" :value="w.layout||'both'" @change="native?.widgetLayout(w.id,($event.target as HTMLSelectElement).value)">
             <option v-for="(label,k) in {both:'모두 · 왼쪽','both-center':'모두 · 가운데',lotto:'로또만 · 왼쪽','lotto-center':'로또만 · 가운데',pension:'연금만 · 왼쪽','pension-center':'연금만 · 가운데'}" :key="k" :value="k">{{label}}</option>
           </select>

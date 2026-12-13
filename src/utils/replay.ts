@@ -1,3 +1,4 @@
+import {windows} from './trial'
 import {stream,samples} from './backtest'
 import {generateLottoGames} from './lotto'
 import {generatePensionNumber} from './pension'
@@ -17,15 +18,20 @@ export function replay({draws,preset,start,end}:Request,progress?:(n:number)=>vo
   const model=['ml','custom','ensemble'].includes(strategy)
   const index=STRATEGIES.findIndex(s=>s.id===strategy)
   const ranks=Array<number>(9).fill(0)
+  const scores:number[]=[],base:number[]=[]
   let matches=0
   for(let i=start-1;i<end;i++){
+    const before=matches
+    let random=0
     const actual=draws[i]!
     const rng=stream(i*1000+('numbers' in actual?0:500)+index)
+    const baseline=stream(i*1000+('numbers' in actual?0:500))
     const past=draws.slice(period?Math.max(0,i-period):0,i)
     if('numbers' in actual){
       const history=past as LottoDraw[]
       const plan=strategyPlan(strategy,summarizeHistory(history),model?trainLottoModel(history):null,weights,preset.mix)
       for(let j=0;j<samples;j++){
+        random+=lottoResult(generateLottoGames(1,undefined,false,undefined,undefined,baseline)[0]!,actual).matches
         const ticket=generateLottoGames(1,undefined,false,plan.filters,plan.rules,rng)[0]!
         const result=lottoResult(ticket,actual)
         ranks[result.rank]!++
@@ -35,15 +41,18 @@ export function replay({draws,preset,start,end}:Request,progress?:(n:number)=>vo
       const history=past as PensionDraw[]
       const plan=pensionStrategyPlan(strategy,summarizePensionHistory(history),model?trainPensionModel(history):null,weights,preset.mix)
       for(let j=0;j<samples;j++){
+        random+=pensionResult(generatePensionNumber({},baseline),actual).matches
         const result=pensionResult(generatePensionNumber(plan,rng),actual)
         ranks[result.rank]!++
         matches+=result.matches
       }
     }
+    scores.push(matches-before);base.push(random)
     if(i%5===0)progress?.(i-start+2)
   }
   const count=(end-start+1)*samples
-  return {count,ranks,mean:matches/count}
+  const blocks=windows(scores,base,start)
+  return {count,ranks,mean:matches/count,blocks,delta:(matches-base.reduce((a,b)=>a+b,0))/count}
 }
 export function pastWins(draws:Draws,code:string){
   const numbers=code.match(/../g)!.map(Number)

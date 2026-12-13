@@ -30,12 +30,12 @@ function blocked() {
 }
 const emit = defineEmits<{
   copy: [text: string]
-  saveSingle: [ticket: PensionTicketType]
-  saveSet: [number: string]
-  saveSpread: [tickets: PensionTicketType[]]
-  rememberSingle: [ticket: PensionTicketType, choice: Strategy]
-  rememberSet: [number: string, choice: Strategy]
-  rememberSpread: [tickets: PensionTicketType[], choice: Strategy]
+  saveSingle: [ticket: PensionTicketType,source?:{strategy:Strategy,trace?:string}]
+  saveSet: [number: string,source?:{strategy:Strategy,trace?:string}]
+  saveSpread: [tickets: PensionTicketType[],source?:{strategy:Strategy,trace?:string}]
+  rememberSingle: [ticket: PensionTicketType, choice: Strategy,trace?:string]
+  rememberSet: [number: string, choice: Strategy,trace?:string]
+  rememberSpread: [tickets: PensionTicketType[], choice: Strategy,trace?:string]
   notify: [message: string]
 }>()
 const mode = ref<'single' | 'set' | 'spread'>('single')
@@ -45,8 +45,20 @@ const strategy = ref<StrategyId>('random')
 import {diverse,type Mix} from '../../utils/mix'
 const mix=ref<Mix>()
 const optimize=ref(false)
+import {trace,diagnose} from '../../utils/generation'
+import {simple} from '../../display'
+const active=ref<Preset>()
+const warnings=computed(()=>diagnose(selection.value.fixedDigits.filter((n):n is number=>n!==null),selection.value.excludedDigits,method.value==='filtered'?filters.value:undefined,true,mode.value==='spread',selection.value.fixedDigits[5]!=null))
+function provenance(){
+  if(method.value!=='strategies')return undefined
+  return trace({strategy:strategy.value,period:historyWindow.value,weights:customWeights.value,mix:mix.value},active.value,
+    histories.pension.draws.length,(mode.value!=='set'&&selection.value.group?selection.value.group+'조 ':'')+selection.value.fixedDigits.map(n=>n??'·').join(''),selection.value.excludedDigits,
+    mode.value==='spread'&&optimize.value?'겹침 최소화':'')
+}
+watch(simple,on=>{if(on){method.value='random';showAnalysis.value=false}})
 const editor=ref(0)
 function applyPreset(p:Preset){
+  active.value=p
   editor.value++
   mix.value=p.mix?{...p.mix}:undefined
   strategy.value=p.strategy
@@ -74,11 +86,13 @@ const spread = ref<PensionTicketType[]>([])
 const current = computed(() => mode.value === 'single' ? ticket.value !== null : mode.value === 'set' ? set.value !== null : spread.value.length === 5)
 const modeLabel = computed(() => ({ single: '낱장 번호', set: '5개조 세트', spread: '분산 5장' })[mode.value])
 
+const log=ref<Partial<Record<typeof mode.value,{strategy:Strategy,trace?:string}>>>({})
 const reasons=ref<Record<typeof mode.value,Reason[]>>({single:[],set:[],spread:[]})
 function explain(rows:PensionTicketType[],plan:PensionOptions,part=''){
   const title=choices.find(c=>c.id===choice.value)!.name
   const detail=choice.value==='custom'?mix.value?'내 조합에 설정한 비율대로 전략별 추출 가중치를 섞었어요.':'학습·출현·미출현·수열을 '+Object.values(customWeights.value).join(' / ')+' 비율로 반영했어요.':method.value==='strategies'?PENSION_STRATEGIES.find(s=>s.id===strategy.value)!.description:
     method.value==='filtered'?'설정한 자리별 조건과 숫자 구성을 적용했어요.':'각 자리의 허용 숫자에서 무작위로 뽑았어요.'
+  log.value[mode.value]={strategy:choice.value,trace:part?undefined:provenance()}
   reasons.value[mode.value]=rows.map(t=>({
     title,detail:detail+(mode.value==='spread'?' 끝자리가 모두 달라요.':mode.value==='set'?' 모든 조가 같은 번호를 사용해요.':''),
     items:[factor(t.group+'조',t.group-1,plan.groupWeights,mode.value==='set'||!!plan.group||part==='digits'),
@@ -87,6 +101,7 @@ function explain(rows:PensionTicketType[],plan:PensionOptions,part=''){
 }
 watch(() => props.restore, (item) => {
   if (!item || item.type !== 'pension') return
+  delete log.value[item.mode]
   reasons.value[item.mode]=[]
   if (item.mode === 'single') {
     mode.value = 'single'
@@ -105,7 +120,7 @@ function makeSingle() {
     const plan=options()
     ticket.value = generatePensionNumber(plan)
     explain([ticket.value],plan)
-    emit('rememberSingle', { ...ticket.value }, choice.value)
+    emit('rememberSingle', { ...ticket.value }, choice.value,log.value[mode.value]?.trace)
   })
 }
 function makeSet() {
@@ -113,7 +128,7 @@ function makeSet() {
     const plan=options()
     set.value = generatePensionSet(plan)
     explain(set.value.tickets,plan)
-    emit('rememberSet', set.value.number, choice.value)
+    emit('rememberSet', set.value.number, choice.value,log.value[mode.value]?.trace)
   })
 }
 function makeSpread() {
@@ -121,7 +136,7 @@ function makeSpread() {
     const plan=options()
     spread.value = diverse(()=>generatePensionSpread(plan),pensionCode,'pension',optimize.value)
     explain(spread.value,plan)
-    emit('rememberSpread', spread.value.map((ticket) => ({ ...ticket })), choice.value)
+    emit('rememberSpread', spread.value.map((ticket) => ({ ...ticket })), choice.value,log.value[mode.value]?.trace)
   })
 }
 const choice = computed(() => method.value === 'strategies' ? strategy.value : method.value === 'random' && mode.value === 'spread' ? 'spread' : method.value)
@@ -136,7 +151,7 @@ function changeGroup() {
     const plan=options()
     ticket.value = regenerateGroup(ticket.value!,plan)
     explain([ticket.value],plan,'group')
-    emit('rememberSingle', { ...ticket.value }, choice.value)
+    emit('rememberSingle', { ...ticket.value }, choice.value,log.value[mode.value]?.trace)
   })
 }
 function changeDigits() {
@@ -145,7 +160,7 @@ function changeDigits() {
     const plan=options()
     ticket.value = { ...ticket.value!, number: generatePensionDigits({...plan,group:ticket.value!.group}) }
     explain([ticket.value],plan,'digits')
-    emit('rememberSingle', { ...ticket.value }, choice.value)
+    emit('rememberSingle', { ...ticket.value }, choice.value,log.value[mode.value]?.trace)
   })
 }
 function changeSetDigits() {
@@ -162,9 +177,9 @@ function copyCurrent() {
   if (mode.value === 'spread' && spread.value.length) emit('copy', spread.value.map(formatPension).join('\n'))
 }
 function saveCurrent() {
-  if (mode.value === 'single' && ticket.value) emit('saveSingle', { ...ticket.value })
-  if (mode.value === 'set' && set.value) emit('saveSet', set.value.number)
-  if (mode.value === 'spread' && spread.value.length) emit('saveSpread', spread.value.map((ticket) => ({ ...ticket })))
+  if (mode.value === 'single' && ticket.value) emit('saveSingle', { ...ticket.value },log.value[mode.value])
+  if (mode.value === 'set' && set.value) emit('saveSet', set.value.number,log.value[mode.value])
+  if (mode.value === 'spread' && spread.value.length) emit('saveSpread', spread.value.map((ticket) => ({ ...ticket })),log.value[mode.value])
 }
 </script>
 
@@ -184,7 +199,7 @@ function saveCurrent() {
               <button type="button" class="count-button" :class="mode === 'spread' ? 'count-button-active' : ''" :aria-pressed="mode === 'spread'" @click="mode = 'spread'">분산 5장</button>
             </div>
             <p id="pension-mode-help" class="mt-3 text-xs leading-5 text-violet-100" aria-live="polite">{{ mode === 'spread' ? '끝자리가 서로 다른 5장을 만들어요. 조는 중복될 수 있어요. 당첨 결과를 분산하는 방식이며, 같은 장수의 1등 확률이나 기대 당첨금을 높이지 않아요.' : mode === 'set' ? '같은 6자리 번호를 1~5조로 만들어요. 당첨 시 여러 장이 함께 맞는 구성이에요.' : '1~5조와 000000~999999 사이의 번호를 무작위로 만들어요.' }}</p>
-            <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="연금복권 번호 선택 방식">
+            <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" v-if="!simple" aria-label="연금복권 번호 선택 방식">
               <button v-for="item in ([['random', '기본 무작위'], ['filtered', '조건 생성'], ['strategies', '15가지 전략']] as const)" :key="item[0]" type="button" class="count-button" :class="method === item[0] ? 'count-button-active' : ''" :aria-pressed="method === item[0]" @click="method = item[0]">{{ item[1] }}</button>
             </div>
             <fieldset v-if="method === 'filtered'" class="mt-4 rounded-2xl border border-white/20 p-4">
@@ -205,7 +220,12 @@ function saveCurrent() {
             <label v-if="mode==='spread'" class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input v-model="optimize" type="checkbox" class="size-5"/>묶음 안의 같은 자리 숫자 최소화 · 최대 6묶음 비교</label>
           <label class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" v-model="excludeKnown" class="size-5"/>저장한 번호 · 최근 생성 기록 · 이번 회차 구매와 중복 제외</label>
             <p v-if="excludeKnown && selection.fixedDigits.every(n=>n!==null)" class="mt-1 text-xs">여섯 자리를 모두 고정해도 이미 사용한 조는 제외돼요. 같은 번호와 조를 다시 만들려면 중복 제외를 꺼 주세요.</p>
-            <button type="button" class="primary-button mt-4 w-full bg-white text-violet-800 hover:bg-violet-50" @click="generate"><Dices :size="21" aria-hidden="true" /> {{ modeLabel }} 생성</button>
+            <aside v-if="warnings.length" role="alert" class="mt-3 space-y-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
+            <b>조건을 확인하세요</b><p v-for="w in warnings" :key="w">{{w}}</p>
+            <button type="button" class="secondary-button" @click="selection=freshSelection()">고정·제외 풀기</button>
+            <button v-if="method==='filtered'" type="button" class="secondary-button" @click="filters=defaultPensionFilters()">조건 초기화</button>
+          </aside>
+          <button type="button" class="primary-button mt-4 w-full bg-white text-violet-800 hover:bg-violet-50" @click="generate"><Dices :size="21" aria-hidden="true" /> {{ modeLabel }} 생성</button>
           </div>
         </div>
       </section>

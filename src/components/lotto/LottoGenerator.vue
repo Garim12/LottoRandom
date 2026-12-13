@@ -30,8 +30,8 @@ function blocked() {
 }
 const emit = defineEmits<{
   copy: [text: string]
-  save: [numbers: number[]]
-  remember: [numbers: number[], choice: Strategy]
+  save: [numbers: number[],source?:{strategy:Strategy,trace?:string}]
+  remember: [numbers: number[], choice: Strategy,trace?:string]
   notify: [message: string, tone: 'error' | 'info']
 }>()
 const count = ref<GameCount>(5)
@@ -40,8 +40,20 @@ const strategy = ref<StrategyId>('random')
 import {diverse,type Mix} from '../../utils/mix'
 const mix=ref<Mix>()
 const optimize=ref(false)
+import {trace,diagnose} from '../../utils/generation'
+import {simple} from '../../display'
+const active=ref<Preset>()
+const warnings=computed(()=>diagnose(selection.value.fixed,selection.value.excluded,activeFilters.value,false,false,false,count.value))
+function provenance(){
+  if(mode.value!=='strategies')return undefined
+  return trace({strategy:strategy.value,period:historyWindow.value,weights:customWeights.value,mix:mix.value},active.value,
+    histories.lotto.draws.length,selection.value.fixed.join(' '),selection.value.excluded,
+    count.value>1&&optimize.value?'겹침 최소화':'')
+}
+watch(simple,on=>{if(on){mode.value='random';showAnalysis.value=false}})
 const editor=ref(0)
 function applyPreset(p:Preset){
+  active.value=p
   editor.value++
   mix.value=p.mix?{...p.mix}:undefined
   strategy.value=p.strategy
@@ -59,6 +71,7 @@ const showAnalysis = ref(false)
 const activeFilters = computed(() => mode.value === 'filtered' ? filters.value : undefined)
 const useSpread = computed(() => mode.value === 'spread' || (mode.value === 'filtered' && spread.value))
 const selection = ref<LottoSelection>({ fixed: [], excluded: [] })
+const log=ref<{strategy:Strategy,trace?:string}[]>([])
 const games = ref<number[][]>([])
 const selectorOpen = ref(false)
 const hasConditions = computed(() => selection.value.fixed.length + selection.value.excluded.length > 0)
@@ -77,6 +90,7 @@ function explain(numbers:number[],rules?:ReturnType<typeof strategyPlan>['rules'
 }
 watch(() => props.restore, (numbers) => {
   if (!numbers) return
+  log.value=[]
   reasons.value=[]
   games.value = [[...numbers]]
   count.value = 1
@@ -87,8 +101,9 @@ function generate() {
   try {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value,mix.value) : { filters: activeFilters.value }
     games.value = diverse(()=>generateLottoGames(count.value, selection.value, useSpread.value, plan.filters, plan.rules,undefined,blocked()),lottoCode,'lotto',optimize.value && count.value>1)
+    log.value=games.value.map(()=>({strategy:choice.value,trace:provenance()}))
     reasons.value=games.value.map(row=>explain(row,plan.rules))
-    games.value.forEach((numbers) => emit('remember', [...numbers], choice.value))
+    games.value.forEach((numbers) => emit('remember', [...numbers], choice.value,provenance()))
   } catch (error) {
     emit('notify', error instanceof Error ? error.message : '번호를 생성하지 못했습니다.', 'error')
   }
@@ -98,8 +113,9 @@ function regenerate(index: number) {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value,mix.value) : { filters: activeFilters.value }
     const numbers = regenerateLottoGame(games.value, index, selection.value, useSpread.value, plan.filters, plan.rules,blocked())
     games.value[index] = numbers
+    log.value[index]={strategy:choice.value,trace:provenance()}
     reasons.value[index]=explain(numbers,plan.rules)
-    emit('remember', [...numbers], choice.value)
+    emit('remember', [...numbers], choice.value,provenance())
   } catch (error) {
     emit('notify', error instanceof Error ? error.message : '번호를 생성하지 못했습니다.', 'error')
   }
@@ -131,7 +147,7 @@ function selectMode(value: typeof mode.value) {
           <div class="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="생성할 게임 수">
             <button v-for="option in ([1, 3, 5] as const)" :key="option" type="button" class="count-button" :class="count === option ? 'count-button-active' : ''" :aria-pressed="count === option" @click="count = option">{{ option }}게임</button>
           </div>
-          <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="로또 생성 방식" aria-describedby="lotto-mode-help">
+          <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" v-if="!simple" aria-label="로또 생성 방식" aria-describedby="lotto-mode-help">
             <button type="button" class="count-button" :class="mode === 'random' ? 'count-button-active' : ''" :aria-pressed="mode === 'random'" @click="selectMode('random')">기본 무작위</button>
             <button type="button" class="count-button" :class="mode === 'spread' ? 'count-button-active' : ''" :aria-pressed="mode === 'spread'" @click="selectMode('spread')">게임 간 분산</button>
             <button type="button" class="count-button" :class="mode === 'filtered' ? 'count-button-active' : ''" :aria-pressed="mode === 'filtered'" @click="selectMode('filtered')">조건 생성</button>
@@ -159,6 +175,11 @@ function selectMode(value: typeof mode.value) {
           </fieldset>
           <label v-if="count>1" class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input v-model="optimize" type="checkbox" class="size-5"/>묶음 안의 공통 번호 최소화 · 최대 6묶음 비교</label>
           <label class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" v-model="excludeKnown" :disabled="selection.fixed.length===6" class="size-5"/>{{selection.fixed.length===6?'6개 직접 고정 시 중복 제외를 적용하지 않아요':'저장한 번호 · 최근 생성 기록 · 이번 회차 구매와 중복 제외'}}</label>
+          <aside v-if="warnings.length" role="alert" class="mt-3 space-y-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
+            <b>조건을 확인하세요</b><p v-for="w in warnings" :key="w">{{w}}</p>
+            <button type="button" class="secondary-button" @click="selection={fixed:[],excluded:[]}">고정·제외 풀기</button>
+            <button v-if="mode==='filtered'" type="button" class="secondary-button" @click="filters=defaultLottoFilters()">조건 초기화</button>
+          </aside>
           <button type="button" class="primary-button mt-4 w-full" @click="generate"><Dices :size="21" aria-hidden="true" /> 번호 생성하기</button>
         </div>
       </div>
@@ -180,7 +201,7 @@ function selectMode(value: typeof mode.value) {
         <SelectionReasons :rows="reasons"/>
         <Diversity game="lotto" :codes="games.map(lottoCode)"/>
         <div v-if="games.length" class="space-y-3" aria-live="polite">
-          <LottoGame v-for="(numbers, index) in games" :key="`${index}-${numbers.join('-')}`" :numbers="numbers" :index="index" :analysis="showAnalysis" @regenerate="regenerate(index)" @copy="copyGame(index)" @save="emit('save', [...numbers])" />
+          <LottoGame v-for="(numbers, index) in games" :key="`${index}-${numbers.join('-')}`" :numbers="numbers" :index="index" :analysis="showAnalysis" @regenerate="regenerate(index)" @copy="copyGame(index)" @save="emit('save', [...numbers],log[index])" />
         </div>
         <div v-else class="grid min-h-60 place-items-center rounded-[26px] border border-dashed border-slate-300 bg-white/60 p-6 text-center dark:border-slate-700 dark:bg-slate-800/40">
           <div>

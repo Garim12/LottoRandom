@@ -61,6 +61,27 @@ function snapshot(){
   return JSON.stringify({...JSON.parse(latestBook()),favorites,extras})
 }
 
+async function storeCopy(json:string,id:number){
+  if(json.length>3000000)throw Error()
+  await transact('readwrite',store=>{
+    const keys=store.getAllKeys()
+    keys.onsuccess=()=>{
+      if(id!==session){store.transaction.abort();return}
+      const times=keys.result.map(Number)
+      store.add({time:Math.max(Date.now(),(times.at(-1)??0)+1),json})
+      for(const t of times.slice(0,Math.max(0,times.length-2)))store.delete(t)
+    }
+    return keys
+  })
+}
+export async function checkpoint(pass:string){
+  if(pass.length<8||pass.length>256)throw Error()
+  const id=session
+  const json=await seal(snapshot(),pass)
+  await storeCopy(json,id)
+  await refreshCopies()
+}
+
 export function enable(pass:string){
   if(pass.length<8||pass.length>256){progress.value='비밀번호를 8~256자로 입력하세요.';return}
   const id=++session
@@ -75,17 +96,7 @@ export function enable(pass:string){
       if(previous===text)return
       const json=await seal(text,pass)
       if(id!==session)return
-      if(json.length>3000000)throw Error()
-      await transact('readwrite',store=>{
-        const keys=store.getAllKeys()
-        keys.onsuccess=()=>{
-          if(id!==session){store.transaction.abort();return}
-          const times=keys.result.map(Number)
-          store.add({time:Math.max(Date.now(),(times.at(-1)??0)+1),json})
-          for(const t of times.slice(0,Math.max(0,times.length-2)))store.delete(t)
-        }
-        return keys
-      })
+      await storeCopy(json,id)
       if(id!==session)return
       previous=text
       progress.value='변경 사항을 암호화해 저장했어요.'

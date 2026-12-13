@@ -77,22 +77,46 @@ public final class RefreshJob extends JobService {
         }
         return bundled;
     }
+    private static void record(Context c,String message,boolean ok){
+        SharedPreferences p=prefs(c);
+        long stamp=System.currentTimeMillis();
+        String line=java.time.Instant.ofEpochMilli(stamp).atZone(ZoneId.of("Asia/Seoul"))
+            .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm:ss"))+" · "+message;
+        JSONArray events=new JSONArray().put(line);
+        try{
+            JSONArray old=new JSONArray(p.getString("events21","[]"));
+            for(int i=0;i<Math.min(9,old.length());i++)events.put(old.getString(i));
+        }catch(JSONException ignored){}
+        SharedPreferences.Editor edit=p.edit().putString("events21",events.toString()).putString("reason",message);
+        if(ok)edit.putLong("success",stamp);
+        edit.apply();
+    }
     static boolean refresh(Context c) {
+        prefs(c).edit().putLong("attempt",System.currentTimeMillis()).apply();
+        String stage="저장된 이력 확인";
         try {
             Draws old = current(c);
+            stage="네트워크 요청";
             String text = fetch(DATA);
+            stage="이력 검증";
             Draws next = new Draws(text,old);
             synchronized (lock) {
-                if (!prefs(c).edit().putString("snapshot",text)
+                stage="이력 저장";
+                if (!prefs(c).edit().putString("snapshot",text).putLong("checkedAt",System.currentTimeMillis())
                         .putInt("latestlotto",next.rows("lotto").length())
                         .putInt("latestpension",next.rows("pension").length()).commit()) throw new IOException();
+                stage="알림 처리";
                 pending(c,next,false);
             }
+            stage="위젯 갱신";
             DrawWidget.render(c,next);
+            stage="기한 확인";
             ClaimAlerts.check(c);
             sync = "공개 이력 확인 완료";
+            record(c,sync,true);
             return true;
         } catch (Exception e) {
+            record(c,stage+" 실패 · 다음 갱신 때 재확인",false);
             sync = e instanceof IOException ? "연결 및 저장 공간 확인 필요 · 저장된 이력 사용 중" : "이력 검증 실패 · 앱 업데이트 확인 필요";
             return false;
         }
@@ -121,6 +145,7 @@ public final class RefreshJob extends JobService {
                 if(!on)c.getSystemService(NotificationManager.class).cancel(k,1);
             }
             edit.apply();
+            DrawWidget.update(c);
         }
     }
     static void configure(Context c, boolean draw, boolean wins, int lotto, int pension, String tickets) {
@@ -143,6 +168,7 @@ public final class RefreshJob extends JobService {
             if (!wins) edit.remove("tickets").remove("paused");
             else setTickets(edit,tickets);
             edit.apply();
+            DrawWidget.update(c);
         }
     }
     // Empty string means the ledger could not be read. Only [] means a confirmed deletion.
@@ -159,6 +185,7 @@ public final class RefreshJob extends JobService {
                 SharedPreferences.Editor edit = p.edit();
                 setTickets(edit,text);
                 edit.apply();
+                DrawWidget.update(c);
                 if (retry) worker.execute(() -> deliverCached(c.getApplicationContext(),false));
             }
         }
@@ -251,6 +278,7 @@ public final class RefreshJob extends JobService {
                 .setContentTitle(title).setContentText(text).setContentIntent(link).setOnlyAlertOnce(false)
                 .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
         c.getSystemService(NotificationManager.class).notify(key,1,n);
+        for(String k:ALERT_KEYS)if(k.equals(key))prefs(c).edit().putLong("posted",System.currentTimeMillis()).apply();
         Archive.append(c,Archive.ALERTS,key,title+" · "+text);
     }
 }

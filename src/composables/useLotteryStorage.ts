@@ -16,6 +16,7 @@ function validTicket(value: unknown): value is PensionTicket {
 function validEntry(value: unknown): value is StoredLottery {
   if (!value || typeof value !== 'object') return false
   const item = value as Record<string, unknown>
+  if(item.trace!==undefined&&(typeof item.trace!=='string'||item.trace.length>600))return false
   if (typeof item.id !== 'string' || typeof item.createdAt !== 'string') return false
   if (item.type === 'lotto') {
     const numbers = item.numbers

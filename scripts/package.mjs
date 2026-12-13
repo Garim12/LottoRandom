@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 const json = async file => JSON.parse(await readFile('src/data/' + file + '.json', 'utf8'))
 const { version }=JSON.parse(await readFile('package.json','utf8'))
 await writeFile('dist/version.json',JSON.stringify({version}))
-const snapshot = { lotto: await json('lotto-history'), pension: await json('pension-history'), reports: await json('backtests') }
+const snapshot = { trials:await json('trials'), lotto: await json('lotto-history'), pension: await json('pension-history'), reports: await json('backtests') }
 await writeFile('dist/results-v1.json', JSON.stringify(snapshot))
 
 await writeFile('dist/stores-v1.json', JSON.stringify(await json('stores')))
