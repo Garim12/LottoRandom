@@ -15,6 +15,7 @@ const props=defineProps<{password:string,disabled:boolean}>()
 const busy=defineModel<boolean>('busy',{required:true})
 const source=shallowRef<Awaited<ReturnType<typeof openBook>>>()
 const message=ref(''),choices=ref(new Map<string,Resolve>())
+const legacy=ref(false),confirmation=ref('')
 const options={rows:'구매 기록',budgets:'월 예산 · 겹치는 달은 현재 값 유지',favorites:'즐겨찾기 · 동일 번호의 태그 병합과 보호 유지',history:'생성 이력 · 합친 뒤 최신 30개',presets:'프리셋 · 같은 이름은 현재 값 유지',settings:'목록·실험 노트·주간 한도·계획·컬렉션·화면·판매점·자동 가중치·예산 알림 설정 덮어쓰기'}
 const selected=ref<string[]>(['rows'])
 const skippedTags=computed(()=>{
@@ -42,10 +43,13 @@ const preview=computed(()=>{
  return counts(rows)+' · 구매액 '+rows.reduce((sum,p)=>sum+p.cost,0).toLocaleString('ko-KR')+'원'
  }catch{return '병합 한도를 확인하세요.'}
 })
-const label=(p:Purchase)=>[p.date,p.round+'회',formatCode(p.game,p.code),p.cost+'원',p.strategy,p.claimed?'수령':'',p.claimBy,p.trace].filter(Boolean).join(' · ')
+const label=(p:Purchase)=>[p.date,p.round+'회',formatCode(p.game,p.code),p.cost+'원',p.strategy,p.claimed?'수령':'',p.claimBy,p.trace,
+  p.seen?'확인 기록 있음':'미확인',p.place&&'위치 '+p.place,p.shop&&'판매점 '+p.shop,p.note&&'메모 '+p.note,
+  '입금 '+(p.payments?.length??0)+'건 '+(p.payments??[]).reduce((sum,x)=>sum+x.amount,0).toLocaleString('ko-KR')+'원',
+  p.periods&&'예상 '+p.periods+'회 '+p.expected+'원'].filter(Boolean).join(' · ')
 let original='',closed=false
 onUnmounted(()=>{closed=true})
-watch(()=>[props.password,props.disabled],()=>{source.value=undefined})
+watch(()=>[props.password,props.disabled],()=>{source.value=undefined;confirmation.value=''})
 function snapshot(){
   return JSON.stringify([latestBook(),localStorage.getItem(KEY),settingsSnapshot()])
 }
@@ -59,7 +63,10 @@ async function read(e:Event){
   busy.value=true
   try{
     original=snapshot()
-    const data=await openBook(await joinBackup(files),props.password)
+    const text=await joinBackup(files)
+    confirmation.value=''
+    legacy.value=JSON.parse(text).version===1
+    const data=await openBook(text,props.password)
     if(original!==snapshot())throw Error()
     choices.value.clear()
     limit.value=10
@@ -74,6 +81,10 @@ async function runMerge(){
   if(hasDraft()&&!confirm('병합 후 앱을 다시 열면 작성 중인 초안이 사라져요. 계속할까요?'))return
   const data=source.value
   if(!data||!selected.value.length||busy.value||props.disabled)return
+  if(legacy.value&&(!confirmation.value||confirmation.value!==props.password)){
+    message.value='복구본 비밀번호가 일치하지 않아요.'
+    return
+  }
   if(!confirm('현재 상태를 암호화해 기기에 저장하고 선택한 항목을 병합한 뒤 다시 열까요? 자동 백업이 중단되고 복구본은 최근 3개까지 유지됩니다.'))return
   busy.value=true
   const changed='기록이 바뀌었어요. 파일을 다시 선택하세요.'
@@ -92,6 +103,7 @@ async function runMerge(){
     if(extra){
       if(has('history'))store.history=mergeSaved(store.history,extra.history,true)
       for(const k of Object.keys(prior)){
+        if(data.missingSettings?.includes(k))continue
         if(k.startsWith('presets:')){
           if(has('presets'))next[k]=mergePresets(prior[k]!,extra.settings[k]!)
         }else if(has('settings')&&(!['weekly','personal25'].includes(k)||extra.settings[k]!=null))next[k]=extra.settings[k]!
@@ -134,6 +146,9 @@ async function runMerge(){
       <legend>백업 구매 {{source.purchases.length}}게임 · 충돌 {{duplicates.length}}건</legend>
       <div class="paper24"><b>복원 예행연습 · 실제 변경 전</b><p>현재 {{counts(entries)}}</p><p>백업 {{counts(source.purchases)}}</p><p>선택 결과 {{preview}}</p><p v-if="unresolved">미선택 {{unresolved}}건은 현재 값으로 계산해요.</p></div>
       <p v-if="skippedTags" role="status">{{skippedTags}}</p>
+      <label v-if="legacy" class="block">병합 전 복구본 비밀번호 확인
+        <input v-model="confirmation" type="password" autocomplete="new-password" maxlength="256" class="block w-full min-h-11 border rounded-xl p-2" />
+      </label>
       <p v-if="source.skippedSettings">읽을 수 없는 설정과 생성 이력은 제외했어요.</p>
       <template v-for="(name,k) in options" :key="k">
         <label v-if="k==='rows'||k==='budgets'||(k==='favorites'?source.favorites:source.extras)" class="flex min-h-11 items-center gap-2">
@@ -146,7 +161,7 @@ async function runMerge(){
           <button type="button" class="secondary-button" @click="bulk('local')">미선택 모두 현재 유지</button>
           <button type="button" class="secondary-button" @click="bulk('incoming')">미선택 모두 백업 적용</button>
         </div>
-        <div v-for="{here,p} in duplicates.slice(0,limit)" :key="p.id" class="border-t py-2">
+        <div v-for="{here,p} in duplicates.slice(0,limit)" :key="p.id" class="border-t py-2 [overflow-wrap:anywhere]">
           <p>현재 · {{label(here)}}</p><p>백업 · {{label(p)}}</p>
           <p class="break-all font-bold" v-for="line in difference(here,p)" :key="line">{{line}}</p>
           <select :value="choices.get(p.id)||''" :aria-label="p.round+'회 충돌 해결'" @change="choices.set(p.id,($event.target as HTMLSelectElement).value as Resolve)">

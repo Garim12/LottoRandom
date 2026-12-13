@@ -25,7 +25,7 @@ const image=computed(()=>{
   gradient.addColorStop(1,'#0f172a')
   ctx.fillStyle=gradient;ctx.fillRect(0,0,1080,canvas.height)
   if(design.value===2){
-    ctx.strokeStyle='#fecdd3';ctx.lineWidth=3;ctx.strokeRect(28,24,1024,582)
+    ctx.strokeStyle='#fecdd3';ctx.lineWidth=3;ctx.strokeRect(28,24,1024,canvas.height-48)
   }
   function line(text:string,x:number,y:number,size:number,color='#ffffff'){
     ctx.fillStyle=color;ctx.font='bold '+size+'px sans-serif';ctx.fillText(text,x,y,950)

@@ -19,7 +19,7 @@ import { entries } from '../../book'
 import { nextDraw } from '../../utils/results'
 import { lottoCode } from '../../utils/studio'
 import type { Strategy } from '../../utils/ledger'
-const props = defineProps<{ saved?:StoredLottery[],restore: number[] | null }>()
+const props = defineProps<{ saved?:StoredLottery[],startup?:boolean,restore: number[] | null }>()
 const excludeKnown=ref(true)
 function blocked() {
   const round=nextDraw('lotto',Date.now()).round
@@ -97,7 +97,7 @@ watch(() => props.restore, (numbers) => {
   log.value=[]
   reasons.value=[]
   games.value = [[...numbers]]
-  count.value = 1
+  if(!props.startup)count.value = 1
 }, { immediate: true })
 
 const choice = computed(() => mode.value === 'strategies' ? strategy.value : mode.value)

@@ -58,7 +58,14 @@ jobs:
       - name: Commit validated history changes
         if: steps.update.outputs.deferred != 'true'
         run: |
-          node scripts/check-trials.mjs
+          node scripts/check-trials.mjs || {
+            code=$?
+            if [ "$code" -ne 42 ]; then exit "$code"; fi
+            git restore --source=HEAD -- src/data/trials.json
+            npm run bundle
+            npm run test
+            node scripts/check-trials.mjs
+          }
           git add src/data/lotto-history.json src/data/pension-history.json src/data/backtests.json src/data/stores.json src/data/trials.json
           if ! git diff --cached --quiet; then
             git config user.name 'github-actions[bot]'

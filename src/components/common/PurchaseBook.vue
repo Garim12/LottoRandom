@@ -178,15 +178,26 @@ function issues(i:number){
   const prefix=continuous.value && queue.value.length>1?(i+1)+'번째 용지 · ':''
   return inspection.value.issues.filter(t=>t.startsWith(prefix)).map(t=>t.slice(prefix.length))
 }
+function atCapacity(){
+  if(queue.value.length<50)return false
+  scanner.value?.closeCamera()
+  message.value='한 번에 용지 50개까지 담을 수 있어요.'
+  return true
+}
 function readPhoto(data: ReturnType<typeof receipt>) {
   if (!editing.value) return
   if(continuous.value){
+    if(atCapacity())return
     const text=data.codes.map(c=>formatCode(data.game,c)).join('\n')
-    if(!text||queue.value.some(s=>s.game===data.game&&s.round===data.round&&s.text===text))return
-    if(queue.value.length>=50){scanner.value?.closeCamera();return}
+    if(!text){message.value='읽을 수 있는 번호가 없어요. 다시 시도하세요.';return}
+    if(queue.value.some(s=>s.game===data.game&&s.round===data.round&&s.text===text)){
+      scanner.value?.closeCamera()
+      message.value='이미 담은 번호예요. 용지를 바꾼 뒤 다시 인식하세요.'
+      return
+    }
     queue.value.push({preview:data.preview,alternate:data.alternate,game:data.game,round:data.round,date:data.date,text,quality:data.quality,source:'실시간 인식'})
-    message.value='번호를 담았어요. 용지를 바꾸고 저장 전 각 줄을 대조하세요.'
-    if(queue.value.length>=50)scanner.value?.closeCamera()
+    const paused=scanner.value?.closeCamera()
+    message.value=queue.value.length===50?'용지 50개를 모두 담았어요.':paused?'한 장을 담았어요. 용지를 바꾼 뒤 실시간 용지 인식을 다시 누르세요.':'번호를 담았어요. 저장 전 각 줄을 대조하세요.'
     return
   }
   scanner.value?.closeCamera()
@@ -202,15 +213,15 @@ function readPhoto(data: ReturnType<typeof receipt>) {
 }
 function scan(data: ReturnType<typeof parseQR>) {
   if (continuous.value) {
+    if(atCapacity())return
     if (data.round > nextDraw(data.game, Date.now()).round) { message.value = '회차가 올바르지 않아요.'; return }
     if (queue.value.some(t => t.game === data.game && t.round === data.round && t.text===data.codes.map(c=>formatCode(data.game,c)).join('\n'))) {
-      message.value = '같은 번호 묶음은 한 번만 담아요. 다음 용지를 보여 주세요.'
+      message.value = live.value?'이미 담은 번호예요. 다음 용지를 보여 주세요.':'이미 담은 번호예요. 다음 용지는 다시 스캔하세요.'
       return
     }
-    if (queue.value.length >= 50) { scanner.value?.closeCamera();message.value = '한 번에 용지 50개까지 담을 수 있어요.'; return }
     queue.value.push({ game:data.game,round:data.round,source:'QR',text:data.codes.map(c=>formatCode(data.game,c)).join('\n'),date: latestPurchaseDay(data.game, data.round) })
     if(queue.value.length===50){scanner.value?.closeCamera();message.value='용지 50개를 모두 담았어요.';return}
-    message.value = 'QR을 담았어요. 다음 용지를 보여 주세요.'
+    message.value = live.value?'QR을 담았어요. 다음 용지를 보여 주세요.':'QR을 담았어요. 다음 용지는 다시 스캔하세요.'
     return
   }
   scanner.value?.closeCamera()
@@ -304,7 +315,7 @@ function correctDate(p: Purchase, event: Event) {
     message.value = '구매일을 수정했어요.'
   } catch (e) { input.value = p.date; message.value = (e as Error).message }
 }
-import {section,jump,backupState,hasDraft,focusId} from '../../workspace'
+import {section,jump,backupState,hasDraft,focusId,failed as personalDamaged} from '../../workspace'
 import {interrupted,acknowledge,consent,exclusive,transaction,transfer,checkReceipt,totalsText} from '../../transfer'
 import {counts} from '../../utils/workspace'
 import {slips} from '../../utils/week'
@@ -321,6 +332,15 @@ async function fromCopy(time:number){
   catch{progress.value='복구본을 읽을 수 없어요.'}
 }
 const password = ref('')
+const confirmation=ref('')
+const restoreConfirmation=ref(''),needsConfirmation=ref(false)
+watch(password,()=>{confirmation.value='';restoreConfirmation.value=''})
+function switchBackup(){
+  if(automatic.value){disable();return}
+  if(password.value!==confirmation.value){progress.value='자동 백업 비밀번호가 일치하지 않아요. 다시 입력하세요.';return}
+  enable(password.value)
+  if(automatic.value){password.value='';confirmation.value=''}
+}
 const busy = ref(false)
 const notice = ref('')
 import {exportNative} from '../../utils/exportNative'
@@ -398,13 +418,18 @@ async function replaceBook(e:Event|File){
     const prior=settingsSnapshot()
     const text=await joinBackup(files)
     const book = await openBook(text, password.value)
+    needsConfirmation.value=JSON.parse(text).version===1&&!damaged.value&&!!(start.length||previous||Object.keys(budgets.value).length)
+    if(needsConfirmation.value&&(password.value.length<8||password.value!==restoreConfirmation.value)){
+      notice.value='이전 형식 파일이에요. 복구본 비밀번호를 8자 이상 두 번 일치하게 입력하고 파일을 다시 선택하세요.'
+      return
+    }
     if (start!==entries.value || previous!==localStorage.getItem(KEY))throw Error()
     const favorites=book.favorites
     const extra=book.extras
-    if(extra&&extra.settings.weekly==null&&!weeklyDamaged.value)extra.settings.weekly=prior.weekly??null
-    if(extra&&extra.settings.personal25==null)extra.settings.personal25=prior.personal25??null
+    if(extra&&book.missingSettings?.includes('weekly')&&!weeklyDamaged.value)extra.settings.weekly=prior.weekly??null
+    if(extra&&book.missingSettings?.includes('personal25')&&!personalDamaged.value)extra.settings.personal25=prior.personal25??null
     const destination=extra?.settings??prior
-    const summary=totalsText(book.purchases,{...destination,weekly:weeklyDamaged.value&&!extra?null:destination.weekly??null},{history:extra?.history??props.saved.history,favorites:favorites??props.saved.favorites})
+    const summary=totalsText(book.purchases,{...destination,personal25:personalDamaged.value&&!extra?null:destination.personal25??null,weekly:weeklyDamaged.value&&!extra?null:destination.weekly??null},{history:extra?.history??props.saved.history,favorites:favorites??props.saved.favorites})
     const device=native&&extra?.device
     const info=book.skippedSettings?'생성 이력과 설정은 읽을 수 없어 기존 값을 유지해요. 즐겨찾기는 '+favorites!.length+'개로 교체해요. 장부와 즐겨찾기만 복원할까요?':extra?'즐겨찾기, 최근 생성 이력, 주간 설정·계획·컬렉션, 프리셋, 판매점, 화면 및 예산 알림 설정도 교체하고 앱을 다시 열어요.'+
       (device?' Android 추첨·당첨·수령·업데이트 알림과 기본 위젯 설정도 바뀝니다.':''):favorites?'즐겨찾기도 '+favorites.length+'개로 교체합니다.':'기존 즐겨찾기는 유지합니다.'
@@ -420,14 +445,15 @@ async function replaceBook(e:Event|File){
     const state=consent()
     if(!state)return
     if(!damaged.value&&(start.length||previous||Object.keys(budgets.value).length||extra)){
-      if(password.value.length<8){
-        notice.value='이전 장부를 보호하려면 사본을 암호화할 비밀번호를 8자 이상 입력하고 다시 선택하세요.';return
-      }else{
-        await checkpoint(password.value)
-        if(start!==entries.value||previous!==localStorage.getItem(KEY)||JSON.stringify(prior)!==JSON.stringify(settingsSnapshot()))throw Error()
+      const before=latestBook()
+      try{await checkpoint(password.value)}
+      catch{
+        if(extra)safeSettings()
+        if(!confirm('설정이나 기기 저장소 문제로 복구본을 만들 수 없어요. 교체하면 현재 기록을 되돌릴 수 없습니다. 별도 백업이 있고 복구본 없이 계속할까요?'))return
       }
+      if(before!==latestBook()||start!==entries.value||previous!==localStorage.getItem(KEY)||JSON.stringify(prior)!==JSON.stringify(settingsSnapshot()))throw Error()
     }
-    if(damaged.value&&weeklyDamaged.value&&extra)safeSettings()
+    if(damaged.value&&extra)safeSettings()
     const history=extra?.history??props.saved.history
     transaction(summary,state,()=>{
     if(favorites){
@@ -450,6 +476,7 @@ async function replaceBook(e:Event|File){
     })
     if(automatic.value)disable()
     if(!extra)checkReceipt(entries.value)
+    needsConfirmation.value=false
     if(extra){
       password.value=''
       if(device&&native){
@@ -495,6 +522,7 @@ async function replaceBook(e:Event|File){
       <QrScanner v-show="!uploading" ref="scanner" :recognize="recognize" @live="live=$event" :continuous="continuous" @scan="data=>{if(!continuous)discardPhotos();scan(data)}" />
       <ReceiptReader @photos="photos" @batch="batch" ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" :continuous="continuous" @read="readPhoto" @qr="scan" />
       </template>
+      <p v-if="!original" class="text-sm">QR에서 구매일을 읽지 못하면 임시 날짜를 표시해요. 월별 지출에 반영되니 실제 구매일과 맞는지 확인해 주세요.</p>
       <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
       <template v-if="continuous">
         <p class="text-xs">한 번에 용지 50개까지 담아요. 같은 회차·번호 묶음은 한 번만 담아요. 구매일과 공통 금액을 확인하세요.</p>
@@ -526,7 +554,7 @@ async function replaceBook(e:Event|File){
       </details>
       <DigitCheck v-if="preview&&lines" :game="kind" v-model:text="lines" :alternate="alternate"/>
       <label class="block">구매 번호 · 한 줄에 한 장씩 최대 5장
-        <textarea :class="{problem:lines.trim()&&issues(0).some(s=>s.includes('줄'))}" v-model="lines" required rows="2" maxlength="180" :placeholder="kind === 'lotto' ? '예) 1 7 12 23 31 45' : '예) 2조 001234'"></textarea>
+        <textarea :class="{problem:lines.trim()&&issues(0).some(s=>s.includes('줄')||s.includes('최대'))}" v-model="lines" required rows="2" maxlength="180" :placeholder="kind === 'lotto' ? '예) 1 7 12 23 31 45' : '예) 2조 001234'"></textarea>
       </label>
       <div class="grid grid-cols-2 gap-2">
         <label>구매일<input :class="{problem:issues(0).includes('구매일 확인')}" v-model="date" type="date" required :max="dayKST()" /></label>
@@ -636,11 +664,15 @@ async function replaceBook(e:Event|File){
     <p>{{backupState}}</p><p>{{counts(entries)}}</p>
     <button v-if="interrupted" type="button" class="secondary-button" :disabled="busy" @click="acknowledge">복구본 확인 후 중단 경고 지우기</button>
     <h2 class="font-extrabold">구매 기록 · 월 예산 · 즐겨찾기 통합 백업</h2>
+    <p v-if="personalDamaged" role="alert">손상된 목록·실험 노트는 기기에 별도 보관하고 백업에서 제외해요. 설정에서 원본 보관 후 초기화할 수 있어요.</p>
     <p v-if="weeklyDamaged" role="alert">손상된 주간 원본은 이 기기에 남아요. 전체 백업에는 정상 항목만 포함돼요.</p>
     <label class="block text-sm">백업·복원 비밀번호
       <input v-model="password" :disabled="busy" autocomplete="off" class="mt-2 min-h-11 w-full rounded-xl border p-2" type="password" maxlength="256" placeholder="8자 이상 입력" />
     </label>
-    <p class="text-xs leading-5">비밀번호를 잊으면 복원할 수 없어요. 기존 장부가 있으면 이전 형식 파일도 사본 암호화용 비밀번호가 필요해요.</p>
+    <p class="text-xs leading-5">비밀번호를 잊으면 복원할 수 없어요. 이전 일반 JSON으로 기존 기록을 교체할 때는 복구본 비밀번호를 확인해요.</p>
+    <label v-if="needsConfirmation" class="block text-sm">복원 전 복구본 비밀번호 확인
+      <input v-model="restoreConfirmation" type="password" autocomplete="new-password" maxlength="256" :disabled="busy" class="block w-full min-h-11 border rounded-xl p-2" />
+    </label>
     <div class="flex flex-wrap gap-2">
       <button class="secondary-button" :disabled="busy || damaged" @click="download()"><ArrowDownToLine :size="16" />암호화 백업</button>
       <button class="secondary-button" :disabled="busy||damaged" @click="download(true)">전체 암호화 백업</button>
@@ -651,7 +683,10 @@ async function replaceBook(e:Event|File){
     <section class="my-3 space-y-2 rounded-xl bg-slate-100 p-4 text-sm dark:bg-slate-900">
       <h3 class="font-bold">복구 센터 · 자동 백업과 복구</h3><p class="text-xs">복원 전 장부 변경 건수를 확인하세요. 현재 자료는 입력한 비밀번호로 복구본을 만들어요. 기존 장부가 손상되면 복구본이 생성되지 않아요. 큰 파일은 지원 기기에서 압축해요.</p>
       <p class="text-xs leading-5">위 비밀번호로 전체 백업을 만들고 앱 화면이 열려 있는 동안 15초마다 변경을 확인해요. 새로 열 때 다시 켜 주세요. 비밀번호는 파일에 저장하지 않아요. 이 기기의 최신 3개만 남으며 앱 삭제나 저장소 초기화에 대비해 파일도 따로 보관하세요.</p>
-      <button class="secondary-button" :disabled="busy||(!automatic&&damaged)" @click="automatic?disable():(enable(password),password='')">{{automatic?'자동 백업 끄기':'자동 백업 켜기'}}</button>
+      <label v-if="!automatic" class="block text-sm">자동 백업 비밀번호 확인
+        <input v-model="confirmation" type="password" autocomplete="new-password" maxlength="256" :disabled="busy||damaged" class="mt-2 min-h-11 w-full rounded-xl border p-2"/>
+      </label>
+      <button class="secondary-button" :disabled="busy||(!automatic&&damaged)" @click="switchBackup">{{automatic?'자동 백업 끄기':'자동 백업 켜기'}}</button>
       <p role="status" class="text-xs">{{progress}}</p>
       <div v-for="time in copies" :key="time" class="flex flex-wrap items-center gap-2 text-xs">
         <time class="mr-auto">{{new Date(time).toLocaleString('ko-KR')}}.{{String(time%1000).padStart(3,'0')}}</time>

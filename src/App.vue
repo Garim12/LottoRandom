@@ -121,6 +121,7 @@ onMounted(()=>{
 })
 const drawer = ref<'favorites' | 'history' | null>(null)
 const pendingClear = ref<'favorites' | 'history' | null>(null)
+const lottoStartup=ref(true),pensionStartup=ref(true)
 const lottoRestore = ref<number[] | null>(null)
 const pensionRestore = ref<StoredLottery | null>(null)
 const storage = useLotteryStorage()
@@ -150,9 +151,11 @@ function restore(item: StoredLottery) {
   if (mode.value !== 'generate') return
   if (item.type === 'lotto') {
     tab.value = 'lotto'
+    lottoStartup.value=false
     lottoRestore.value = [...item.numbers]
   } else {
     tab.value = 'pension'
+    pensionStartup.value=false
     pensionRestore.value = { ...item }
   }
   drawer.value = null
@@ -220,10 +223,10 @@ function clearConfirmed() {
       </div>
       <div v-show="!comparing">
       <section v-show="tab === 'lotto'" id="lotto-panel" role="tabpanel" aria-label="로또 6/45 생성기">
-        <LottoGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="lottoRestore" @copy="copy" @save="(numbers,source) => save({...createLottoEntry(numbers),...source})" @remember="(numbers, strategy, trace) => storage.remember({ ...createLottoEntry(numbers), strategy, trace })" @notify="(message: string, tone: 'error' | 'info') => toast.show(message, tone)" />
+        <LottoGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="lottoRestore" :startup="lottoStartup" @copy="copy" @save="(numbers,source) => save({...createLottoEntry(numbers),...source})" @remember="(numbers, strategy, trace) => storage.remember({ ...createLottoEntry(numbers), strategy, trace })" @notify="(message: string, tone: 'error' | 'info') => toast.show(message, tone)" />
       </section>
       <section v-show="tab === 'pension'" id="pension-panel" role="tabpanel" aria-label="연금복권 720+ 생성기">
-        <PensionGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="pensionRestore" @copy="copy" @save-single="(ticket,source) => save({...createPensionEntry(ticket),...source})" @save-set="(number,source) => save({...createPensionSetEntry(number),...source})" @save-spread="(tickets,source) => save({...createPensionSpreadEntry(tickets),...source})" @remember-single="(ticket, strategy, trace) => storage.remember({ ...createPensionEntry(ticket), strategy, trace })" @remember-set="(number, strategy, trace) => storage.remember({ ...createPensionSetEntry(number), strategy, trace })" @remember-spread="(tickets, strategy, trace) => storage.remember({ ...createPensionSpreadEntry(tickets), strategy, trace })" @notify="(message: string) => toast.show(message, 'error')" />
+        <PensionGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="pensionRestore" :startup="pensionStartup" @copy="copy" @save-single="(ticket,source) => save({...createPensionEntry(ticket),...source})" @save-set="(number,source) => save({...createPensionSetEntry(number),...source})" @save-spread="(tickets,source) => save({...createPensionSpreadEntry(tickets),...source})" @remember-single="(ticket, strategy, trace) => storage.remember({ ...createPensionEntry(ticket), strategy, trace })" @remember-set="(number, strategy, trace) => storage.remember({ ...createPensionSetEntry(number), strategy, trace })" @remember-spread="(tickets, strategy, trace) => storage.remember({ ...createPensionSpreadEntry(tickets), strategy, trace })" @notify="(message: string) => toast.show(message, 'error')" />
       </section>
       <section class="mt-9 grid gap-3 sm:grid-cols-2" aria-label="내 번호 보관함">
         <button type="button" class="group flex items-center justify-between rounded-[22px] border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-800" @click="drawer = 'favorites'"><span class="flex items-center gap-3"><span class="grid size-11 place-items-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300"><Heart :size="20" aria-hidden="true" /></span><span><strong class="block text-sm font-extrabold text-slate-900 dark:text-white">저장한 번호</strong><small class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">마음에 드는 조합 {{ storage.favorites.value.length }}개</small></span></span><ArrowUpRight :size="18" class="text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" /></button>

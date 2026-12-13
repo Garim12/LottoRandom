@@ -4,7 +4,7 @@ import type {Purchase} from './utils/ledger'
 import {plannerData} from './utils/planner'
 import {KEY} from './composables/useLotteryStorage'
 import {randomId} from './utils/random'
-import {settingsSnapshot,type Settings} from './utils/portable'
+import {settingsSnapshot,readableSettings,type Settings} from './utils/portable'
 const marker='lotto-random:restore-active'
 const receipt='lotto-random:restore-check'
 export const transfer=ref('')
@@ -34,9 +34,10 @@ export function checkReceipt(rows:Purchase[]){
   if(interrupted.value){transfer.value='복원이 중단되었을 수 있어요. 백업 탭에서 교체 전 복구본을 확인하세요.';return}
   const prev=sessionStorage.getItem(receipt)
   if(!prev)return
-  const now=totalsText(rows,settingsSnapshot(),JSON.parse(localStorage.getItem(KEY)??'{"history":[],"favorites":[]}'))
+  try{
+  const now=totalsText(rows,readableSettings(settingsSnapshot()),JSON.parse(localStorage.getItem(KEY)??'{"history":[],"favorites":[]}'))
   transfer.value=(prev===now?'이전 대조 일치 · ':'이전 대조 불일치 · 예상 '+prev+' / 현재 ')+now
-  sessionStorage.removeItem(receipt)
+  }finally{sessionStorage.removeItem(receipt)}
  }catch{transfer.value='이전 대조 정보를 확인할 수 없어요.'}
 }
 export function consent(){

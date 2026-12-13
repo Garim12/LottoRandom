@@ -1,6 +1,7 @@
 import {computed,ref,reactive,shallowRef} from 'vue'
 import {personal,type Personal} from './utils/workspace'
 
+import {preserveOriginal} from './utils/portable'
 import {automatic,copies} from './recovery'
 const key='lotto-random:personal25'
 export const saved=shallowRef(personal(null))
@@ -11,10 +12,22 @@ function load(){
    before=localStorage.getItem(key)
    saved.value=personal(before)
    failed.value=false
- }catch{failed.value=true}
+ }catch{saved.value=personal(null);failed.value=true}
 }
 load()
 window.addEventListener('storage',e=>{if(!e.key||e.key===key)load()})
+export function recoverPersonal(){
+ if(!failed.value||!confirm('읽을 수 없는 목록·실험 노트·점검 제외 기록을 이 기기에 별도 보관하고 초기화할까요? 장부는 그대로 유지됩니다.'))return
+ try{
+   const raw=localStorage.getItem(key)
+   if(raw===null||raw!==before){load();return}
+   const archive=preserveOriginal(localStorage,key,raw)
+   if(localStorage.getItem(key)!==raw)throw Error()
+   localStorage.removeItem(key)
+   load()
+   alert('원본을 보관했어요. 보관 키 '+archive)
+ }catch{alert('원본을 보관할 수 없어 초기화를 중단했어요. 저장 공간과 다른 창을 확인하세요.')}
+}
 export function patch(delta:Partial<Personal>){
  try{
    if(failed.value||before!==localStorage.getItem(key)){load();throw Error()}

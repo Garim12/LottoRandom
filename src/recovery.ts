@@ -52,20 +52,9 @@ export async function removeCopy(time:number){
     await refreshCopies()
   }catch{progress.value='복구본 삭제에 실패했어요.'}
 }
-import {plannerData} from './utils/planner'
+import {preserveOriginal,readableSettings} from './utils/portable'
 export function safeSettings(){
- const settings=settingsSnapshot()
- try{plannerData(settings.weekly??null)}catch{
-  const raw=settings.weekly!
-  const name='lotto-random:weekly:quarantine'
-  if(localStorage.getItem(name)!==raw){
-    const k=localStorage.getItem(name)===null?name:name+':'+Date.now()
-    localStorage.setItem(k,raw)
-    if(localStorage.getItem(k)!==raw)throw Error()
-  }
-  settings.weekly=null
- }
- return settings
+ return readableSettings(settingsSnapshot(),(key,raw)=>preserveOriginal(localStorage,key,raw))
 }
 function snapshot(){
   const stored=JSON.parse(localStorage.getItem(KEY)??'{"version":1,"history":[],"favorites":[]}')

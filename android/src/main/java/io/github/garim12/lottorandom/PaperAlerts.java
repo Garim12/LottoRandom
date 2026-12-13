@@ -65,6 +65,7 @@ final class PaperAlerts {
                 if(count(p,game,p.getInt("reminded-"+game,0))==0)cancel(c,game);
                 DrawWidget.update(c);
             }
+            restore(c);
         }catch(JSONException ignored){}
     }
     static void actions(Context c,Notification.Builder b,String key){
@@ -92,7 +93,9 @@ final class PaperAlerts {
             long time=p.getLong("repeatDue-"+game,0);
             int round=p.getInt("reminded-"+game,0);
             if(time<=0||round<=0||p.getInt("repeated-"+game,0)>=round)continue;
-            if(count(p,game,round)<=0){cancel(c,game);continue;}
+            int remaining=count(p,game,round);
+            if(remaining<0)continue;
+            if(remaining==0){cancel(c,game);continue;}
             arm(c,game,round,time);
             armed++;
         }
@@ -129,7 +132,13 @@ final class PaperAlerts {
             manager.cancel(key,1);
             android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
             handler.post(()->android.widget.Toast.makeText(c,delay==1?"1시간 후 다시 알려드려요":"하루 후 다시 알려드려요",android.widget.Toast.LENGTH_SHORT).show());
-        }else if(delay==0&&p.getInt("reminded-"+game,0)==round&&p.getLong("repeatDue-"+game,0)<=System.currentTimeMillis()&&p.getInt("repeated-"+game,0)<round){
+        }else if(delay==0&&p.getInt("reminded-"+game,0)==round&&p.getInt("repeated-"+game,0)<round){
+            long due=p.getLong("repeatDue-"+game,0);
+            if(due<=0)return true;
+            if(due>System.currentTimeMillis()){
+                arm(c,game,round,due);
+                return true;
+            }
             p.edit().putInt("repeated-"+game,round).remove("repeatDue-"+game).apply();
             RefreshJob.notify(c,"paper"+game,"행운번호","앱에서 새 소식을 확인하세요.",open(c));
         }

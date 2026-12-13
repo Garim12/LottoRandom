@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {jump,backupState} from '../../workspace'
+import {jump,backupState,failed,recoverPersonal} from '../../workspace'
 import {weekly,update,weeklyDamaged,recoverWeekly} from '../../weekly'
 import {persistDrafts} from '../../drafts'
 import Resources from './Resources.vue'
@@ -76,6 +76,7 @@ const widgetContrast=()=> {
     </article>
     <article>
       <h2>사용 방식과 접근성</h2>
+      <button v-if="failed" class="secondary-button" @click="recoverPersonal">손상된 목록·실험 노트 원본 보관 후 초기화</button>
       <button v-if="weeklyDamaged" class="secondary-button" @click="recoverWeekly">손상된 주간 기록 원본 보관 후 초기화</button>
       <label class="flex min-h-11 justify-between items-center">주간 스마트 홈<input type="checkbox" :checked="weekly.smart" @change="update({smart:!weekly.smart})"/></label>
       <label class="flex min-h-11 justify-between items-center">내 전략 성향 분석<input type="checkbox" :checked="weekly.analyze" @change="update({analyze:!weekly.analyze})"/></label>

@@ -4,6 +4,19 @@ import {reconcile,paper} from './week'
 import {assess,readBackup,type Purchase} from './ledger'
 import {mergeSaved} from './merge'
 import {openBook,seal} from './vault'
+import {preserveOriginal,readableSettings} from './portable'
+it('preserves each distinct damaged original once across recurring backups',()=>{
+ const data=new Map<string,string>()
+ const storage={get length(){return data.size},key:(i:number)=>[...data.keys()][i]??null,
+  getItem:(key:string)=>data.get(key)??null,setItem:(key:string,v:string)=>data.set(key,v)} as unknown as Storage
+ const keep=(key:string,raw:string)=>preserveOriginal(storage,key,raw)
+ const input={weekly:'old',personal25:'bad',theme:'dark'}
+ expect(readableSettings(input,keep)).toEqual({weekly:null,personal25:null,theme:'dark'})
+ for(let i=0;i<4;i++)readableSettings({...input,weekly:'new'},keep)
+ expect([...data.values()].sort()).toEqual(['bad','new','old'])
+ expect(input.weekly).toBe('old')
+ expect(()=>readableSettings(input,()=>{throw Error('full')})).toThrow('full')
+})
 const p:Purchase={game:'lotto',round:1253,code:'061216203241',strategy:'manual',cost:1000,date:'2026-12-05',id:'1'.repeat(32),slip:'3'.repeat(32)}
 const t={day:'2027-01-01',amount:5000}
 it('keeps future reminders outside cash totals',()=>{

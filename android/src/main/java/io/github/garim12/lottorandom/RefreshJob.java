@@ -226,6 +226,7 @@ public final class RefreshJob extends JobService {
         for (String game : Draws.GAMES) {
             JSONArray rows = next.rows(game);
             int round = rows.length();
+            if(round>p.getInt("latest"+game,0))p.edit().putInt("latest"+game,round).apply();
             for (String type : new String[]{"draw","wins"}) {
                 String key = type+game;
                 int after = p.getInt(key,round);

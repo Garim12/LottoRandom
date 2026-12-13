@@ -2,7 +2,7 @@ import {it,expect,describe} from 'vitest'
 import {histories,reports} from './histories'
 import {grade,register,repeated,validTrials,windows} from './trial'
 import {drawTime} from './results'
-import {tokens} from './receipt'
+import {tokens,alignTokens} from './receipt'
 import {mergeRows,mergePresets,mergeSaved,conflicts} from './merge'
 import {trace,diagnose,ratio} from './generation'
 import {readPresets,editMany} from './personal'
@@ -66,6 +66,8 @@ it('고정·제외와 홀짝, 연속, 구간, 최대 반복 충돌을 안내한�
   expect(diagnose([],[],undefined,false)).toEqual([])
 })
 it('OCR 두 자리 비교, 연금 조와 앞자리 0 보존',()=>{
+  expect(alignTokens('lotto',tokens('lotto','3 13 20 25 30 40'),tokens('lotto','3 20 25 30 31 40'))).toEqual(['03','31','20','25','30','40'])
+  expect(alignTokens('pension',['3','0','1'],['3','1','0'])).toEqual(['3','1','0'])
   expect(tokens('pension','2조 001234').join('')).toBe('2001234')
   expect(tokens('lotto','1 2 3 4 5 6')).toEqual(['01','02','03','04','05','06'])
   expect(tokens('lotto','1 1 3 4 5 6')).toEqual([])
