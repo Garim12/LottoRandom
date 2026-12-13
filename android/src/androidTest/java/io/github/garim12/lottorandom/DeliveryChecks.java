@@ -97,12 +97,15 @@ public final class DeliveryChecks extends Instrumentation {
             check(!records(manager).containsKey("claim"),"Stale claim");
             ClaimAlerts.save(c,false,"");
             check(!p.contains("claimRows") && !p.contains("claimSent"),"Claim data retained");
+            RefreshJob.prefs(c).edit().putString("layout-42","lotto-center").apply();
             Draws widgetData=RefreshJob.current(c);
             for(int size:new int[]{12,14,16,17}){
                 android.widget.RemoteViews widget=DrawWidget.views(c,widgetData,"night",size,42);
                 runOnMainSync(()->{
                     android.view.View root=widget.apply(c,new android.widget.FrameLayout(c));
                     check(root.findViewById(R.id.pick_lotto)!=null && root.findViewById(R.id.pick_pension)!=null,"Missing widget control");
+                    check(root.findViewById(R.id.pension_row).getVisibility()==android.view.View.GONE &&
+                        root.findViewById(R.id.lotto_row).getVisibility()==android.view.View.VISIBLE,"Widget layout");
                 });
             }
             for(int i=0;i<100;i++){
@@ -151,6 +154,7 @@ public final class DeliveryChecks extends Instrumentation {
             RefreshJob.selectChannels(c,0,1253,345,"[]");
             check(!p.contains("tickets")&&RefreshJob.channels(p)==0,"Disable channels");
             check(DrawWidget.custom("#ffeeAA")&&!DrawWidget.custom("#XYZ")&&DrawWidget.contrast(0xffffffff)==0xff000000,"Custom widget");
+            RefreshJob.prefs(c).edit().remove("layout-42").apply();
             android.widget.RemoteViews colored=DrawWidget.views(c,widgetData,"#0a1736",14,42);
             runOnMainSync(()->{
                 android.view.View root=colored.apply(c,new android.widget.FrameLayout(c));

@@ -76,7 +76,13 @@ export function trainPensionModel(draws: readonly PensionDraw[]) {
       count, meanMatches: matches / count, groupMatches, transitions: evaluation } }
 }
 
-export function pensionStrategyPlan(id: StrategyId, stats: ReturnType<typeof summarizePensionHistory>, model: ReturnType<typeof trainPensionModel> | null, custom: StrategyWeights): PensionOptions {
+import {combine,mixKeys} from './mix.ts'
+export function pensionStrategyPlan(id: StrategyId, stats: ReturnType<typeof summarizePensionHistory>, model: ReturnType<typeof trainPensionModel> | null, custom: StrategyWeights, mix?:import("./mix").Mix): PensionOptions {
+  if(id==='custom' && mix){
+    const plans=new Map(mixKeys.filter(k=>mix[k]).map(k=>[k,pensionStrategyPlan(k,stats,model,custom)]))
+    return {groupWeights:combine(mix,5,k=>plans.get(k)?.groupWeights),
+      digitWeights:Array.from({length:6},(_,i)=>combine(mix,10,k=>plans.get(k)?.digitWeights?.[i]))}
+  }
   const filters = defaultPensionFilters()
   switch (id) {
     case 'ensemble': case 'bayes': case 'monte': case 'recent': case 'adaptive': {

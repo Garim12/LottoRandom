@@ -31,7 +31,7 @@ const reader=ref<InstanceType<typeof ReceiptReader>>()
 const live=ref(false)
 const uploading=ref(false)
 async function recognize(video:HTMLVideoElement,current:()=>boolean) {
-  discardPhotos()
+  if(!continuous.value)discardPhotos()
   await reader.value?.read(video,current)
 }
 const scanner = ref<InstanceType<typeof QrScanner>>()
@@ -164,8 +164,32 @@ const found=computed(()=>findPurchases(checked.value,query.value))
 watch([filter,query,editing],clearSelection)
 watch([filter,query],()=>limit.value=15)
 const money = (n: number) => n.toLocaleString('ko-KR') + '원'
+function issues(i:number){
+  const prefix=continuous.value && queue.value.length>1?(i+1)+'번째 용지 · ':''
+  return inspection.value.issues.filter(t=>t.startsWith(prefix)).map(t=>t.slice(prefix.length))
+}
+function atCapacity(){
+  if(queue.value.length<50)return false
+  scanner.value?.closeCamera()
+  message.value='한 번에 용지 50개까지 담을 수 있어요.'
+  return true
+}
 function readPhoto(data: ReturnType<typeof receipt>) {
-  if (!editing.value || continuous.value) return
+  if (!editing.value) return
+  if(continuous.value){
+    if(atCapacity())return
+    const text=data.codes.map(c=>formatCode(data.game,c)).join('\n')
+    if(!text){message.value='읽을 수 있는 번호가 없어요. 다시 시도하세요.';return}
+    if(queue.value.some(s=>s.game===data.game&&s.round===data.round&&s.text===text)){
+      scanner.value?.closeCamera()
+      message.value='이미 담은 번호예요. 용지를 바꾼 뒤 다시 인식하세요.'
+      return
+    }
+    queue.value.push({game:data.game,round:data.round,date:data.date,text,quality:data.quality,source:'실시간 인식'})
+    const paused=scanner.value?.closeCamera()
+    message.value=queue.value.length===50?'용지 50개를 모두 담았어요.':paused?'한 장을 담았어요. 용지를 바꾼 뒤 실시간 용지 인식을 다시 누르세요.':'번호를 담았어요. 저장 전 각 줄을 대조하세요.'
+    return
+  }
   scanner.value?.closeCamera()
   if (lines.value.trim() && !confirm('입력 중인 내용을 인식한 번호로 교체할까요?')) {discardPhotos();return}
   kind.value = data.game
@@ -177,14 +201,15 @@ function readPhoto(data: ReturnType<typeof receipt>) {
 }
 function scan(data: ReturnType<typeof parseQR>) {
   if (continuous.value) {
+    if(atCapacity())return
     if (data.round > nextDraw(data.game, Date.now()).round) { message.value = '회차가 올바르지 않아요.'; return }
     if (queue.value.some(t => t.game === data.game && t.round === data.round && t.text===data.codes.map(c=>formatCode(data.game,c)).join('\n'))) {
-      message.value = '같은 번호 묶음은 한 번만 담아요. 다음 QR을 보여 주세요.'
+      message.value = live.value?'이미 담은 번호예요. 다음 용지를 보여 주세요.':'이미 담은 번호예요. 다음 용지는 다시 스캔하세요.'
       return
     }
-    if (queue.value.length >= 50) { message.value = '한 번에 QR 50개까지 담을 수 있어요.'; return }
     queue.value.push({ game:data.game,round:data.round,source:'QR',text:data.codes.map(c=>formatCode(data.game,c)).join('\n'),date: latestPurchaseDay(data.game, data.round) })
-    message.value = 'QR을 담았어요. 다음 용지를 보여 주세요.'
+    if(queue.value.length===50){scanner.value?.closeCamera();message.value='용지 50개를 모두 담았어요.';return}
+    message.value = live.value?'QR을 담았어요. 다음 용지를 보여 주세요.':'QR을 담았어요. 다음 용지는 다시 스캔하세요.'
     return
   }
   scanner.value?.closeCamera()
@@ -210,7 +235,7 @@ function add() {
     if (uploading.value) return
     scanner.value?.closeCamera()
     if (continuous.value) {
-      if (!queue.value.length) throw Error('QR을 먼저 담아 주세요.')
+      if (!queue.value.length) throw Error('QR 또는 번호를 먼저 담아 주세요.')
       const rows = queue.value.flatMap(({ game, round, text, date }) => {
         if(!Number.isInteger(round)||round<1||round>nextDraw(game,Date.now()).round) throw Error('각 용지의 회차를 확인하세요.')
         const codes=batchCodes(game,text)
@@ -274,7 +299,21 @@ function correctDate(p: Purchase, event: Event) {
     message.value = '구매일을 수정했어요.'
   } catch (e) { input.value = p.date; message.value = (e as Error).message }
 }
+import {automatic,copies,progress,refreshCopies,enable,disable,recover,removeCopy} from '../../recovery'
+void refreshCopies()
+async function fromCopy(time:number){
+  try{await restore(await recover(time))}
+  catch{progress.value='복구본을 읽을 수 없어요.'}
+}
 const password = ref('')
+const confirmation=ref('')
+watch(password,()=>{confirmation.value=''})
+function switchBackup(){
+  if(automatic.value){disable();return}
+  if(password.value!==confirmation.value){progress.value='자동 백업 비밀번호가 일치하지 않아요. 다시 입력하세요.';return}
+  enable(password.value)
+  if(automatic.value){password.value='';confirmation.value=''}
+}
 const busy = ref(false)
 const notice = ref('')
 async function download(full=false) {
@@ -310,10 +349,10 @@ function saveFile(json: string) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
-async function restore(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
+async function restore(e: Event|File) {
+  const input=e instanceof File?null:e.target as HTMLInputElement
+  const file=e instanceof File?e:input?.files?.[0]
+  if(input)input.value=''
   if (!file || busy.value || editing.value) return
   busy.value = true
   const start = entries.value
@@ -331,6 +370,7 @@ async function restore(e: Event) {
     if(!confirm('기존 장부를 백업 파일의 구매 '+book.purchases.length+'장과 월 예산으로 교체할까요? '+info+' 이 작업은 취소할 수 없어요.'))return
     if(start!==entries.value || previous!==localStorage.getItem(KEY))throw Error()
     if(extra&&JSON.stringify(prior)!==JSON.stringify(settingsSnapshot()))throw Error()
+    if(automatic.value)disable()
     const history=extra?.history??props.saved.history
     if(favorites){
       const stored=previous===null?{version:1,history:[],favorites:[]}:JSON.parse(previous)
@@ -380,42 +420,43 @@ async function restore(e: Event) {
     <form v-else class="book-card space-y-3" @submit.prevent="add">
       <h2 v-if="original" class="font-black">구매 기록 수정 · 한 장</h2>
       <template v-else>
-      <label class="flex items-center gap-3"><input v-model="continuous" :disabled="uploading || !!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR 연속 스캔 · {{ queue.length }}개 담음</label>
-      <QrScanner v-show="!uploading" ref="scanner" :recognize="recognize" @live="live=$event" :continuous="continuous" @scan="data=>{discardPhotos();scan(data)}" />
-      <ReceiptReader @photos="photos" @batch="batch" ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" v-if="!continuous" @read="readPhoto" @qr="scan" />
+      <label class="flex items-center gap-3"><input v-model="continuous" :disabled="uploading || !!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR · 번호 연속 스캔 · {{ queue.length }}개 담음</label>
+      <QrScanner v-show="!uploading" ref="scanner" :recognize="recognize" @live="live=$event" :continuous="continuous" @scan="data=>{if(!continuous)discardPhotos();scan(data)}" />
+      <ReceiptReader @photos="photos" @batch="batch" ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" :continuous="continuous" @read="readPhoto" @qr="scan" />
       </template>
       <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
       <template v-if="continuous">
-        <p class="text-xs">한 번에 QR 50개까지 담아요. 같은 회차·번호 묶음은 한 번만 담아요. 구매일과 공통 금액을 확인하세요.</p>
+        <p class="text-xs">한 번에 용지 50개까지 담아요. 같은 회차·번호 묶음은 한 번만 담아요. 구매일과 공통 금액을 확인하세요.</p>
         <div v-for="(t, i) in queue" :key="i" class="border-t pt-2 text-sm">
           <button class="float-right icon-button" type="button" aria-label="묶음 빼기" @click="queue.splice(i,1)"><X /></button>
-          <b>{{t.source}}</b><p class="text-xs">{{t.quality}}</p>
+          <b>{{t.source}}</b><p class="text-xs font-bold text-amber-800 dark:text-amber-300">{{t.quality}}</p>
           <div v-if="t.preview" class="my-2">
             <button type="button" class="secondary-button" :aria-expanded="expanded===t.preview" @click="expanded=expanded===t.preview?'':t.preview">{{expanded===t.preview?'원본 닫기':'원본과 대조'}}</button>
             <div v-if="expanded===t.preview" class="mt-2 max-h-64 overflow-auto"><img :src="t.preview" loading="lazy" decoding="async" class="w-full" :alt="t.source+' 원본'"/></div>
           </div>
           <div class="clear-both grid grid-cols-2 gap-2">
             <label>복권 종류<select v-model="t.game"><option value="lotto">로또</option><option value="pension">연금복권</option></select></label>
-            <label>회차<input v-model.number="t.round" type="number" min="1" :max="nextDraw(t.game,Date.now()).round" required/></label>
+            <label>회차<input :class="{problem:issues(i).includes('회차 확인')}" v-model.number="t.round" type="number" min="1" :max="nextDraw(t.game,Date.now()).round" required/></label>
           </div>
-          <label>구매 번호<textarea v-model="t.text" required rows="2" maxlength="180"/></label>
-          <label>구매일<input type="date" v-model="t.date" required :max="t.round>0&&t.round<10000?latestPurchaseDay(t.game,t.round):dayKST()" /></label>
+          <p v-for="issue in issues(i)" :key="issue" class="rounded bg-amber-100 px-2 py-1 text-xs font-bold text-amber-950">{{issue}}</p>
+          <label>구매 번호<textarea :class="{problem:issues(i).some(s=>s.includes('줄')||s.includes('최대'))}" v-model="t.text" required rows="2" maxlength="180"/></label>
+          <label>구매일<input :class="{problem:issues(i).includes('구매일 확인')}" type="date" v-model="t.date" required :max="t.round>0&&t.round<10000?latestPurchaseDay(t.game,t.round):dayKST()" /></label>
         </div>
       </template>
       <template v-else>
       <div class="grid grid-cols-2 gap-2">
         <label>복권 종류<select v-model="kind" @change="round = suggested(); lines = ''"><option value="lotto">로또 6/45</option><option value="pension">연금복권 720+</option></select></label>
-        <label>구매 회차<input v-model.number="round" type="number" required min="1" :max="suggested()" /></label>
+        <label>구매 회차<input :class="{problem:issues(0).includes('회차 확인')}" v-model.number="round" type="number" required min="1" :max="suggested()" /></label>
       </div>
       <details v-if="preview" open>
         <summary class="cursor-pointer text-sm font-bold">원본과 대조 · 번호를 확인하고 수정하세요</summary>
         <div class="max-h-72 overflow-auto"><img decoding="async" :src="preview" class="w-full" alt="구매 용지 원본"/></div>
       </details>
       <label class="block">구매 번호 · 한 줄에 한 장씩 최대 5장
-        <textarea v-model="lines" required rows="2" maxlength="180" :placeholder="kind === 'lotto' ? '예) 1 7 12 23 31 45' : '예) 2조 001234'"></textarea>
+        <textarea :class="{problem:lines.trim()&&issues(0).some(s=>s.includes('줄')||s.includes('최대'))}" v-model="lines" required rows="2" maxlength="180" :placeholder="kind === 'lotto' ? '예) 1 7 12 23 31 45' : '예) 2조 001234'"></textarea>
       </label>
       <div class="grid grid-cols-2 gap-2">
-        <label>구매일<input v-model="date" type="date" required :max="dayKST()" /></label>
+        <label>구매일<input :class="{problem:issues(0).includes('구매일 확인')}" v-model="date" type="date" required :max="dayKST()" /></label>
       </div>
       </template>
       <div>
@@ -526,6 +567,20 @@ async function restore(e: Event) {
       <button class="secondary-button" :disabled="busy||damaged" @click="download(true)">전체 암호화 백업</button>
       <label class="secondary-button relative cursor-pointer focus-within:ring"><Upload :size="16" />복원<input type="file"  :disabled="busy || editing" accept=".json,application/json" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="restore" /></label>
     </div>
+    <section class="my-3 space-y-2 rounded-xl bg-slate-100 p-4 text-sm dark:bg-slate-900">
+      <h3 class="font-bold">자동 백업과 복구</h3>
+      <p class="text-xs leading-5">위 비밀번호로 전체 백업을 만들고 앱 화면이 열려 있는 동안 15초마다 변경을 확인해요. 새로 열 때 다시 켜 주세요. 비밀번호는 파일에 저장하지 않아요. 이 기기의 최신 3개만 남으며 앱 삭제나 저장소 초기화에 대비해 파일도 따로 보관하세요.</p>
+      <label v-if="!automatic" class="block text-sm">자동 백업 비밀번호 확인
+        <input v-model="confirmation" type="password" autocomplete="new-password" maxlength="256" :disabled="busy||damaged" class="mt-2 min-h-11 w-full rounded-xl border p-2"/>
+      </label>
+      <button class="secondary-button" :disabled="busy||(!automatic&&damaged)" @click="switchBackup">{{automatic?'자동 백업 끄기':'자동 백업 켜기'}}</button>
+      <p role="status" class="text-xs">{{progress}}</p>
+      <div v-for="time in copies" :key="time" class="flex flex-wrap items-center gap-2 text-xs">
+        <time class="mr-auto">{{new Date(time).toLocaleString('ko-KR')}}.{{String(time%1000).padStart(3,'0')}}</time>
+        <button class="secondary-button" :disabled="editing||busy" @click="fromCopy(time)">이 시점 복원</button>
+        <button class="min-h-11" :disabled="busy" @click="removeCopy(time)">삭제</button>
+      </div>
+    </section>
     <p role="status" class="text-sm">{{ busy ? '처리 중…' : editing ? '구매 등록을 마친 뒤 복원할 수 있어요.' : notice }}</p>
     </div>
     <p class="text-xs leading-5">이 기기의 앱 또는 브라우저에만 저장해요. 앱 삭제나 데이터 초기화 전에는 JSON으로 백업하세요. 기본 백업은 장부와 예산, 번호 즐겨찾기를 담아요. 전체 백업에는 최근 생성 이력, 전략 프리셋, 화면 설정, 판매점 즐겨찾기와 예산 알림도 포함해요. Android 간에는 알림 설정과 기본 위젯 디자인도 복원해요. 기기 권한, 앱 잠금, 개별 위젯과 보관함, 오프라인 자료는 기기에 남아요.</p>
@@ -536,5 +591,6 @@ async function restore(e: Event) {
 @reference "../../style.css";
 .book-card { @apply rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-700 dark:bg-slate-800; }
 form label, .batch-form label { @apply min-w-0 text-xs font-semibold; }
+.problem {outline:2px solid #d97706;outline-offset:2px}
 form input:not([type=file],[type=checkbox]), form textarea, form select, .batch-form select, .batch-form input { @apply mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 p-2 text-base font-medium dark:border-slate-600 dark:bg-slate-900; }
 </style>

@@ -6,6 +6,7 @@ import type {LottoDraw} from '../../utils/lottoHistory'
 import type {PensionDraw} from '../../utils/pensionHistory'
 import type {Checked} from '../../utils/ledger'
 const props=defineProps<{draw:LottoDraw|PensionDraw,purchases:Checked[]}>()
+const design=ref(0)
 const include=ref(false),note=ref('')
 const image=computed(()=>{
   const draw=props.draw
@@ -14,9 +15,12 @@ const image=computed(()=>{
   canvas.width=1080;canvas.height=630
   const ctx=canvas.getContext('2d')!
   const gradient=ctx.createLinearGradient(0,0,1080,630)
-  gradient.addColorStop(0,lotto?'#064e3b':'#4c1d95')
+  gradient.addColorStop(0,design.value===1?'#1e40af':design.value===2?'#9f1239':lotto?'#064e3b':'#4c1d95')
   gradient.addColorStop(1,'#0f172a')
   ctx.fillStyle=gradient;ctx.fillRect(0,0,1080,630)
+  if(design.value===2){
+    ctx.strokeStyle='#fecdd3';ctx.lineWidth=3;ctx.strokeRect(28,24,1024,582)
+  }
   function line(text:string,x:number,y:number,size:number,color='#ffffff'){
     ctx.fillStyle=color;ctx.font='bold '+size+'px sans-serif';ctx.fillText(text,x,y)
   }
@@ -27,7 +31,8 @@ const image=computed(()=>{
   values.forEach((v,i)=>{
     const x=540+(i-(values.length-1)/2)*140
     ctx.fillStyle=i===0&&!lotto?'#ddd6fe':'#fff'
-    ctx.beginPath();ctx.arc(x,310,58,0,Math.PI*2);ctx.fill()
+    if(design.value===1)ctx.fillRect(x-58,252,116,116)
+    else {ctx.beginPath();ctx.arc(x,310,58,0,Math.PI*2);ctx.fill()}
     line(v,x,328,v.endsWith('조')?42:52,'#0f172a')
   })
   ctx.textAlign='left'
@@ -54,6 +59,7 @@ const open=ref(false)
 <template>
   <button class="secondary-button" @click="open=!open" :aria-expanded="open"><Share2 :size="16"/>당첨 결과 이미지</button>
   <div v-if="open" class="space-y-2">
+    <div class="grid grid-cols-3 gap-1"><button v-for="(label,i) in ['클래식','블루 타일','로즈 프레임']" :key="label" class="selector-mode" :class="{'selector-mode-active':design===i}" :aria-pressed="design===i" @click="design=i">{{label}}</button></div>
     <img class="w-full rounded-xl" :src="image" alt="공유할 당첨 결과 미리보기"/>
     <label v-if="purchases.length" class="flex min-h-11 items-center gap-2"><input type="checkbox" v-model="include"/>내 구매 장수와 당첨 장수 포함</label>
     <p class="text-xs">구매 번호와 금액은 포함하지 않아요.</p>

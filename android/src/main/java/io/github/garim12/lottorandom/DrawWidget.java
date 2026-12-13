@@ -71,13 +71,26 @@ public final class DrawWidget extends AppWidgetProvider {
     }
     static JSONArray styles(Context c) throws JSONException {
         JSONArray list = new JSONArray();
-        for (int id : ids(c)) list.put(new JSONObject().put("id",id)
+        android.content.SharedPreferences p=RefreshJob.prefs(c);
+        for (int id : ids(c)) {
+            String style=p.getString("widget-"+id,p.getString("style","green"));
+            list.put(new JSONObject().put("id",id)
+            .put("layout",p.getString("layout-"+id,"night".equals(style)?"both-center":"both"))
             .put("size",RefreshJob.prefs(c).getString("size-"+id,"auto"))
             .put("style",RefreshJob.prefs(c).getString("widget-"+id,"")));
+        }
         return list;
     }
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,android.os.Bundle options) {
         onUpdate(c,m,new int[]{id});
+    }
+    static void setLayout(Context c,int id,String layout) {
+        if(layout==null || !layout.matches("(both|lotto|pension)(-center)?"))return;
+        for(int active:ids(c))if(active==id){
+            RefreshJob.prefs(c).edit().putString("layout-"+id,layout).apply();
+            update(c);
+            return;
+        }
     }
     static void setSize(Context c,int id,String size) {
         if (!"auto".equals(size) && !"small".equals(size) && !"normal".equals(size) && !"large".equals(size)) return;
@@ -108,7 +121,7 @@ public final class DrawWidget extends AppWidgetProvider {
     }
     @Override public void onDeleted(Context c,int[] removed) {
         SharedPreferences.Editor editor = RefreshJob.prefs(c).edit();
-        for (int id : removed) editor.remove("widget-"+id).remove("size-"+id);
+        for (int id : removed) editor.remove("widget-"+id).remove("size-"+id).remove("layout-"+id);
         editor.apply();
     }
     static void render(Context c, Draws draws) throws JSONException {
@@ -137,7 +150,10 @@ public final class DrawWidget extends AppWidgetProvider {
         views.setInt(R.id.widget,"setBackgroundResource",paper ? R.drawable.light : night ? R.drawable.night : R.drawable.paper);
         views.setTextColor(R.id.lotto, paper ? 0xff15312a : 0xffffffff);
         views.setTextColor(R.id.pension, paper ? 0xff5b21b6 : night ? 0xfffde68a : 0xffacf8d6);
-        int alignment = night ? android.view.Gravity.CENTER : android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL;
+        String arrangement=RefreshJob.prefs(c).getString("layout-"+id,"");
+        views.setViewVisibility(R.id.lotto_row,arrangement.startsWith("pension")?android.view.View.GONE:android.view.View.VISIBLE);
+        views.setViewVisibility(R.id.pension_row,arrangement.startsWith("lotto")?android.view.View.GONE:android.view.View.VISIBLE);
+        int alignment = (arrangement.isEmpty()?night:arrangement.endsWith("-center")) ? android.view.Gravity.CENTER : android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL;
         views.setInt(R.id.lotto,"setGravity",alignment);
         views.setInt(R.id.pension,"setGravity",alignment);
         for (String game : Draws.GAMES) {

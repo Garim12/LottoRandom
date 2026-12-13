@@ -16,7 +16,7 @@ import { dayKST, formatCode } from '../../utils/ledger'
 import { countdown, nextDraw } from '../../utils/results'
 import LottoBall from '../lotto/LottoBall.vue'
 defineProps<{favorites:StoredLottery[]}>()
-defineEmits<{ generate: [], scan: [], register:[item:StoredLottery] }>()
+defineEmits<{ book:[], generate: [], scan: [], register:[item:StoredLottery] }>()
 const layout=useLocalStorage('lotto-random:home:v1',homeSettings(null),homeSettings)
 const visible=computed(()=>layout.value.order.filter(k=>!layout.value.hidden.includes(k)))
 const now = ref(Date.now())
@@ -28,6 +28,9 @@ const draws = computed(() => (['lotto', 'pension'] as const).map(game => ({
 })))
 const next = computed(() => [...draws.value].sort((a,b) => a.next.time - b.next.time)[0]!)
 const today = computed(() => dayKST(now.value))
+import {totals} from '../../utils/ledger'
+const filter=useLocalStorage<'all'|'lotto'|'pension'>('lotto-random:home-filter','all',v=>v==='lotto'||v==='pension'?v:'all')
+const mine=computed(()=>totals(results.value.filter(p=>p.date.startsWith(today.value.slice(0,7))&&(filter.value==='all'||p.game===filter.value))))
 const selected = ref(today.value)
 const month = computed(() => selected.value.slice(0,7))
 const first = computed(() => new Date(month.value + '-01T00:00:00Z'))
@@ -73,15 +76,15 @@ const events = computed(() => {
 const details = computed(() => events.value.map.get(selected.value))
 </script>
 <template>
-  <div class="grid items-start gap-4 text-slate-900 tabular-nums md:grid-cols-2 dark:text-slate-50">
+  <div class="dashboard space-y-4 text-slate-900 tabular-nums dark:text-slate-50">
     <template v-for="key in visible" :key="key">
       <section v-if="key==='draws'" class="ticket overflow-hidden rounded-3xl bg-white ring-1 ring-emerald-900/10 dark:bg-slate-800 dark:ring-white/10">
-        <div :style="{background:'linear-gradient(110deg,#0f172a,'+colors[accent].color+')'}" class="flex items-center justify-between bg-linear-to-r from-emerald-950 via-emerald-900 to-teal-700 px-5 py-4 text-white dark:from-slate-950 dark:to-teal-900">
+        <div :style="{background:'linear-gradient(110deg,#102844 18%,'+colors[accent].color+')'}" class="flex items-center justify-between bg-linear-to-r from-emerald-950 via-emerald-900 to-teal-700 px-5 py-4 text-white dark:from-slate-950 dark:to-teal-900">
           <div><p class="mb-1 text-xs font-semibold text-emerald-200">{{today.replaceAll('-','.')}} · 한국 시간</p><h1 class="text-xl font-black">최근 당첨번호</h1></div>
           <div class="text-right"><strong class="block text-xl font-black">{{results.filter(p=>p.rank===null).length}}장</strong><span class="text-xs text-emerald-100">추첨 대기</span></div>
         </div>
         <div class="px-4 sm:px-6">
-          <article v-for="{ draw, game, label, next: upcoming } in draws" :key="game" class="border-b border-slate-200 py-5 last:border-0 dark:border-slate-700">
+          <article v-for="{ draw, game, label, next: upcoming } in draws" :key="game" class="border-b border-slate-200 py-4 last:border-0 dark:border-slate-700">
             <div class="mb-3 flex items-center justify-between gap-1">
               <h2 class="font-black">{{ label }} <span :class="game === 'lotto' ? 'text-emerald-700 dark:text-emerald-300' : 'text-violet-700 dark:text-violet-300'">{{ draw.round }}회</span></h2>
               <a :href="histories[game].source" target="_blank" rel="noopener" class="text-xs font-semibold text-slate-500 dark:text-slate-300">{{ draw.date }} ↗</a>
@@ -99,7 +102,7 @@ const details = computed(() => events.value.map.get(selected.value))
             <p v-if="upcoming.round > draw.round + 1" class="mt-2 text-xs">{{ draw.round+1 }}회 결과 반영 대기 중</p>
           </article>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-1 border-t-2 border-dashed border-emerald-900/20 bg-emerald-50 px-5 py-4 text-sm font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+        <div :style="{'--ticket':colors[accent].color}" class="countdown flex flex-wrap items-center justify-between gap-1 border-t-2 border-dashed border-emerald-900/20 bg-emerald-50 px-5 py-4 text-sm font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
           <span class="flex items-center gap-1"><Clock3 :size="16" /> {{ next.label }} {{ next.next.round }}회까지</span>
           <strong class="text-lg">{{ countdown(next.next.time-now) }}</strong>
         </div>
@@ -108,6 +111,21 @@ const details = computed(() => events.value.map.get(selected.value))
         <button :style="{background:colors[accent].color,color:'white'}" class="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white shadow-md shadow-emerald-900/10 dark:bg-emerald-300 dark:text-emerald-950" @click="$emit('generate')"><Dices :size="20" />번호 생성</button>
         <button class="secondary-button justify-center rounded-2xl text-base" @click="$emit('scan')"><ScanLine :size="20" />QR · 사진 등록</button>
       </div>
+      <section v-else-if="key==='mine'" class="rounded-3xl bg-white p-5 dark:bg-slate-800">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-black">{{Number(today.slice(5,7))}}월 내 복권</h2>
+          <button class="min-h-11 text-sm font-bold text-teal-800 dark:text-teal-200" @click="$emit('book')">구매 내역 열기 ›</button>
+        </div>
+        <div class="my-3 grid grid-cols-3 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
+          <button v-for="(name,id) in {all:'전체',lotto:'로또',pension:'연금복권'}" :key="id" class="min-h-10 rounded-lg text-sm font-bold" :style="filter===id?{background:colors[accent].color,color:'white'}:{}" :aria-pressed="filter===id" @click="filter=id">{{name}}</button>
+        </div>
+        <p class="text-xs">구매 {{mine.count}}장 · 추첨 대기 {{mine.pending}}장</p>
+        <strong class="mt-1 block break-all text-3xl tracking-tight">{{money(mine.cost)}}</strong>
+        <div v-if="filter==='all'&&budgets[today.slice(0,7)]" class="mt-3 text-xs">
+          <progress class="w-full" :style="{accentColor:colors[accent].color}" :max="budgets[today.slice(0,7)]" :value="mine.cost" aria-label="이번 달 지출"/>월 예산 {{money(budgets[today.slice(0,7)]!)}}
+        </div>
+        <p class="mt-4 border-t border-slate-400/25 pt-3 text-sm">당첨 {{mine.wins}}장 · 확인된 세전 당첨금 {{money(mine.prize)}}</p>
+      </section>
       <FavoriteChecklist v-else-if="key==='check'" :now="now" :favorites="favorites" @register="$emit('register',$event)" />
       <RoundDetail v-else-if="key==='rounds'" class="!mt-0"/>
       <StoreMap v-else-if="key==='stores'" class="!mt-0"/>
@@ -151,6 +169,9 @@ const details = computed(() => events.value.map.get(selected.value))
   </div>
 </template>
 <style scoped>
+@media(min-width: 800px){.dashboard{columns:2;column-gap:1.25rem}.dashboard > *{break-inside:avoid}}
+.countdown {background:color-mix(in srgb,var(--ticket) 9%,white);color:color-mix(in srgb,var(--ticket) 75%,black)}
+:is(.dark .ticket) .countdown {background:color-mix(in srgb,var(--ticket) 36%,#0b1220);color:white}
 .ticket { box-shadow: 0 10px 30px #0c463111; mask: radial-gradient(circle at 0 calc(100% - 61px), transparent 8px, black 9px) left / 51% 100% no-repeat, radial-gradient(circle at 100% calc(100% - 61px), transparent 8px, black 9px) right / 51% 100% no-repeat; }
 .ticket :deep(.lotto-ball) { width: clamp(23px,9.5vw,48px); height:auto; aspect-ratio:1; font-size:clamp(11px,3.6vw,18px); }
 

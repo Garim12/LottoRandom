@@ -17,6 +17,7 @@ let timer = 0
 let stream: MediaStream | undefined
 
 function stop() {
+  message.value=''
   generation++
   window.clearTimeout(timer)
   stream?.getTracks().forEach(track => track.stop())
@@ -47,11 +48,16 @@ async function scan(source: ImageBitmap | HTMLVideoElement, width: number, heigh
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const qr = decode(data.data, canvas.width, canvas.height)
   if (!qr) return false
-  if (!props.continuous) stop()
+  let dataRow:ReturnType<typeof parseQR>
+  try { dataRow=parseQR(qr.data) }
+  catch {
+    message.value = live.value?'지원하지 않는 QR이라 인쇄된 번호를 확인해요.':'지원하는 복권 QR이 아니에요. 용지의 번호를 직접 입력해 주세요.'
+    return false
+  }
+  if (!props.continuous || live.value) stop()
   message.value = ''
-  try { emit('scan', parseQR(qr.data)) }
-  catch { message.value = '지원하는 복권 QR이 아니에요. 용지의 번호를 직접 입력해 주세요.' }
-  return !active.value
+  emit('scan', dataRow)
+  return true
 }
 async function camera(printed=false) {
   stop()
@@ -75,8 +81,9 @@ async function camera(printed=false) {
     const frame = async () => {
       if (generation !== id) return
       try {
-        if (await scan(el,el.videoWidth,el.videoHeight,id) || generation!==id) return
-        if (printed && props.recognize && Date.now()>=nextRead && el.videoWidth) {
+        const found=await scan(el,el.videoWidth,el.videoHeight,id)
+        if(generation!==id)return
+        if(!found && printed && props.recognize && Date.now()>=nextRead && el.videoWidth) {
           reading.value=true
           await props.recognize(el,()=>generation===id && !document.hidden)
           if(generation!==id) return
@@ -108,7 +115,7 @@ async function photo(e: Event) {
     try { if (!await scan(bitmap, bitmap.width, bitmap.height, id)) throw Error() }
     finally { bitmap.close() }
   } catch {
-    if (generation === id) message.value = 'QR을 읽지 못했어요. QR 부분만 선명하게 찍은 15MB 이하 사진을 선택해 주세요.'
+    if (generation === id && !message.value) message.value = 'QR을 읽지 못했어요. QR 부분만 선명하게 찍은 15MB 이하 사진을 선택해 주세요.'
   }
 }
 </script>
@@ -116,7 +123,7 @@ async function photo(e: Event) {
   <div class="grid grid-cols-2 gap-2">
     <button type="button" class="secondary-button justify-center" @click="active ? stop() : camera()"><ScanLine :size="18" />{{ active ? '스캔 종료' : 'QR 스캔' }}</button>
     <label class="secondary-button relative cursor-pointer justify-center focus-within:ring"><ImagePlus :size="17" />사진 선택<input type="file" accept="image/*" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="photo" /></label>
-    <button v-if="!continuous && !active" type="button" class="col-span-2 min-h-12 rounded-xl bg-emerald-900 font-bold text-white" @click="camera(true)">실시간 용지 인식 · QR과 번호</button>
+    <button v-if="!active" type="button" class="col-span-2 min-h-12 rounded-xl bg-emerald-900 font-bold text-white" @click="camera(true)">실시간 용지 인식 · QR과 번호</button>
     <p v-if="live" class="col-span-2 text-sm" role="status">{{reading?'기기에서 번호를 읽고 있어요…':'용지 한 장의 번호와 회차가 보이게 비춰주세요. 자동으로 다시 읽어요.'}}</p>
     <video v-show="active" ref="video" class="col-span-2 max-h-64 w-full rounded-xl bg-black" playsinline muted></video>
     <p v-if="message" role="alert" class="col-span-2 text-sm text-rose-600 dark:text-rose-300">{{ message }}</p>

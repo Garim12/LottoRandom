@@ -155,7 +155,7 @@ function clearConfirmed() {
         <button class="secondary-button" @click="destination=undefined">홈으로</button>
         <RoundDetail :key="destination.game+destination.round" :target="destination"/>
       </div>
-      <Dashboard v-else-if="mode==='home'" :favorites="storage.favorites.value" @register="item=>page('book',item)" @generate="page('generate')" @scan="page('book', undefined, true)" />
+      <Dashboard @book="page('book')" v-else-if="mode==='home'" :favorites="storage.favorites.value" @register="item=>page('book',item)" @generate="page('generate')" @scan="page('book', undefined, true)" />
       <Preferences @save-widget="saveWidget" @guide="guide=true" v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
       <PurchaseBook :saved="storage.store.value" @restored="items=>storage.store.value={...storage.store.value,favorites:items}" ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
       <div v-show="mode==='generate' || comparing">

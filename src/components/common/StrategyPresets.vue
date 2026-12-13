@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {validMix} from '../../utils/mix'
 import {ref} from 'vue'
 import type {LotteryTab} from '../../types/lottery'
 import {readPresets,type Preset} from '../../utils/personal'
@@ -15,11 +16,11 @@ function write(next:Preset[]){
 function save(){
   const label=name.value.trim()
   if(!label)return
-  if(props.current.strategy==='custom'&&!Object.values(props.current.weights).some(n=>n>0)){notice.value='가중치 한 개 이상을 올려 주세요.';return}
+  if(props.current.strategy==='custom'&&(props.current.mix?!validMix(props.current.mix):!Object.values(props.current.weights).some(n=>n>0))){notice.value='가중치 한 개 이상을 올려 주세요.';return}
   const rest=rows.value.filter(r=>r.name!==label)
   if(rest.length>=20){notice.value='20개까지 저장할 수 있어요.';return}
   if(rest.length!==rows.value.length&&!confirm('같은 이름의 설정을 바꿀까요?'))return
-  write([{...props.current,name:label,weights:{...props.current.weights}},...rest])
+  write([{...props.current,name:label,mix:props.current.mix?{...props.current.mix}:undefined,weights:{...props.current.weights}},...rest])
 }
 function remove(row:Preset){
   if(confirm('프리셋 ‘'+row.name+'’을 삭제할까요?'))write(rows.value.filter(r=>r!==row))

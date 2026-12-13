@@ -1,5 +1,18 @@
 import { compare,samples } from './backtest'
 import type initial from '../data/backtests.json'
+export function holdout(source:Report){
+  if(source.rounds<150||!source.results.every(r=>r.replay?.length===source.rounds*6))return null
+  const cut=source.end-Math.floor(source.rounds/3)
+  const early=sliceReport(source,source.start,cut)
+  const late=sliceReport(source,cut+1,source.end)
+  const scores=early.results.slice(1).map((row,i)=>{
+    const test=late.results[i+1]!
+    return {id:row.id,early:row.delta,late:test.delta,
+      warning:row.delta>0 && test.delta<=0?'우위 사라짐':late.rounds<100?'표본 적음':
+        !test.significant?'차이 불확실':test.delta>0?'우위':'열세'}
+  }).sort((a,b)=>b.early-a.early)
+  return {cut,scores}
+}
 type Report = typeof initial.lotto
 
 export function validReplay(value:unknown,count:number,lotto:boolean) {

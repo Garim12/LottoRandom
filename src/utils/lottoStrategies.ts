@@ -108,8 +108,12 @@ export function trainLottoModel(draws: readonly LottoDraw[]) {
       count: testing.length, meanMatches: matches / testing.length, weights: evaluationWeights }, trainingCount: samples.length }
 }
 
+import {combine} from './mix.ts'
 export function strategyPlan(id: StrategyId, stats: ReturnType<typeof summarizeHistory>, model: ReturnType<typeof trainLottoModel> | null,
-  custom: StrategyWeights): { filters?: LottoFilters; rules?: LottoRules } {
+  custom: StrategyWeights, mix?:import("./mix").Mix): { filters?: LottoFilters; rules?: LottoRules } {
+  if(id==='custom' && mix){
+    return {rules:{weights:combine(mix,45,k=>strategyPlan(k,stats,model,custom).rules?.weights)}}
+  }
   const filters = defaultLottoFilters()
   switch (id) {
     case 'ensemble': case 'bayes': case 'monte': case 'recent': case 'adaptive':
