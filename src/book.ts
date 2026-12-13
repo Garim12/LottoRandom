@@ -51,11 +51,17 @@ export function latestBook() {
 }
 export function commit(purchases: Purchase[], amounts = budgets.value, restore = false) {
   if (damaged.value && !restore) throw Error('기존 구매 기록을 읽을 수 없어요. 백업 파일로 복원해 주세요.')
-  if (purchases.length > 5000) throw Error('최대 5,000장까지 보관할 수 있어요.')
+  if (purchases.length > 5000) throw Error('최대 5,000게임까지 보관할 수 있어요.')
   const next = parseBook(serialize({ purchases, budgets: amounts }))
   const text = serialize(next)
   try {
     if (localStorage.getItem(key) !== original) throw Error()
+    if(restore&&damaged.value&&original!==null){
+      const base=key+':quarantine'
+      const archive=localStorage.getItem(base)===null?base:base+':'+crypto.randomUUID()
+      localStorage.setItem(archive,original)
+      if(localStorage.getItem(archive)!==original||localStorage.getItem(key)!==original)throw Error()
+    }
     localStorage.setItem(key, text)
   } catch { throw Error('다른 창에서 기록이 바뀌었거나 저장 공간이 부족해요. 새로고침 후 확인해 주세요.') }
   original = text

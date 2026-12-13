@@ -10,7 +10,7 @@ const emit=defineEmits<{save:[item:StoredLottery]}>()
 type Row={time:number,type:string,text:string}
 const picks=ref(false),rows=ref<Row[]>([]),message=ref(''),bytes=ref(0),busy=ref(false)
 const query=ref(''),category=ref('')
-const categories:Record<string,string>={drawlotto:'로또 추첨',drawpension:'연금 추첨',winslotto:'로또 당첨',winspension:'연금 당첨',budget:'예산',claim:'수령 기한',release:'업데이트',test:'테스트'}
+const categories:Record<string,string>={paperlotto:'로또 다시 알림',paperpension:'연금 다시 알림',drawlotto:'로또 추첨',drawpension:'연금 추첨',winslotto:'로또 당첨',winspension:'연금 당첨',budget:'예산',claim:'수령 기한',release:'업데이트',test:'테스트'}
 const matching=computed(()=>rows.value.filter(r=>(!category.value||r.type===category.value)&&
   (r.text+' '+(categories[r.type]??'')).replace(/\s/g,'').includes(query.value.replace(/\s/g,''))))
 function read(){

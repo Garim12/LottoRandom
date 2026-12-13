@@ -52,11 +52,15 @@ export async function removeCopy(time:number){
     await refreshCopies()
   }catch{progress.value='복구본 삭제에 실패했어요.'}
 }
+import {preserveOriginal,readableSettings} from './utils/portable'
+export function safeSettings(){
+ return readableSettings(settingsSnapshot(),(key,raw)=>preserveOriginal(localStorage,key,raw))
+}
 function snapshot(){
   const stored=JSON.parse(localStorage.getItem(KEY)??'{"version":1,"history":[],"favorites":[]}')
   if(stored.version!==1)throw Error()
   const favorites=strictFavorites(stored.favorites)
-  const extras=validateExtras({settings:settingsSnapshot(),history:stored.history,
+  const extras=validateExtras({settings:safeSettings(),history:stored.history,
     device:native?deviceSettings(JSON.parse(native.status())):undefined})
   return JSON.stringify({...JSON.parse(latestBook()),favorites,extras})
 }

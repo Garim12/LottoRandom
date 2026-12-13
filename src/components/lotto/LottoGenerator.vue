@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {scopeCount} from '../../utils/workspace'
 import { computed, ref, watch } from 'vue'
 import { ChevronDown, Dices, RefreshCw, SlidersHorizontal } from 'lucide-vue-next'
 import LottoGame from './LottoGame.vue'
@@ -225,6 +226,7 @@ function selectMode(value: typeof mode.value) {
       <div class="lg:sticky lg:top-5">
         <button type="button" class="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-bold text-slate-800 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 lg:hidden" :aria-expanded="selectorOpen" aria-controls="number-selector" @click="selectorOpen = !selectorOpen"><span class="flex items-center gap-2"><SlidersHorizontal :size="18" aria-hidden="true" /> 번호 고정 · 제외</span><ChevronDown :size="18" :class="selectorOpen ? 'rotate-180' : ''" aria-hidden="true" /></button>
         <div id="number-selector" :class="selectorOpen ? 'mt-3' : 'hidden lg:block'">
+          <p class="text-sm">고정·제외만 반영하면 8,145,060조합 중 {{scopeCount('lotto',selection.fixed,selection.excluded).toLocaleString('ko-KR')}}조합이 남아요.</p>
           <LottoNumberSelector :selection="selection" @change="selection = $event" @error="emit('notify', $event, 'error')" />
         </div>
       </div>

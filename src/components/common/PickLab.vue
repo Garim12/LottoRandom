@@ -4,6 +4,8 @@ import {histories} from '../../utils/histories'
 import {comparePicks} from '../../utils/comparePicks'
 import type {LotteryTab} from '../../types/lottery'
 import {DEFAULT_STRATEGY_WEIGHTS,type StrategyWeights} from '../../utils/lottoStrategies'
+import {saved,patch} from '../../workspace'
+import type {Experiment} from '../../utils/workspace'
 import {entries} from '../../book'
 import {weekly} from '../../weekly'
 import {dayKST,choices} from '../../utils/ledger'
@@ -14,11 +16,35 @@ const a=ref({...DEFAULT_STRATEGY_WEIGHTS}),b=ref({ml:6,frequency:1,gap:1,fibonac
 const data=shallowRef<ReturnType<typeof comparePicks>>(),error=ref('')
 const weights={ml:'학습',frequency:'출현',gap:'미출현',fibonacci:'수열'}
 const draws=computed(()=>histories[props.game].draws)
-watch([a,b,draws],()=>{data.value=undefined;error.value=''},{deep:false})
+const end=ref(0)
+const notes=computed(()=>saved.value.experiments.filter(e=>e.game===props.game))
+const period=computed(()=>end.value||draws.value.length)
+const sample=computed(()=>draws.value.slice(period.value-100,period.value))
+function digest(){
+ let h=0
+ for(const c of JSON.stringify(sample.value))h=(Math.imul(31,h)+c.charCodeAt(0))|0
+ return h.toString(16)
+}
+watch([a,b,draws,end],()=>{data.value=undefined;error.value=''},{flush:'sync'})
+function store(){
+ if(!data.value)return
+ const note={game:props.game,round:period.value,seed:period.value*100,when:dayKST(),version:'2.5.0',digest:digest(),a:{...a.value},b:{...b.value},scores:data.value.map(r=>r.mean)}
+ if(patch({experiments:[note,...saved.value.experiments].slice(0,30)}))error.value='실험을 저장했어요. 최신 30건을 보관해요.'
+}
+function replay(note:Experiment){
+ if(note.round<100||note.round>draws.value.length){error.value='해당 회차가 없어요.';return}
+ end.value=note.round;a.value={...note.a};b.value={...note.b}
+ if(note.version!=='2.5.0'||note.digest!==digest()||note.seed!==period.value*100){error.value='실험 버전이나 이력이 달라졌어요.';return}
+ run()
+ if(data.value)error.value=data.value.every((d,i)=>d.mean===note.scores[i])?'저장한 평균값과 일치해요.':'평균값이 달라요.'
+}
+function pct(w:StrategyWeights,k:keyof StrategyWeights){
+ return Math.round(1000*w[k]/(Object.values(w).reduce((s,v)=>s+v,0)||1))/10
+}
 function run(){
   try{
     if([a.value,b.value].some(w=>!Object.values(w).some(n=>n>0)))throw Error()
-    data.value=comparePicks(draws.value.slice(-100),a.value,b.value)
+    data.value=comparePicks(sample.value,a.value,b.value)
   }catch{error.value='각 설정에서 한 가지 이상 비율을 올려 주세요.'}
 }
 function set(w:StrategyWeights,k:keyof StrategyWeights,e:Event){
@@ -35,16 +61,23 @@ const profile=computed(()=>{
 </script>
 <template><section class="weekly mb-3">
 <details class="paper24"><summary>AI 비율 실험 · 내 조건으로 비교</summary>
-  <p>최근 100회 · 같은 난수로 5게임씩 50묶음을 비교해요. 비교용 비율은 실제 설정에 영향을 주지 않아요.</p>
+  <p>{{period-99}}~{{period}}회 · 같은 난수로 5게임씩 50묶음을 비교해요. 비교용 비율은 실제 설정에 영향을 주지 않아요.</p>
   <div class="grid grid-cols-2 gap-3">
     <div v-for="(w,i) in [a,b]" :key="i" class="min-w-0">
+      <div class="mix25"><i v-for="(_,k) in weights" :key="k" :style="{width:pct(w,k)+'%'}"></i></div>
       <b>설정 {{i?'B':'A'}}</b>
-      <label v-for="(name,k) in weights" :key="k">{{name}} {{w[k]}}
+      <label v-for="(name,k) in weights" :key="k">{{name}} {{pct(w,k)}}%
       <input type="range" min="0" max="10" step=".5" :value="w[k]" @input="set(w,k,$event)"/></label>
-      <small>{{ratio(w)}}</small>
+      <small v-if="game==='pension'">조는 수열 제외 · {{w.ml+w.frequency+w.gap?ratio({...w,fibonacci:0}):'균등 선택'}}</small>
     </div>
   </div>
+  <p>학습 50%는 후보 점수에 주는 비중이에요. 고정·제외 조건은 적용하지 않아요. 평균은 {{game==='lotto'?'고유 번호':'서로 다른 위치와 숫자 쌍'}} 수이며 당첨 확률과 무관해요.</p>
+  <button v-if="end" class="secondary-button" @click="end=0">최신 회차로</button>
   <button class="cta24" @click="run">50묶음 비교하기</button>
+  <button class="secondary-button" v-if="data" @click="store">실험 노트에 저장</button>
+  <details><summary>AI 실험 노트 · {{notes.length}}건</summary>
+    <button class="row25" v-for="(n,i) in notes" :key="i" @click="replay(n)">{{n.when}} · {{n.round}}회 · {{n.scores.join(' / ')}} · 재현</button>
+  </details>
   <p role="status">{{error}}</p>
   <div v-for="(d,i) in data" :key="i">
     <b>{{i?'B':'A'}} · {{game==='lotto'?'고유 번호':'서로 다른 위치·숫자'}} 평균 {{d.mean}}개</b>

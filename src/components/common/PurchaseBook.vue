@@ -268,7 +268,7 @@ function add() {
       }
       if (!record([...rows, ...entries.value])) return
       filter.value = 'all'
-      message.value = rows.length + '장을 한 번에 저장했어요.'
+      message.value = slips(rows).length+'장 '+rows.length + '게임을 한 번에 저장했어요.'
       clearForm()
       query.value=''
       return
@@ -294,7 +294,7 @@ function add() {
       message.value='구매 기록을 수정했어요.'
     } else {
       if(!record([...rows,...entries.value]))return
-      message.value=codes.length+'장을 구매 기록에 저장했어요.'
+      message.value='1장 '+codes.length+'게임을 구매 기록에 저장했어요.'
     }
     clearForm()
     query.value=''
@@ -315,8 +315,18 @@ function correctDate(p: Purchase, event: Event) {
     message.value = '구매일을 수정했어요.'
   } catch (e) { input.value = p.date; message.value = (e as Error).message }
 }
-import {checkpoint,automatic,copies,progress,refreshCopies,enable,disable,recover,removeCopy} from '../../recovery'
+import {section,jump,backupState,hasDraft,focusId,failed as personalDamaged} from '../../workspace'
+import {interrupted,acknowledge,consent,exclusive,transaction,transfer,checkReceipt,totalsText} from '../../transfer'
+import {counts} from '../../utils/workspace'
+import {slips} from '../../utils/week'
+import CashBook from './CashBook.vue'
+import {safeSettings,checkpoint,automatic,copies,progress,refreshCopies,enable,disable,recover,removeCopy} from '../../recovery'
 void refreshCopies()
+checkReceipt(entries.value)
+if(props.week||props.entry||props.quick)section.value='용지'
+else if(jump.value)section.value=jump.value
+jump.value=''
+function goTo(id:string){focusId.value=id;section.value='용지';window.scrollTo(0,0)}
 async function fromCopy(time:number){
   try{await restore(await recover(time))}
   catch{progress.value='복구본을 읽을 수 없어요.'}
@@ -364,7 +374,7 @@ async function download(full=false,split=false) {
       if(!confirm('즐겨찾기를 확인할 수 없거나 다른 창에서 변경됐어요. 즐겨찾기를 제외하고 구매 기록과 월 예산만 백업할까요?'))return
       notice.value='이 백업에는 구매 기록과 월 예산만 포함해요.'
     }
-    const extras=full?validateExtras({settings:settingsSnapshot(),history:props.saved.history,
+    const extras=full?validateExtras({settings:safeSettings(),history:props.saved.history,
       device:native?deviceSettings(JSON.parse(native.status())):undefined}):undefined
     const json=await seal(JSON.stringify({...JSON.parse(latestBook()),favorites,extras}),password.value)
     if(json.length>backupLimit){notice.value='백업 용량 24MB를 넘었어요.';return}
@@ -386,7 +396,9 @@ function saveFile(json: string,suffix='') {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
-async function restore(e: Event|File) {
+async function restore(e: Event|File) {await exclusive(()=>replaceBook(e))}
+async function replaceBook(e:Event|File){
+  if(hasDraft()&&!confirm('전체 복원 후 다시 열면 임시 입력이 사라질 수 있어요. 계속할까요?'))return
   const input=e instanceof File?null:e.target as HTMLInputElement
   const files=e instanceof File?[e]:Array.from(input?.files??[])
   const file=files[0]
@@ -414,11 +426,10 @@ async function restore(e: Event|File) {
     if (start!==entries.value || previous!==localStorage.getItem(KEY))throw Error()
     const favorites=book.favorites
     const extra=book.extras
-    if(extra&&book.missingSettings?.includes('weekly'))extra.settings.weekly=prior.weekly??null
-    if(extra&&weeklyDamaged.value){
-      notice.value='먼저 설정에서 손상된 주간 기록 원본을 보관하고 초기화해 주세요.'
-      return
-    }
+    if(extra&&book.missingSettings?.includes('weekly')&&!weeklyDamaged.value)extra.settings.weekly=prior.weekly??null
+    if(extra&&book.missingSettings?.includes('personal25')&&!personalDamaged.value)extra.settings.personal25=prior.personal25??null
+    const destination=extra?.settings??prior
+    const summary=totalsText(book.purchases,{...destination,personal25:personalDamaged.value&&!extra?null:destination.personal25??null,weekly:weeklyDamaged.value&&!extra?null:destination.weekly??null},{history:extra?.history??props.saved.history,favorites:favorites??props.saved.favorites})
     const device=native&&extra?.device
     const info=book.skippedSettings?'생성 이력과 설정은 읽을 수 없어 기존 값을 유지해요. 즐겨찾기는 '+favorites!.length+'개로 교체해요. 장부와 즐겨찾기만 복원할까요?':extra?'즐겨찾기, 최근 생성 이력, 주간 설정·계획·컬렉션, 프리셋, 판매점, 화면 및 예산 알림 설정도 교체하고 앱을 다시 열어요.'+
       (device?' Android 추첨·당첨·수령·업데이트 알림과 기본 위젯 설정도 바뀝니다.':''):favorites?'즐겨찾기도 '+favorites.length+'개로 교체합니다.':'기존 즐겨찾기는 유지합니다.'
@@ -427,19 +438,24 @@ async function restore(e: Event|File) {
     const added=book.purchases.filter(p=>!existing.has(p.id)).length
     const removed=start.filter(p=>!ids.has(p.id)).length
     const changed=book.purchases.filter(p=>existing.has(p.id)&&existing.get(p.id)!==JSON.stringify(p)).length
-    const preview='구매 '+start.length+' → '+ids.size+'장 · 추가 '+added+' · 변경 '+changed+' · 삭제 '+removed+'\n'
-    if(!confirm(preview+'기존 장부를 백업 파일의 구매 '+book.purchases.length+'장과 월 예산으로 교체할까요? '+info+' 이 작업은 취소할 수 없어요.'))return
+    const preview='현재 '+counts(start)+'\n복원 후 '+summary+' · 기기별 권한과 개별 위젯 배치는 대조에서 제외'+'\n구매 '+start.length+' → '+ids.size+'게임 · 추가 '+added+' · 변경 '+changed+' · 삭제 '+removed+'\n'
+    if(!confirm(preview+'기존 장부를 백업 파일의 구매 '+book.purchases.length+'게임과 월 예산으로 교체할까요? '+info+' 이 작업은 취소할 수 없어요.'))return
     if(start!==entries.value || previous!==localStorage.getItem(KEY))throw Error()
     if(extra&&JSON.stringify(prior)!==JSON.stringify(settingsSnapshot()))throw Error()
+    const state=consent()
+    if(!state)return
     if(!damaged.value&&(start.length||previous||Object.keys(budgets.value).length||extra)){
       const before=latestBook()
       try{await checkpoint(password.value)}
       catch{
+        if(extra)safeSettings()
         if(!confirm('설정이나 기기 저장소 문제로 복구본을 만들 수 없어요. 교체하면 현재 기록을 되돌릴 수 없습니다. 별도 백업이 있고 복구본 없이 계속할까요?'))return
       }
       if(before!==latestBook()||start!==entries.value||previous!==localStorage.getItem(KEY)||JSON.stringify(prior)!==JSON.stringify(settingsSnapshot()))throw Error()
     }
+    if(damaged.value&&extra)safeSettings()
     const history=extra?.history??props.saved.history
+    transaction(summary,state,()=>{
     if(favorites){
       const stored=previous===null?{version:1,history:[],favorites:[]}:JSON.parse(previous)
       if(stored.version!==1||JSON.stringify(stored.favorites)!==JSON.stringify(props.saved.favorites)||JSON.stringify(stored.history)!==JSON.stringify(props.saved.history))throw Error()
@@ -451,13 +467,15 @@ async function restore(e: Event|File) {
       else save()
     }
     catch(error){
-      if(favorites){
+      if(favorites&&localStorage.getItem(KEY)===JSON.stringify({...props.saved,favorites,history})){
         if(previous===null)localStorage.removeItem(KEY)
         else localStorage.setItem(KEY,previous)
       }
       throw error
     }
+    })
     if(automatic.value)disable()
+    if(!extra)checkReceipt(entries.value)
     needsConfirmation.value=false
     if(extra){
       password.value=''
@@ -486,14 +504,18 @@ async function restore(e: Event|File) {
       <h1 id="book-title" class="flex items-center gap-2 text-2xl font-black"><TicketCheck class="text-emerald-600" />내 복권</h1>
       <button class="icon-button" :disabled="busy" aria-label="구매 기록 닫기" @click="back"><X /></button>
     </div>
-    <p v-if="weeklyDamaged" role="alert">주간 설정을 읽을 수 없어 전체 백업과 복구본 생성이 중단됐어요. 기본 백업으로 장부를 저장한 후 설정 → 사용 방식과 접근성 → 손상된 주간 기록 원본 보관 후 초기화를 선택하세요.</p>
-    <p v-if="damaged" role="alert">기록을 읽을 수 없어요. 백업을 복원해 주세요.</p>
+    <p v-if="transfer" class="paper24" role="status">{{transfer}}</p>
+    <p v-if="weeklyDamaged" role="alert">손상된 주간 설정은 별도 보관 후 백업에서 제외해요. 설정에서 원본 보관 후 초기화할 수 있어요.</p>
+    <p class="text-xs" v-if="section!=='백업'&&!editing">{{backupState}}</p>
+    <div v-if="!editing" class="tabs25"><button v-for="n in ['용지','구매 계획','입금 내역','결산','백업']" :key="n" :disabled="busy" :aria-pressed="section===n" @click="section=n">{{n}}</button></div>
+    <p v-if="damaged" role="alert">기록을 읽을 수 없어요. 백업 복원 전 손상된 원본을 이 기기에 별도 보관해요.</p>
     <template v-if="!editing&&!busy&&!damaged">
-      <PaperDesk :week="week" :selected="selected"/>
-      <Plans :saved="saved"/>
+      <CashBook v-if="section==='입금 내역'" :saved="saved" @open="goTo"/>
+      <PaperDesk v-if="section==='용지'" :week="week" :selected="selected"/>
+      <Plans v-if="section==='구매 계획'" :saved="saved"/>
     </template>
-    <button v-if="!editing" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR · 사진 인식</button>
-    <form v-else class="book-card space-y-3" @submit.prevent="add">
+    <button v-if="!editing&&section==='용지'" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR · 사진 인식</button>
+    <form v-else-if="editing" class="book-card space-y-3" @submit.prevent="add">
       <h2 v-if="original" class="font-black">구매 기록 수정 · 한 장</h2>
       <template v-else>
       <label class="flex items-center gap-3"><input v-model="continuous" :disabled="uploading || !!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR · 번호 연속 스캔 · {{ queue.length }}개 담음</label>
@@ -555,6 +577,7 @@ async function restore(e: Event|File) {
       </div>
     </form>
     <p v-if="!editing && message" role="status" class="text-sm font-semibold">{{ message }}</p>
+    <template v-if="!editing&&section==='결산'">
     <div class="rounded-3xl bg-emerald-950 p-5 text-white">
       <div class="flex items-center justify-between text-sm font-bold">
         <span>{{ summary.pending || summary.unknown ? '잠정 순손익' : '순손익' }}</span>
@@ -562,10 +585,10 @@ async function restore(e: Event|File) {
       </div>
       <p class="mb-4 text-3xl font-black tracking-tight tabular-nums">{{ money(summary.net) }}</p>
       <div class="grid grid-cols-2 border-t border-white/20 pt-3 text-xs text-emerald-100">
-        <p>구매 {{ summary.count }}장<strong class="mt-1 block text-base text-white">{{ money(summary.cost) }}</strong></p>
-        <p>당첨 {{ summary.wins }}장<strong class="mt-1 block text-base text-emerald-300">{{ money(summary.prize) }}</strong></p>
+        <p>구매 {{slips(checked).length}}장 {{ summary.count }}게임<strong class="mt-1 block text-base text-white">{{ money(summary.cost) }}</strong></p>
+        <p>당첨 {{ summary.wins }}게임<strong class="mt-1 block text-base text-emerald-300">{{ money(summary.prize) }}</strong></p>
       </div>
-      <p v-if="summary.pending || summary.unknown" class="mt-3 text-xs">결과 대기 {{ summary.pending }}장 · 금액 미확인 {{ summary.unknown }}장도 구매액에 포함했어요.</p>
+      <p v-if="summary.pending || summary.unknown" class="mt-3 text-xs">결과 대기 {{ summary.pending }}게임 · 금액 미확인 {{ summary.unknown }}게임도 구매액에 포함했어요.</p>
     </div>
     <Claims :rows="checked" />
     <Spending :rows="entries"/>
@@ -591,19 +614,20 @@ async function restore(e: Event|File) {
       <div v-for="s in stats" :key="s.label" class="mt-4 text-xs">
         <div class="flex flex-wrap items-baseline justify-between gap-1"><b class="text-sm">{{ s.label }}</b><strong>{{ s.pending || s.unknown ? '잠정 ' : '' }}순손익 {{ money(s.net) }}</strong></div>
         <div class="my-2 flex h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-600" role="img" :aria-label="'당첨 ' + s.wins + '장, 대기 ' + s.pending + '장'"><span class="bg-emerald-500" :style="{ width: 100 * s.wins / s.count + '%' }"></span><span class="bg-amber-400" :style="{ width: 100 * s.pending / s.count + '%' }"></span></div>
-        <p>구매 {{ s.count }}장 {{ money(s.cost) }} · 당첨 {{ s.wins }}장 {{ money(s.prize) }} · 대기 {{ s.pending }}장<span v-if="s.unknown"> · 금액 미확인 {{ s.unknown }}장</span></p>
+        <p>구매 {{ s.count }}게임 {{ money(s.cost) }} · 당첨 {{ s.wins }}게임 {{ money(s.prize) }} · 대기 {{ s.pending }}게임<span v-if="s.unknown"> · 금액 미확인 {{ s.unknown }}게임</span></p>
       </div>
       <p class="mt-4 text-xs leading-5 text-slate-600 dark:text-slate-300">구매일 기준 · 초록은 당첨, 노랑은 대기예요. 순손익은 세전 당첨금에서 구매액을 뺀 값이에요. 연금은 전체 지급 기간의 합계로 계산해요. 실제 지급액은 동행복권에서 확인하세요.</p>
     </div>
-    <div class="book-card">
+    </template>
+    <div v-if="section==='용지'&&!editing" class="book-card">
       <h2 class="font-extrabold">구매 내역</h2>
       <p class="mt-1 text-xs">결과 기준 · 로또 {{ histories.lotto.draws.length }}회 / 연금 {{ histories.pension.draws.length }}회</p>
       <p class="my-2 text-xs leading-5">초록은 로또 본번호 또는 연금 끝자리 연속 일치, 보라는 조 일치, 노랑은 보너스예요. 당첨 등수는 아래 판정을 확인하세요.</p>
       <input v-model="query" type="search" aria-label="구매 내역 검색" class="my-2 min-h-11 w-full rounded-xl border px-3 text-sm" placeholder="회차, 번호, 구매일 또는 전략 검색"/>
-      <p v-if="query" role="status" class="text-xs">검색 결과 {{found.length}}장 · 위 통계는 검색 전 기준이에요.</p>
+      <p v-if="query" role="status" class="text-xs">검색 결과 {{found.length}}게임 · 위 통계는 검색 전 기준이에요.</p>
       <div v-if="!editing&&!busy" class="batch-form my-2 space-y-2 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <strong>선택 {{selected.length}}장</strong>
+          <strong>선택 {{selected.length}}게임</strong>
           <button v-if="found.length" class="secondary-button" @click="selected.length===found.length?clearSelection():selected=found.map(p=>p.id)">{{selected.length===found.length?'선택 해제':'검색 결과 전체 선택 ('+found.length+')'}}</button>
         </div>
         <template v-if="selected.length">
@@ -636,9 +660,12 @@ async function restore(e: Event|File) {
       </article>
       <button v-if="found.length > limit" class="secondary-button mt-4" @click="limit += 15">더 보기</button>
     </div>
-    <div class="book-card space-y-3">
+    <template v-if="section==='백업'&&!editing"><div class="book-card space-y-3">
+    <p>{{backupState}}</p><p>{{counts(entries)}}</p>
+    <button v-if="interrupted" type="button" class="secondary-button" :disabled="busy" @click="acknowledge">복구본 확인 후 중단 경고 지우기</button>
     <h2 class="font-extrabold">구매 기록 · 월 예산 · 즐겨찾기 통합 백업</h2>
-    <p v-if="weeklyDamaged" role="alert">주간 설정이 손상됐어요. 기본 백업은 사용할 수 있어요. 전체 백업·복원·병합 전에 설정에서 ‘손상된 주간 기록 원본 보관 후 초기화’를 선택하세요.</p>
+    <p v-if="personalDamaged" role="alert">손상된 목록·실험 노트는 기기에 별도 보관하고 백업에서 제외해요. 설정에서 원본 보관 후 초기화할 수 있어요.</p>
+    <p v-if="weeklyDamaged" role="alert">손상된 주간 원본은 이 기기에 남아요. 전체 백업에는 정상 항목만 포함돼요.</p>
     <label class="block text-sm">백업·복원 비밀번호
       <input v-model="password" :disabled="busy" autocomplete="off" class="mt-2 min-h-11 w-full rounded-xl border p-2" type="password" maxlength="256" placeholder="8자 이상 입력" />
     </label>
@@ -670,7 +697,7 @@ async function restore(e: Event|File) {
     <MergeBook v-model:busy="busy" :password="password" :disabled="editing||damaged"/>
     <p role="status" class="text-sm">{{ busy ? '처리 중…' : editing ? '구매 등록을 마친 뒤 복원할 수 있어요.' : notice }}</p>
     </div>
-    <p class="text-xs leading-5">이 기기의 앱 또는 브라우저에만 저장해요. 앱 삭제나 데이터 초기화 전에는 JSON으로 백업하세요. 기본 백업은 장부와 예산, 번호 즐겨찾기를 담아요. 전체 백업에는 최근 생성 이력, 전략 프리셋, 화면 설정, 판매점 즐겨찾기와 예산 알림도 포함해요. Android 간에는 알림 설정과 기본 위젯 디자인도 복원해요. 기기 권한, 앱 잠금, 개별 위젯과 보관함, 오프라인 자료는 기기에 남아요.</p>
+    <p class="text-xs leading-5">이 기기의 앱 또는 브라우저에만 저장해요. 앱 삭제나 데이터 초기화 전에는 JSON으로 백업하세요. 기본 백업은 장부와 예산, 번호 즐겨찾기를 담아요. 전체 백업에는 최근 생성 이력, 전략 프리셋, 화면 설정, 판매점 즐겨찾기와 예산 알림도 포함해요. Android 간에는 알림 설정과 기본 위젯 디자인도 복원해요. 기기 권한, 앱 잠금, 개별 위젯과 보관함, 오프라인 자료는 기기에 남아요.</p></template>
   </section>
 </template>
 

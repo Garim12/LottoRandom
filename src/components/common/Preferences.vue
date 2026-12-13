@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {jump,backupState,failed,recoverPersonal} from '../../workspace'
 import {weekly,update,weeklyDamaged,recoverWeekly} from '../../weekly'
 import {persistDrafts} from '../../drafts'
 import Resources from './Resources.vue'
@@ -13,8 +14,16 @@ import { damaged, ticketData, claimData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
 defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [] }>()
-const status = ref({ conceal:0,channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
+const repeatMessage=ref('')
+const reminders={repeatlotto:'로또',repeatpension:'연금복권'}
+function moveReminder(key:keyof typeof reminders,delay:number){
+  if(!confirm(reminders[key]+' 다시 알림을 지금부터 '+delay+'시간 뒤로 바꿀까요?'))return
+  repeatMessage.value=native?.reschedule(key.slice(6),delay)?'예약 시간을 변경했어요.':'변경할 수 없어요. 최신 회차와 미확인 용지를 확인하세요.'
+  refresh()
+}
+const status = ref({ repeatlotto:0,repeatpension:0,conceal:0,channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
 const changes={
+  '2.5.0':'미수령 대조, 입금 예정표, 초안 유지, 복원 예행연습, AI 실험 노트',
   '2.4.0':'주간 결산, 용지 대조, 전략 실험, 번호 컬렉션, 정정 확인, 실제 입금과 위젯',
   '2.3.0':'저장 보호, 복구 센터, 압축 백업, 통합 보관함, 전략 탭, 간편 비율, 선택 자료 관리',
   '2.2.0':'전략 진단, 복권별 채점, 가중치 이력, 분산 비교, 모의 추첨과 PDF·엑셀 보고서',
@@ -63,10 +72,11 @@ const widgetContrast=()=> {
     <article>
       <button class="flex min-h-11 w-full items-center justify-between font-bold" role="switch" :aria-checked="dark" @click="$emit('theme')">다크 모드<span>{{ dark ? '켜짐' : '꺼짐' }}</span></button>
       <button class="secondary-button mr-2" @click="$emit('guide')">사용 가이드 다시 보기</button>
-      <button class="secondary-button" @click="$emit('book')">내 복권 · 암호화 백업과 복원</button>
+      <button class="secondary-button" @click="jump='백업';$emit('book')">내 복권 · 암호화 백업과 복원</button><p>{{backupState}}</p>
     </article>
     <article>
       <h2>사용 방식과 접근성</h2>
+      <button v-if="failed" class="secondary-button" @click="recoverPersonal">손상된 목록·실험 노트 원본 보관 후 초기화</button>
       <button v-if="weeklyDamaged" class="secondary-button" @click="recoverWeekly">손상된 주간 기록 원본 보관 후 초기화</button>
       <label class="flex min-h-11 justify-between items-center">주간 스마트 홈<input type="checkbox" :checked="weekly.smart" @change="update({smart:!weekly.smart})"/></label>
       <label class="flex min-h-11 justify-between items-center">내 전략 성향 분석<input type="checkbox" :checked="weekly.analyze" @change="update({analyze:!weekly.analyze})"/></label>
@@ -91,8 +101,8 @@ const widgetContrast=()=> {
     </article>
     <article>
       <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.4.0'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.4.0'?'· 현재 버전':''}}</summary>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.5.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.5.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>
@@ -130,6 +140,13 @@ const widgetContrast=()=> {
         </fieldset>
         <p v-if="damaged" role="alert">구매 기록을 복원할 때까지 당첨 알림 검사를 보류해요.</p>
         <p>설정 이후 새로 반영되는 회차부터 알려드려요. 당첨 알림을 켜면 복권 종류·회차·번호를 앱 내부에 추가로 보관하고, 끄면 이 사본을 지워요.</p>
+        <template v-for="(name,k) in reminders" :key="k">
+          <div v-if="status[k]>Date.now()" class="paper24">
+            <b>{{name}} 다시 알림 · {{new Date(status[k]).toLocaleString('ko-KR')}}</b>
+            <button v-for="n in [1,24]" :key="n" class="secondary-button" @click="moveReminder(k,n)">{{n}}시간 뒤로 변경</button>
+          </div>
+        </template>
+        <p role="status" v-if="repeatMessage">{{repeatMessage}}</p>
         <p v-if="!status.granted">알림 권한이 꺼져 있어요. Android 앱 설정에서 알림을 허용해 주세요.</p>
         <button class="secondary-button" @click="native.preview()">테스트 알림 보내기</button>
       </article>

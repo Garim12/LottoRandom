@@ -77,6 +77,15 @@ final class PaperAlerts {
             android.graphics.drawable.Icon.createWithResource(c,R.drawable.notice),
             delay==1?"1시간 후":"하루 후",action(c,game,delay,round,key)).build());
     }
+    static synchronized boolean reschedule(Context c,String game,int delay){
+        if(!("lotto".equals(game)||"pension".equals(game))||(delay!=1&&delay!=24))return false;
+        SharedPreferences p=RefreshJob.prefs(c);
+        int round=p.getInt("reminded-"+game,0);
+        if(round<1||p.getInt("latest"+game,0)!=round||count(p,game,round)<=0
+                ||p.getLong("repeatDue-"+game,0)<=System.currentTimeMillis())return false;
+        schedule(c,game,delay,round);
+        return true;
+    }
     static synchronized int restore(Context c){
         SharedPreferences p=RefreshJob.prefs(c);
         int armed=0;
@@ -111,7 +120,13 @@ final class PaperAlerts {
             String key=i.getStringExtra("source");
             if(!("wins"+game).equals(key)&&!("draw"+game).equals(key))return true;
             if(p.getInt("latest"+game,0)!=round)return true;
-            if(p.getInt("reminded-"+game,0)>=round){c.getSystemService(NotificationManager.class).cancel(key,1);return true;}
+            if(p.getInt("reminded-"+game,0)>=round){
+                c.getSystemService(NotificationManager.class).cancel(key,1);
+                long due=p.getLong("repeatDue-"+game,0);
+                String status=due>System.currentTimeMillis()?"기존 예약 유지 · "+java.text.DateFormat.getDateTimeInstance(3,3).format(new java.util.Date(due)):"이미 처리한 회차예요.";
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(()->android.widget.Toast.makeText(c,status,android.widget.Toast.LENGTH_LONG).show());
+                return true;
+            }
             schedule(c,game,delay,round);
             NotificationManager manager=c.getSystemService(NotificationManager.class);
             manager.cancel(key,1);

@@ -4,6 +4,8 @@ import {useLocalStorage} from '../../composables/useLocalStorage'
 import {homeSettings} from '../../utils/studio'
 import type {StoredLottery} from '../../types/lottery'
 import {accent,colors} from './palette'
+import {jump,preset,saved,patch} from '../../workspace'
+import {NotebookPen,Wallet,Bookmark} from 'lucide-vue-next'
 import SmartWeek from './SmartWeek.vue'
 import {weekly} from '../../weekly'
 import RoundDesk from './RoundDesk.vue'
@@ -21,7 +23,7 @@ import { dayKST, formatCode } from '../../utils/ledger'
 import { countdown, nextDraw } from '../../utils/results'
 import LottoBall from '../lotto/LottoBall.vue'
 defineProps<{favorites:StoredLottery[]}>()
-defineEmits<{ review:[start:string,filter:string],desk:[game:'lotto'|'pension'],book:[], generate: [], scan: [], register:[item:StoredLottery] }>()
+defineEmits<{ favorites:[],review:[start:string,filter:string],desk:[game:'lotto'|'pension'],book:[], generate: [], scan: [], register:[item:StoredLottery] }>()
 const layout=useLocalStorage('lotto-random:home:v1',homeSettings(null),homeSettings)
 const visible=computed(()=>simple.value?(['draws','actions','desk','mine'] as const):layout.value.order.filter(k=>!layout.value.hidden.includes(k)))
 const now = ref(Date.now())
@@ -87,14 +89,26 @@ const details = computed(() => events.value.map.get(selected.value))
   <div class="dashboard space-y-4 text-slate-900 tabular-nums dark:text-slate-50">
     <details v-if="corrections.length" class="paper24">
       <summary>당첨 이력 변경 감지 · 장부 재판정</summary>
-      <p>이번 실행에서 받은 자료와 비교했어요. 공식 정정 여부는 출처를 확인하세요. 입금 기록은 유지돼요.</p>
+      <p>이 기기에서 확인한 최근 20건이에요. 공식 정정 여부는 출처를 확인하세요. 입금 기록은 유지돼요.</p>
       <div v-for="r in corrections" :key="r.at+'-'+r.game+'-'+r.round" class="break-all py-2 text-sm">
         <b>{{r.game==='lotto'?'로또':'연금'}} {{r.round}}회 · {{new Date(r.at).toLocaleString()}}</b>
         <p>관련 {{results.filter(p=>p.game===r.game&&p.round===r.round).length}}게임</p>
         <p>변경 전 {{r.before}}</p><p>현재 {{r.after}}</p>
       </div>
     </details>
-    <SmartWeek :today="today" @review="(start,filter)=>$emit('review',start,filter)"/>
+    <SmartWeek :today="today" @review="(start,filter)=>$emit('review',start,filter)">
+    <div class="quick25" v-if="weekly.smart">
+      <button @click="$emit('scan')"><ScanLine/>용지 등록</button>
+      <button @click="jump='구매 계획';$emit('book')"><NotebookPen/>구매 계획</button>
+      <button @click="jump='입금 내역';$emit('book')"><Wallet/>입금 기록</button>
+      <button @click="$emit('favorites')"><Bookmark/>보관함</button>
+    </div>
+    </SmartWeek>
+    <div v-if="saved.lists.length" class="paper24"><b>내 목록</b>
+      <div v-for="(r,i) in saved.lists" :key="r.name" class="flex gap-2">
+        <button class="row25" @click="preset=i;jump='용지';$emit('book')">{{r.name}}</button>
+        <button class="secondary-button" @click="patch({lists:saved.lists.filter((_,j)=>i!==j)})">해제</button>
+      </div></div>
     <template v-for="key in visible.filter(k=>k!=='actions'||weekly.pause<=today)" :key="key">
       <section v-if="key==='draws'" class="ticket overflow-hidden rounded-3xl bg-white ring-1 ring-emerald-900/10 dark:bg-slate-800 dark:ring-white/10">
         <div :style="{background:'linear-gradient(110deg,#102844 18%,'+colors[accent].color+')'}" class="flex items-center justify-between bg-linear-to-r from-emerald-950 via-emerald-900 to-teal-700 px-5 py-4 text-white dark:from-slate-950 dark:to-teal-900">

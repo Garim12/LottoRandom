@@ -47,7 +47,7 @@ export function revise(before:Purchase,next:Purchase) {
   if(changed||before.strategy!==next.strategy)delete row.trace
   if(changed) {
     if(before.payments?.length)throw Error('입금 기록이 있는 게임이에요. 기록을 보존하려면 새 게임으로 등록하세요.')
-    delete row.claimBy;delete row.claimed;delete row.seen;delete row.periods;delete row.expected
+    delete row.origin;delete row.schedule;delete row.claimBy;delete row.claimed;delete row.seen;delete row.periods;delete row.expected
     if(before.game!==next.game||before.round!==next.round)delete row.slip
   }else if(before.slip)row.slip=before.slip
   return row
