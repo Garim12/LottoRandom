@@ -3,6 +3,7 @@ import {useLocalStorage} from './composables/useLocalStorage'
 import {readPresets} from './utils/personal'
 export const persistDrafts=useLocalStorage('lotto-random:resume',false,x=>x===true,true)
 export function useDraft(game:string,fields:Record<string,Ref>){
+  let restored=false
   const key='lotto-random:draft:'+game
   try{
     const data=JSON.parse(localStorage.getItem(key)??'null')
@@ -16,6 +17,7 @@ export function useDraft(game:string,fields:Record<string,Ref>){
           sel.fixedDigits.length===6&&Array.isArray(sel.excludedDigits)&&[null,1,2,3,4,5].includes(sel.group)&&['single','set','spread'].includes(data.mode)&&['random','filtered','strategies'].includes(data.method))&&
         Object.keys(fields.filters!.value).every(k=>Number.isFinite(data.filters[k])||data.filters[k]===null)){
         for(const [k,r] of Object.entries(fields))if(typeof r.value!=='boolean'||typeof data[k]==='boolean')r.value=data[k]
+        restored=true
       }
     }
   }catch{/* ignore incompatible drafts */}
@@ -25,4 +27,5 @@ export function useDraft(game:string,fields:Record<string,Ref>){
       else localStorage.setItem(key,JSON.stringify(Object.fromEntries(Object.entries(fields).map(([k,r])=>[k,r.value]))))
     }catch{persistDrafts.value=false}
   },{deep:true})
+  return restored
 }

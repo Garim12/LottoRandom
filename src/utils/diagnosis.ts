@@ -82,9 +82,10 @@ export function diagnoseScores(rows:Row[]){
     const {id,name}=STRATEGIES[i]!
     const test=tests[i]!,n=test.n,size=n*5
     const peers=rows.flatMap((b,j)=>i===j?[]:[{...distance(r.counts,b.counts),name:STRATEGIES[j]!.name}])
-      .sort((a,b)=>b.rho-a.rho)
-    const nearest=peers[0]!
-    const similar=n>=100&&nearest.rho>=.95&&nearest.tv<=.05
+      .sort((a,b)=>b.rho-a.rho||a.tv-b.tv)
+    const match=peers.filter(p=>p.rho>=.95&&p.tv<=.05).sort((a,b)=>a.tv-b.tv)[0]
+    const nearest=match??peers[0]!
+    const similar=n>=100&&!!match
     const wins=size-r.ranks[0]!
     const reversal=n>=100&&test.early>0&&test.late<=0
     const trend=Array.from({length:Math.floor(n/25)},(_,j)=>mean(r.scores.slice(j*25,j*25+25)))

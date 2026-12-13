@@ -11,5 +11,8 @@ if(!Array.isArray(rows)||validTrials(rows).length!==rows.length||
   throw Error('기존 사전 등록 기록을 변경할 수 없습니다.')
 }
 for(const row of rows.slice(prior.length)){
-  if(Date.now()>=drawTime(row.game,row.round))throw Error('추첨 시각이 지나 사전 등록을 중단합니다.')
+  if(Date.now()>=drawTime(row.game,row.round)){
+    console.warn('::warning::추첨 시각이 지나 이번 사전 등록을 제외하고 이력을 갱신합니다.')
+    process.exit(42)
+  }
 }
