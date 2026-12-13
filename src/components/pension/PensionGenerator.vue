@@ -44,6 +44,8 @@ const filters = ref(defaultPensionFilters())
 const strategy = ref<StrategyId>('random')
 import {diverse,type Mix} from '../../utils/mix'
 const mix=ref<Mix>()
+import {latinBatch} from '../../utils/coverage'
+const latin=ref(false)
 const optimize=ref(false)
 import {trace,diagnose} from '../../utils/generation'
 import {simple} from '../../display'
@@ -90,7 +92,7 @@ const log=ref<Partial<Record<typeof mode.value,{strategy:Strategy,trace?:string}
 const reasons=ref<Record<typeof mode.value,Reason[]>>({single:[],set:[],spread:[]})
 function explain(rows:PensionTicketType[],plan:PensionOptions,part=''){
   const title=choices.find(c=>c.id===choice.value)!.name
-  const detail=choice.value==='custom'?mix.value?'내 조합에 설정한 비율대로 전략별 추출 가중치를 섞었어요.':'학습·출현·미출현·수열을 '+Object.values(customWeights.value).join(' / ')+' 비율로 반영했어요.':method.value==='strategies'?PENSION_STRATEGIES.find(s=>s.id===strategy.value)!.description:
+  const detail=mode.value==='spread'&&latin.value&&canBalance.value?'조와 자릿수마다 중복 없이 다섯 숫자를 선택했어요.':choice.value==='custom'?mix.value?'내 조합에 설정한 비율대로 전략별 추출 가중치를 섞었어요.':'학습·출현·미출현·수열을 '+Object.values(customWeights.value).join(' / ')+' 비율로 반영했어요.':method.value==='strategies'?PENSION_STRATEGIES.find(s=>s.id===strategy.value)!.description:
     method.value==='filtered'?'설정한 자리별 조건과 숫자 구성을 적용했어요.':'각 자리의 허용 숫자에서 무작위로 뽑았어요.'
   log.value[mode.value]={strategy:choice.value,trace:part?undefined:provenance()}
   reasons.value[mode.value]=rows.map(t=>({
@@ -131,9 +133,19 @@ function makeSet() {
     emit('rememberSet', set.value.number, choice.value,log.value[mode.value]?.trace)
   })
 }
+const canBalance=computed(()=>method.value==='random'&&selection.value.group===null&&
+  selection.value.fixedDigits.every(d=>d===null)&&!selection.value.excludedDigits.length&&!excludeKnown.value)
+watch(canBalance,ok=>{if(!ok)latin.value=false})
 function makeSpread() {
   safely(() => {
     const plan=options()
+    if(latin.value&&canBalance.value){
+      spread.value=latinBatch()
+      explain(spread.value,plan)
+      log.value.spread={strategy:'spread',trace:'v2.2.0 / 5개 조와 각 자리 숫자 중복 없이 분산'}
+      emit('rememberSpread',spread.value.map(t=>({...t})),'spread',log.value.spread.trace)
+      return
+    }
     spread.value = diverse(()=>generatePensionSpread(plan),pensionCode,'pension',optimize.value)
     explain(spread.value,plan)
     emit('rememberSpread', spread.value.map((ticket) => ({ ...ticket })), choice.value,log.value[mode.value]?.trace)
@@ -198,7 +210,7 @@ function saveCurrent() {
               <button type="button" class="count-button" :class="mode === 'set' ? 'count-button-active' : ''" :aria-pressed="mode === 'set'" @click="mode = 'set'">5개조 세트</button>
               <button type="button" class="count-button" :class="mode === 'spread' ? 'count-button-active' : ''" :aria-pressed="mode === 'spread'" @click="mode = 'spread'">분산 5장</button>
             </div>
-            <p id="pension-mode-help" class="mt-3 text-xs leading-5 text-violet-100" aria-live="polite">{{ mode === 'spread' ? '끝자리가 서로 다른 5장을 만들어요. 조는 중복될 수 있어요. 당첨 결과를 분산하는 방식이며, 같은 장수의 1등 확률이나 기대 당첨금을 높이지 않아요.' : mode === 'set' ? '같은 6자리 번호를 1~5조로 만들어요. 당첨 시 여러 장이 함께 맞는 구성이에요.' : '1~5조와 000000~999999 사이의 번호를 무작위로 만들어요.' }}</p>
+            <p id="pension-mode-help" class="mt-3 text-xs leading-5 text-violet-100" aria-live="polite">{{ mode === 'spread' ? latin?'조와 각 위치에서 같은 숫자가 겹치지 않게 5장을 만들어요. 당첨 확률은 같아요.':'끝자리가 서로 다른 5장을 만들어요. 조는 중복될 수 있어요. 당첨 결과를 분산하는 방식이며, 같은 장수의 1등 확률이나 기대 당첨금을 높이지 않아요.' : mode === 'set' ? '같은 6자리 번호를 1~5조로 만들어요. 당첨 시 여러 장이 함께 맞는 구성이에요.' : '1~5조와 000000~999999 사이의 번호를 무작위로 만들어요.' }}</p>
             <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" v-if="!simple" aria-label="연금복권 번호 선택 방식">
               <button v-for="item in ([['random', '기본 무작위'], ['filtered', '조건 생성'], ['strategies', '15가지 전략']] as const)" :key="item[0]" type="button" class="count-button" :class="method === item[0] ? 'count-button-active' : ''" :aria-pressed="method === item[0]" @click="method = item[0]">{{ item[1] }}</button>
             </div>
@@ -217,7 +229,8 @@ function saveCurrent() {
             <StrategyPresets v-if="method==='strategies'" game="pension" :current="{strategy,period:historyWindow,weights:customWeights,mix:strategy==='custom'?mix:undefined}" @apply="applyPreset"/>
           <PensionStrategies :key="editor" v-if="method === 'strategies'" v-model:strategy="strategy" v-model:window="historyWindow" v-model:mix="mix" v-model:weights="customWeights" :draws="draws" :stats="stats" :model="model" />
             <p class="mt-3 text-xs leading-5 text-violet-100">전략·조건은 다음 생성과 재생성부터 적용됩니다. 부분 재생성은 선택한 부분만 바꿉니다. 당첨 확률을 높이는 기능은 아닙니다.</p>
-            <label v-if="mode==='spread'" class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input v-model="optimize" type="checkbox" class="size-5"/>묶음 안의 같은 자리 숫자 최소화 · 최대 6묶음 비교</label>
+            <label v-if="mode==='spread'&&method==='random'" class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input v-model="latin" :disabled="!canBalance" type="checkbox" class="size-5 shrink-0"/>조와 여섯 자리 모두 중복 없이 분산{{canBalance?'':' · 고정·제외와 중복 제외를 풀어 주세요'}}</label>
+            <label v-if="mode==='spread'&&!latin" class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input v-model="optimize" type="checkbox" class="size-5"/>묶음 안의 같은 자리 숫자 최소화 · 최대 6묶음 비교</label>
           <label class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" v-model="excludeKnown" class="size-5"/>저장한 번호 · 최근 생성 기록 · 이번 회차 구매와 중복 제외</label>
             <p v-if="excludeKnown && selection.fixedDigits.every(n=>n!==null)" class="mt-1 text-xs">여섯 자리를 모두 고정해도 이미 사용한 조는 제외돼요. 같은 번호와 조를 다시 만들려면 중복 제외를 꺼 주세요.</p>
             <aside v-if="warnings.length" role="alert" class="mt-3 space-y-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">

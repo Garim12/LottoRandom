@@ -1,12 +1,13 @@
 {
   "name": "lotto-random",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "predev": "node scripts/ocr-assets.mjs",
     "prebuild": "node scripts/ocr-assets.mjs",
     "dev": "vite",
+    "experiment": "node scripts/compare-candidates.mjs",
     "backtest": "node scripts/backtest.mjs",
     "build": "npm run backtest && npm run bundle",
     "bundle": "vue-tsc -b && vite build && node scripts/package.mjs",

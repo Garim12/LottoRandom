@@ -1,0 +1,344 @@
+[
+  {
+    "game": "lotto",
+    "start": 101,
+    "end": 1253,
+    "baseline": {
+      "name": "1. 랜덤 생성",
+      "mean": 0.798959,
+      "wins": 154,
+      "distinct": 22.986123,
+      "delta": 0,
+      "late": 0,
+      "p": 1,
+      "closest": {
+        "rho": 1,
+        "tv": 0,
+        "id": "random"
+      }
+    },
+    "candidates": [
+      {
+        "name": "커널 최근접 이웃",
+        "mean": 0.780572,
+        "wins": 119,
+        "distinct": 21.963573,
+        "delta": -0.018387,
+        "late": -0.041146,
+        "p": 0.229129,
+        "closest": {
+          "rho": 0.755454,
+          "tv": 0.018589,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "2차 전이",
+        "mean": 0.8085,
+        "wins": 151,
+        "distinct": 22.278404,
+        "delta": 0.00954,
+        "late": 0.003646,
+        "p": 0.511676,
+        "closest": {
+          "rho": 0.791283,
+          "tv": 0.018156,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "주기 스펙트럼",
+        "mean": 0.783001,
+        "wins": 133,
+        "distinct": 22.381613,
+        "delta": -0.015958,
+        "late": -0.023438,
+        "p": 0.273643,
+        "closest": {
+          "rho": 0.807288,
+          "tv": 0.017491,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "구간 중앙값",
+        "mean": 0.788378,
+        "wins": 148,
+        "distinct": 22.492628,
+        "delta": -0.010581,
+        "late": -0.023437,
+        "p": 0.464726,
+        "closest": {
+          "rho": 0.756999,
+          "tv": 0.019196,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "온라인 퍼셉트론",
+        "mean": 0.784735,
+        "wins": 135,
+        "distinct": 23.008673,
+        "delta": -0.014224,
+        "late": -0.042708,
+        "p": 0.338985,
+        "closest": {
+          "rho": 0.164306,
+          "tv": 0.018502,
+          "id": "frequency"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "변화점 이후 빈도",
+        "mean": 0.816999,
+        "wins": 151,
+        "distinct": 21.788378,
+        "delta": 0.01804,
+        "late": -0.024479,
+        "p": 0.228896,
+        "closest": {
+          "rho": 0.731152,
+          "tv": 0.019543,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "규제 선형 추세",
+        "mean": 0.781266,
+        "wins": 120,
+        "distinct": 22.424111,
+        "delta": -0.017693,
+        "late": -0.067187,
+        "p": 0.221967,
+        "closest": {
+          "rho": 0.720236,
+          "tv": 0.019485,
+          "id": "adaptive"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "교대 구간 지속성",
+        "mean": 0.802602,
+        "wins": 140,
+        "distinct": 22.589766,
+        "delta": 0.003643,
+        "late": -0.010417,
+        "p": 0.803523,
+        "closest": {
+          "rho": 0.764455,
+          "tv": 0.018474,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "재출현 위험률",
+        "mean": 0.801908,
+        "wins": 128,
+        "distinct": 22.202949,
+        "delta": 0.002949,
+        "late": -0.033333,
+        "p": 0.841416,
+        "closest": {
+          "rho": 0.475231,
+          "tv": 0.017202,
+          "id": "ensemble"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "비복원 균형 묶음",
+        "mean": 0.797918,
+        "wins": 148,
+        "distinct": 30,
+        "delta": -0.001041,
+        "late": -0.008854,
+        "p": 0.931792,
+        "closest": {
+          "rho": 0.168697,
+          "tv": 0.021654,
+          "id": "adaptive"
+        },
+        "adjusted": 1
+      }
+    ]
+  },
+  {
+    "game": "pension",
+    "start": 101,
+    "end": 345,
+    "baseline": {
+      "name": "1. 랜덤 생성",
+      "mean": 0.113469,
+      "wins": 124,
+      "distinct": 24.428571,
+      "delta": 0,
+      "late": 0,
+      "p": 1,
+      "closest": {
+        "rho": 1,
+        "tv": 0,
+        "id": "random"
+      }
+    },
+    "candidates": [
+      {
+        "name": "커널 최근접 이웃",
+        "mean": 0.11102,
+        "wins": 123,
+        "distinct": 24.106122,
+        "delta": -0.002449,
+        "late": 0.009877,
+        "p": 0.86769,
+        "closest": {
+          "rho": 0.735795,
+          "tv": 0.046259,
+          "id": "bayes"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "2차 전이",
+        "mean": 0.109388,
+        "wins": 118,
+        "distinct": 23.893878,
+        "delta": -0.004082,
+        "late": 0.002469,
+        "p": 0.765917,
+        "closest": {
+          "rho": 0.799664,
+          "tv": 0.040816,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "주기 스펙트럼",
+        "mean": 0.108571,
+        "wins": 123,
+        "distinct": 23.75102,
+        "delta": -0.004898,
+        "late": -0.002469,
+        "p": 0.736181,
+        "closest": {
+          "rho": 0.772886,
+          "tv": 0.045034,
+          "id": "bayes"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "구간 중앙값",
+        "mean": 0.116735,
+        "wins": 127,
+        "distinct": 23.971429,
+        "delta": 0.003265,
+        "late": 0.002469,
+        "p": 0.833804,
+        "closest": {
+          "rho": 0.729203,
+          "tv": 0.051837,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "온라인 퍼셉트론",
+        "mean": 0.111837,
+        "wins": 122,
+        "distinct": 24.506122,
+        "delta": -0.001633,
+        "late": -0.007407,
+        "p": 0.912509,
+        "closest": {
+          "rho": 0.116319,
+          "tv": 0.087347,
+          "id": "ranges"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "변화점 이후 빈도",
+        "mean": 0.100408,
+        "wins": 109,
+        "distinct": 22.967347,
+        "delta": -0.013061,
+        "late": -0.014815,
+        "p": 0.380105,
+        "closest": {
+          "rho": 0.764134,
+          "tv": 0.046395,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "규제 선형 추세",
+        "mean": 0.087347,
+        "wins": 97,
+        "distinct": 23.644898,
+        "delta": -0.026122,
+        "late": 0.002469,
+        "p": 0.06514,
+        "closest": {
+          "rho": 0.725267,
+          "tv": 0.05483,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "교대 구간 지속성",
+        "mean": 0.118367,
+        "wins": 131,
+        "distinct": 24.269388,
+        "delta": 0.004898,
+        "late": 0.007407,
+        "p": 0.733735,
+        "closest": {
+          "rho": 0.750022,
+          "tv": 0.04966,
+          "id": "recent"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "재출현 위험률",
+        "mean": 0.097143,
+        "wins": 108,
+        "distinct": 23.991837,
+        "delta": -0.016327,
+        "late": -0.017284,
+        "p": 0.261804,
+        "closest": {
+          "rho": 0.372384,
+          "tv": 0.052109,
+          "id": "ensemble"
+        },
+        "adjusted": 1
+      },
+      {
+        "name": "비복원 균형 묶음",
+        "mean": 0.115102,
+        "wins": 116,
+        "distinct": 30,
+        "delta": 0.001633,
+        "late": -0.009877,
+        "p": 0.902231,
+        "closest": {
+          "rho": 0.276685,
+          "tv": 0.043401,
+          "id": "pattern"
+        },
+        "adjusted": 1
+      }
+    ]
+  }
+]

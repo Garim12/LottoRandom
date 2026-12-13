@@ -6,6 +6,7 @@ import { DEFAULT_STRATEGY_WEIGHTS, STRATEGIES, strategyPlan, summarizeHistory, t
 import { pensionStrategyPlan, summarizePensionHistory, trainPensionModel } from './pensionStrategies.ts'
 import { lottoResult, pensionResult } from './results.ts'
 
+import {tune,bins,observe,type Change} from './calibration.ts'
 export const samples = 5
 const candidates: StrategyWeights[] = [
   DEFAULT_STRATEGY_WEIGHTS,
@@ -23,12 +24,6 @@ export function stream(seed: number) {
     t ^= t + Math.imul(t ^ t >>> 7, 61 | t)
     return min + Math.floor(((t ^ t >>> 14) >>> 0) / 4294967296 * (max - min + 1))
   }
-}
-
-function selectWeights(history: number[][]) {
-  if (history.length < 50) return candidates[0]!
-  const totals = candidates.map((_, i) => history.reduce((sum, scores) => sum + scores[i]!, 0))
-  return candidates[totals.indexOf(Math.max(...totals))]!
 }
 
 export function simulateRound(past: LottoDraw[] | PensionDraw[], weights: StrategyWeights) {
@@ -76,9 +71,12 @@ export function compare(scores: number[], baseline: number[]) {
 export function backtest(draws: LottoDraw[] | PensionDraw[]) {
   if (draws.length < 102) throw Error('백테스트에 필요한 회차가 부족합니다.')
   const tuning: number[][] = []
+  let weights:StrategyWeights=DEFAULT_STRATEGY_WEIGHTS
+  const changes:Change[]=[{round:101,weights,reason:'기본 비율로 시작'}]
+  const lab={changes,rows:STRATEGIES.map(()=>bins('numbers' in draws[0]!))}
   const rows = STRATEGIES.map(({ id }) => ({ id, replay:"", scores: [] as number[], ranks: Array<number>(9).fill(0) }))
   for (let i = 100; i < draws.length; i++) {
-    const prediction = simulateRound(draws.slice(i - 100, i), selectWeights(tuning))
+    const prediction = simulateRound(draws.slice(i - 100, i), weights)
     const actual = draws[i]!
     function score(ticket: (typeof prediction.tickets)[number][number]) {
       if (Array.isArray(ticket) && 'numbers' in actual) return lottoResult(ticket, actual)
@@ -87,14 +85,27 @@ export function backtest(draws: LottoDraw[] | PensionDraw[]) {
     }
     rows.forEach((row, j) => {
       const results = prediction.tickets[j]!.map(score)
+      const detail=lab.rows[j]!
+      observe(detail,prediction.tickets[j]!)
+      for(const r of results)if('suffix' in r){
+        detail.ends+=r.suffix
+        if(r.group)detail.groups++
+      }
       row.scores.push(sum(results.map(r => r.matches)))
       // One base-36 match count (0..30) and five ranks per round.
       row.replay+=row.scores[row.scores.length-1]!.toString(36)+results.map(r=>r.rank).join('')
       for (const { rank } of results) row.ranks[rank]!++
     })
     // Only after grading this round can its candidate scores influence the next one.
-    tuning.push(prediction.trials.map(tickets => sum(tickets.map(t => score(t).matches))))
-    if (tuning.length > 50) tuning.shift()
+    tuning.push(prediction.trials.map(tickets => sum(tickets.map(t => {
+      const r=score(t)
+      return 'suffix' in r?r.suffix:r.matches
+    }))))
+    const step=tune(tuning,weights,candidates)
+    if(step){
+      weights=step.weights
+      changes.push({round:actual.round+1,...step})
+    }
   }
   const baseline = rows[0]!.scores
   const rounds = baseline.length
@@ -106,5 +117,5 @@ export function backtest(draws: LottoDraw[] | PensionDraw[]) {
     }
     return { id, replay, ranks, trend, mean: sum(scores) / (rounds * samples), ...compare(scores, baseline) }
   })
-  return { start: draws[100]!.round, end: draws[draws.length - 1]!.round, rounds, samples, results, weights: selectWeights(tuning) }
+  return { start: draws[100]!.round, end: draws[draws.length - 1]!.round, rounds, samples, results, weights, lab }
 }
