@@ -17,6 +17,7 @@ let timer = 0
 let stream: MediaStream | undefined
 
 function stop() {
+  message.value=''
   generation++
   window.clearTimeout(timer)
   stream?.getTracks().forEach(track => track.stop())
@@ -47,10 +48,15 @@ async function scan(source: ImageBitmap | HTMLVideoElement, width: number, heigh
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const qr = decode(data.data, canvas.width, canvas.height)
   if (!qr) return false
-  if (!props.continuous) stop()
+  let dataRow:ReturnType<typeof parseQR>
+  try { dataRow=parseQR(qr.data) }
+  catch {
+    message.value = live.value?'지원하지 않는 QR이라 인쇄된 번호를 확인해요.':'지원하는 복권 QR이 아니에요. 용지의 번호를 직접 입력해 주세요.'
+    return false
+  }
+  if (!props.continuous || live.value) stop()
   message.value = ''
-  try { emit('scan', parseQR(qr.data)) }
-  catch { message.value = '지원하는 복권 QR이 아니에요. 용지의 번호를 직접 입력해 주세요.' }
+  emit('scan', dataRow)
   return true
 }
 async function camera(printed=false) {
@@ -109,7 +115,7 @@ async function photo(e: Event) {
     try { if (!await scan(bitmap, bitmap.width, bitmap.height, id)) throw Error() }
     finally { bitmap.close() }
   } catch {
-    if (generation === id) message.value = 'QR을 읽지 못했어요. QR 부분만 선명하게 찍은 15MB 이하 사진을 선택해 주세요.'
+    if (generation === id && !message.value) message.value = 'QR을 읽지 못했어요. QR 부분만 선명하게 찍은 15MB 이하 사진을 선택해 주세요.'
   }
 }
 </script>

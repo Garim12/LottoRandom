@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import {computed} from 'vue'
-import {tokens} from '../../utils/receipt'
+import {tokens,alignTokens} from '../../utils/receipt'
 import type {LotteryTab} from '../../types/lottery'
 const props=defineProps<{game:LotteryTab,text:string,alternate?:string[]}>()
 const emit=defineEmits<{'update:text':[value:string]}>()
-const rows=computed(()=>props.text.split('\n').map((line,i)=>({
-  current:tokens(props.game,line),other:tokens(props.game,props.alternate?.[i]??'')
-})))
+const rows=computed(()=>props.text.split('\n').map((line,i)=>{
+  const current=tokens(props.game,line)
+  return {current,other:alignTokens(props.game,current,tokens(props.game,props.alternate?.[i]??''))}
+}))
 function replace(row:number,index:number,value:string){
   const lines=props.text.split('\n')
   const next=rows.value[row]!.current.slice()
   next[index]=value
+  if(props.game==='lotto')next.sort()
   lines[row]=next.join(props.game==='lotto'?' ':'')
   emit('update:text',lines.join('\n'))
 }

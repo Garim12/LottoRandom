@@ -9,6 +9,16 @@ import {stream,backtest} from './backtest'
 import {tune} from './calibration'
 import {DEFAULT_STRATEGY_WEIGHTS as basic} from './lottoStrategies'
 
+it('상관계수가 가장 높은 전략의 거리가 멀어도 두 기준을 만족하는 다른 전략을 찾는다',()=>{
+  const rows=historical('lotto',reports.lotto).slice(0,3)
+  rows[0]!.counts=[10,20,30,40]
+  rows[1]!.counts=[1,17,33,49]
+  rows[2]!.counts=[11,19,31,39]
+  const result=diagnoseScores(rows)
+  expect(result[0]!.similar).toBe(true)
+  expect(result[0]!.nearest.tv).toBeCloseTo(.02)
+})
+
 it('모든 조와 자리별 5개 숫자가 각각 달라요',()=>{
   for(let i=0;i<100;i++){
     const set=latinBatch(stream(i))

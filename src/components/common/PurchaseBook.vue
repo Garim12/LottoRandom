@@ -175,15 +175,26 @@ function issues(i:number){
   const prefix=continuous.value && queue.value.length>1?(i+1)+'번째 용지 · ':''
   return inspection.value.issues.filter(t=>t.startsWith(prefix)).map(t=>t.slice(prefix.length))
 }
+function atCapacity(){
+  if(queue.value.length<50)return false
+  scanner.value?.closeCamera()
+  message.value='한 번에 용지 50개까지 담을 수 있어요.'
+  return true
+}
 function readPhoto(data: ReturnType<typeof receipt>) {
   if (!editing.value) return
   if(continuous.value){
+    if(atCapacity())return
     const text=data.codes.map(c=>formatCode(data.game,c)).join('\n')
-    if(!text||queue.value.some(s=>s.game===data.game&&s.round===data.round&&s.text===text))return
-    if(queue.value.length>=50){scanner.value?.closeCamera();return}
+    if(!text){message.value='읽을 수 있는 번호가 없어요. 다시 시도하세요.';return}
+    if(queue.value.some(s=>s.game===data.game&&s.round===data.round&&s.text===text)){
+      scanner.value?.closeCamera()
+      message.value='이미 담은 번호예요. 용지를 바꾼 뒤 다시 인식하세요.'
+      return
+    }
     queue.value.push({preview:data.preview,alternate:data.alternate,game:data.game,round:data.round,date:data.date,text,quality:data.quality,source:'실시간 인식'})
-    message.value='번호를 담았어요. 용지를 바꾸고 저장 전 각 줄을 대조하세요.'
-    if(queue.value.length>=50)scanner.value?.closeCamera()
+    const paused=scanner.value?.closeCamera()
+    message.value=queue.value.length===50?'용지 50개를 모두 담았어요.':paused?'한 장을 담았어요. 용지를 바꾼 뒤 실시간 용지 인식을 다시 누르세요.':'번호를 담았어요. 저장 전 각 줄을 대조하세요.'
     return
   }
   scanner.value?.closeCamera()
@@ -199,15 +210,15 @@ function readPhoto(data: ReturnType<typeof receipt>) {
 }
 function scan(data: ReturnType<typeof parseQR>) {
   if (continuous.value) {
+    if(atCapacity())return
     if (data.round > nextDraw(data.game, Date.now()).round) { message.value = '회차가 올바르지 않아요.'; return }
     if (queue.value.some(t => t.game === data.game && t.round === data.round && t.text===data.codes.map(c=>formatCode(data.game,c)).join('\n'))) {
-      message.value = '같은 번호 묶음은 한 번만 담아요. 다음 용지를 보여 주세요.'
+      message.value = live.value?'이미 담은 번호예요. 다음 용지를 보여 주세요.':'이미 담은 번호예요. 다음 용지는 다시 스캔하세요.'
       return
     }
-    if (queue.value.length >= 50) { scanner.value?.closeCamera();message.value = '한 번에 용지 50개까지 담을 수 있어요.'; return }
     queue.value.push({ game:data.game,round:data.round,source:'QR',text:data.codes.map(c=>formatCode(data.game,c)).join('\n'),date: latestPurchaseDay(data.game, data.round) })
     if(queue.value.length===50){scanner.value?.closeCamera();message.value='용지 50개를 모두 담았어요.';return}
-    message.value = 'QR을 담았어요. 다음 용지를 보여 주세요.'
+    message.value = live.value?'QR을 담았어요. 다음 용지를 보여 주세요.':'QR을 담았어요. 다음 용지는 다시 스캔하세요.'
     return
   }
   scanner.value?.closeCamera()
@@ -304,6 +315,14 @@ async function fromCopy(time:number){
   catch{progress.value='복구본을 읽을 수 없어요.'}
 }
 const password = ref('')
+const confirmation=ref('')
+watch(password,()=>{confirmation.value=''})
+function switchBackup(){
+  if(automatic.value){disable();return}
+  if(password.value!==confirmation.value){progress.value='자동 백업 비밀번호가 일치하지 않아요. 다시 입력하세요.';return}
+  enable(password.value)
+  if(automatic.value){password.value='';confirmation.value=''}
+}
 const busy = ref(false)
 const notice = ref('')
 async function download(full=false) {
@@ -414,6 +433,7 @@ async function restore(e: Event|File) {
       <QrScanner v-show="!uploading" ref="scanner" :recognize="recognize" @live="live=$event" :continuous="continuous" @scan="data=>{if(!continuous)discardPhotos();scan(data)}" />
       <ReceiptReader @photos="photos" @batch="batch" ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" :continuous="continuous" @read="readPhoto" @qr="scan" />
       </template>
+      <p v-if="!original" class="text-sm">QR에서 구매일을 읽지 못하면 임시 날짜를 표시해요. 월별 지출에 반영되니 실제 구매일과 맞는지 확인해 주세요.</p>
       <p v-if="message" role="status" class="text-sm font-semibold">{{ message }}</p>
       <template v-if="continuous">
         <p class="text-xs">한 번에 용지 50개까지 담아요. 같은 회차·번호 묶음은 한 번만 담아요. 구매일과 공통 금액을 확인하세요.</p>
@@ -445,7 +465,7 @@ async function restore(e: Event|File) {
       </details>
       <DigitCheck v-if="preview&&lines" :game="kind" v-model:text="lines" :alternate="alternate"/>
       <label class="block">구매 번호 · 한 줄에 한 장씩 최대 5장
-        <textarea :class="{problem:lines.trim()&&issues(0).some(s=>s.includes('줄'))}" v-model="lines" required rows="2" maxlength="180" :placeholder="kind === 'lotto' ? '예) 1 7 12 23 31 45' : '예) 2조 001234'"></textarea>
+        <textarea :class="{problem:lines.trim()&&issues(0).some(s=>s.includes('줄')||s.includes('최대'))}" v-model="lines" required rows="2" maxlength="180" :placeholder="kind === 'lotto' ? '예) 1 7 12 23 31 45' : '예) 2조 001234'"></textarea>
       </label>
       <div class="grid grid-cols-2 gap-2">
         <label>구매일<input :class="{problem:issues(0).includes('구매일 확인')}" v-model="date" type="date" required :max="dayKST()" /></label>
@@ -563,7 +583,10 @@ async function restore(e: Event|File) {
     <section class="my-3 space-y-2 rounded-xl bg-slate-100 p-4 text-sm dark:bg-slate-900">
       <h3 class="font-bold">자동 백업과 복구</h3>
       <p class="text-xs leading-5">위 비밀번호로 전체 백업을 만들고 앱 화면이 열려 있는 동안 15초마다 변경을 확인해요. 새로 열 때 다시 켜 주세요. 비밀번호는 파일에 저장하지 않아요. 이 기기의 최신 3개만 남으며 앱 삭제나 저장소 초기화에 대비해 파일도 따로 보관하세요.</p>
-      <button class="secondary-button" :disabled="busy||(!automatic&&damaged)" @click="automatic?disable():(enable(password),password='')">{{automatic?'자동 백업 끄기':'자동 백업 켜기'}}</button>
+      <label v-if="!automatic" class="block text-sm">자동 백업 비밀번호 확인
+        <input v-model="confirmation" type="password" autocomplete="new-password" maxlength="256" :disabled="busy||damaged" class="mt-2 min-h-11 w-full rounded-xl border p-2"/>
+      </label>
+      <button class="secondary-button" :disabled="busy||(!automatic&&damaged)" @click="switchBackup">{{automatic?'자동 백업 끄기':'자동 백업 켜기'}}</button>
       <p role="status" class="text-xs">{{progress}}</p>
       <div v-for="time in copies" :key="time" class="flex flex-wrap items-center gap-2 text-xs">
         <time class="mr-auto">{{new Date(time).toLocaleString('ko-KR')}}.{{String(time%1000).padStart(3,'0')}}</time>
