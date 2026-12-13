@@ -32,5 +32,26 @@ await click('설정')
 await page.waitForTimeout(250)
 out.push((await text()).includes('시스템 관리 센터'))
 if(out[0]!=='연금복권 720+'||!out[1]||!out[2]||!out.at(-1)||errors.length||out.slice(3,-1).some(row=>row[2][0]>320))throw Error(JSON.stringify({out,errors}))
+out.push(await (async()=>{
+await page.evaluate(async()=>{
+ const s=await (await fetch('results-v1.json')).json()
+ const d=s.lotto.draws.at(-1)
+ const purchases=[0,1].map(i=>({id:crypto.randomUUID(),slip:'a'.repeat(32),date:d.date,game:'lotto',round:d.round,code:d.numbers.map(n=>String(n).padStart(2,'0')).join(''),strategy:'manual',cost:1000}))
+ localStorage.setItem('lotto-random:purchases:v1',JSON.stringify({version:1,purchases}))
+})
+await page.reload()
+await click('내 복권')
+const sums=page.locator('summary').filter({hasText:/입금 0원/})
+await sums.nth(0).click()
+await sums.nth(1).click()
+const fields=page.getByLabel('입금액',{exact:true})
+await fields.nth(0).fill('12345')
+if(await fields.nth(1).inputValue()!=='')throw Error('입금액 공유')
+await fields.nth(1).fill('987')
+await page.getByRole('button',{name:'입금 추가',exact:true}).nth(0).click()
+const after = await page.evaluate(()=>JSON.parse(localStorage.getItem('lotto-random:purchases:v1')).purchases.map(t=>[t.payments?.[0]?.amount??0,!!t.claimed]))
+if(after[0][0]!==12345||after[1][0]!==0||await fields.nth(1).inputValue()!=='987')throw Error('다른 줄 변경')
+return after
+})())
 return out
 }

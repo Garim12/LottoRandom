@@ -3,30 +3,33 @@ import {readPresets} from './personal'
 import {parseLotteryStore} from '../composables/useLotteryStorage'
 import type {StoredLottery} from '../types/lottery'
 
-const keys=['simple','large','contrast','haptic','home-filter','theme','home:v1','home-color','auto:lotto','auto:pension','budget-alerts','shops:v1','presets:lotto','presets:pension']
+import {plannerData} from './planner'
+const keys=['weekly','simple','large','contrast','haptic','home-filter','theme','home:v1','home-color','auto:lotto','auto:pension','budget-alerts','shops:v1','presets:lotto','presets:pension']
 export type Settings=Record<string,string|null>
-export type Device={channels:number,claims:boolean,updates:boolean,time:string,style:string}
+export type Device={conceal?:number,channels:number,claims:boolean,updates:boolean,time:string,style:string}
 export type Extras={settings:Settings,history:StoredLottery[],device?:Device}
 const invalid=()=>{throw Error('설정과 프리셋을 확인하세요.')}
 export function settingsSnapshot():Settings {
   return Object.fromEntries(keys.map(k=>[k,localStorage.getItem('lotto-random:'+k)]))
 }
 export function deviceSettings(s:Device):Device{
-  const {channels,claims,updates,time,style}=s
+  const {channels,claims,updates,time,style,conceal}=s
+  if(conceal!==undefined&&(!Number.isInteger(conceal)||conceal<0||conceal>3))invalid()
   if(!Number.isInteger(channels)||channels<0||channels>15||typeof updates!=='boolean'||typeof claims!=='boolean'||
     typeof time!=='string'||(time!==''&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))||
     typeof style!=='string'||!/^(green|paper|night|#[a-fA-F0-9]{6})$/.test(style))invalid()
-  return {channels,claims,updates,time,style}
+  return {channels,claims,updates,time,style,...(conceal===undefined?{}:{conceal})}
 }
 export function validateExtras(data:Extras):Extras{
   const {history,device}=data
-  const settings:Settings={simple:null,large:null,contrast:null,haptic:null,'home-filter':null,...data.settings}
+  const settings:Settings={weekly:null,simple:null,large:null,contrast:null,haptic:null,'home-filter':null,...data.settings}
   if(!settings||Object.keys(settings).length!==keys.length||!Array.isArray(history)||history.length>30||
     parseLotteryStore({version:1,favorites:[],history}).history.length!==history.length)invalid()
   for(const key of keys){
     const raw=settings[key]
     if(raw===null)continue
     if(typeof raw!=='string')throw Error()
+    if(key==='weekly'){plannerData(raw);continue}
     if(key==='theme'){
       if(!['dark','light'].includes(raw))invalid()
       continue

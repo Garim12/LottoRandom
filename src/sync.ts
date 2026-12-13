@@ -2,6 +2,8 @@ import {validTrials} from './utils/trial'
 import { keepDiagnostics, trials, histories, reports, syncStatus, validateSnapshot } from './utils/histories'
 
 interface Android {
+  pendingPapers(data:string):void
+  conceal(mode:number):void
   archive(picks:boolean):string
   clearArchive(picks:boolean):void
   clearSharedImages():void
@@ -37,6 +39,8 @@ interface Android {
 export const native = location.hostname === 'appassets.androidplatform.net'
   ? (window as Window & { Lucky?: Android }).Lucky : undefined
 
+import {ref} from 'vue'
+export const corrections=ref<{game:string,round:number,before:string,after:string,at:number}[]>([])
 let applied:string|undefined
 function apply(text: string) {
   if(text===applied)return
@@ -48,6 +52,12 @@ function apply(text: string) {
   const nextReports={
     lotto:keepDiagnostics('lotto',latest.lotto,lotto.draws),
     pension:keepDiagnostics('pension',latest.pension,pension.draws)
+  }
+  for(const game of ['lotto','pension'] as const){
+    const before=histories[game].draws
+    const after=game==='lotto'?lotto.draws:pension.draws
+    const changed=before.filter((r,i)=>JSON.stringify(r)!==JSON.stringify(after[i]))
+    if(changed.length)corrections.value=[...changed.slice(-10).map(r=>({game,round:r.round,before:JSON.stringify(r),after:JSON.stringify(after[r.round-1]),at:Date.now()})),...corrections.value].slice(0,20)
   }
   Object.assign(histories, { lotto, pension })
   Object.assign(reports,nextReports)

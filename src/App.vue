@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent,computed, ref, onMounted, onUnmounted } from 'vue'
+import PickLab from './components/common/PickLab.vue'
 import WebUpdate from './components/common/WebUpdate.vue'
 import { native } from './sync'
 import QuickGuide from './components/common/QuickGuide.vue'
@@ -35,6 +36,7 @@ const destination=ref<{game:LotteryTab,round:number}>()
 const pendingDraw=ref<typeof destination.value>()
 function openNotification() {
   const target=native?.takeDraw?.()
+  if(target==='papers'){guide.value=false;page('book');return}
   if(!target || !/^(lotto|pension):[1-9]\d{0,3}$/.test(target)) return
   const parts=target.split(':')
   pendingDraw.value={game:parts[0] as LotteryTab,round:Number(parts[1])}
@@ -75,10 +77,12 @@ type Page = 'home'|'generate'|'book'|'report'|'settings'
 const mode = ref<Page>('home')
 const purchase = ref<StoredLottery>()
 const quick = ref(false)
+const reviewWeek=ref<{start:string,filter:string}>()
 function page(target: Page, item?: StoredLottery, scan=false) {
   if (bookPanel.value && (target !== 'book' || item) && !bookPanel.value.canLeave()) return
   if (target === 'book' && mode.value === 'book' && !item) return
   destination.value=undefined
+  reviewWeek.value=undefined
   drawer.value = null
   purchase.value = item
   quick.value = scan
@@ -183,9 +187,9 @@ function clearConfirmed() {
         <button class="secondary-button" @click="destination=undefined">홈으로</button>
         <RoundDetail :key="destination.game+destination.round" :target="destination"/>
       </div>
-      <Dashboard @desk="game=>{tab=game;page('book')}" @book="page('book')" v-else-if="mode==='home'" :favorites="storage.favorites.value" @register="item=>page('book',item)" @generate="page('generate')" @scan="page('book', undefined, true)" />
+      <Dashboard @review="(start,filter)=>{page('book');reviewWeek={start,filter}}" @desk="game=>{tab=game;page('book')}" @book="page('book')" v-else-if="mode==='home'" :favorites="storage.favorites.value" @register="item=>page('book',item)" @generate="page('generate')" @scan="page('book', undefined, true)" />
       <Preferences @save-widget="saveWidget" @guide="guide=true" v-if="mode==='settings'" :dark="theme.dark.value" @theme="theme.toggle" @book="page('book')" />
-      <PurchaseBook :saved="storage.store.value" @restored="storage.reload" ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
+      <PurchaseBook :week="reviewWeek" :saved="storage.store.value" @restored="storage.reload" ref="bookPanel" v-if="mode==='book'" :key="purchase?.id" :quick="quick" :game="tab" :entry="purchase" @close="page('home')" />
       <div v-show="mode==='generate' || comparing">
       <div v-if="!comparing" class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div><p class="text-xs font-extrabold uppercase tracking-[.18em] text-emerald-700 dark:text-emerald-300">Lucky number studio</p><h1 class="mt-1 text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">가볍게 고르는 오늘의 번호</h1></div>
@@ -197,6 +201,7 @@ function clearConfirmed() {
       <div v-if="!simple" class="grid grid-cols-4 mb-4 gap-1" role="group" aria-label="분석 보기">
         <button v-for="(name,i) in ['요약','순위','실전','상세']" :key="name" class="selector-mode" :class="{'selector-mode-active':analysis===i}" :aria-pressed="analysis===i" @click="analysis=i">{{name}}</button>
       </div>
+      <PickLab v-if="!simple&&analysis===0" :key="'pick'+tab" :game="tab"/>
       <Evaluation v-if="comparing&&!simple&&analysis===0" :key="'eval'+tab" :game="tab"/>
       <LiveScores v-if="comparing&&(simple||analysis===2)" :key="'live'+tab" :game="tab"/>
       <Performance v-if="comparing && !simple && analysis===2" :key="tab" :game="tab" />

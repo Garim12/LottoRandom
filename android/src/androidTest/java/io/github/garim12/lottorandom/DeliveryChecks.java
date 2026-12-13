@@ -56,6 +56,40 @@ public final class DeliveryChecks extends Instrumentation {
             }
             check(MainActivity.destination(new Intent().putExtra("drawGame","pension").putExtra("drawRound",345)).equals("pension:345"),"Pension link");
             check(MainActivity.destination(new Intent().putExtra("drawGame","lotto").putExtra("drawRound",0)).isEmpty(),"Invalid link");
+            check(MainActivity.destination(new Intent().putExtra("papers",true)).equals("papers"),"Paper destination");
+            PaperAlerts.store(c,"{\"lotto-1253\":2,\"lotto-1254\":1}");
+            check(PaperAlerts.description(p,"lotto",1253).contains("2장"),"Pending papers");
+            p.edit().putInt("conceal",3).apply();
+            check(!PaperAlerts.description(p,"lotto",1253).contains("2장"),"Conceal");
+            for(String mode:new String[]{"mine","wins"})check(DrawWidget.detail(p,mode,"lotto",RefreshJob.current(c).rows("lotto")).equals("앱에서 확인"),"Widget conceal "+mode);
+            p.edit().remove("conceal").apply();
+            int cachedRound=RefreshJob.current(c).rows("lotto").length();
+            check(p.getInt("latestlotto",0)==cachedRound,"Missing cached round for reminders");
+            p.edit().putInt("reminded-lotto",cachedRound).putLong("repeatDue-lotto",System.currentTimeMillis()+3600000L).apply();
+            long savedDue=p.getLong("repeatDue-lotto",0);
+            check(PaperAlerts.restore(c)==1&&p.getLong("repeatDue-lotto",0)==savedDue,"Restore reminder deadline");
+            Intent repeat=new Intent("io.github.garim12.lottorandom.PAPER")
+                    .putExtra("game","lotto").putExtra("round",cachedRound).putExtra("delay",0);
+            PaperAlerts.receive(c,repeat);
+            check(p.getLong("repeatDue-lotto",0)==savedDue&&!p.contains("repeated-lotto"),"Early reminder lost");
+            p.edit().putBoolean("paused",true).apply();
+            check(PaperAlerts.restore(c)==0&&p.getLong("repeatDue-lotto",0)==savedDue,"Keep paused deadline");
+            p.edit().remove("paused").apply();
+            PaperAlerts.store(c,"{}");
+            check(!p.contains("repeatDue-lotto")&&PaperAlerts.restore(c)==0,"Cancel restored reminder");
+            PaperAlerts.store(c,"{\"lotto-1253\":2}");
+            PaperAlerts.receive(c,repeat);
+            check(!p.contains("repeated-lotto"),"Cancelled reminder fired");
+            p.edit().putLong("repeatDue-lotto",1L).apply();
+            PaperAlerts.receive(c,repeat);
+            check(p.getInt("repeated-lotto",0)==cachedRound&&!p.contains("repeatDue-lotto"),"Overdue reminder lost");
+            for(int i=0;i<25&&!records(manager).containsKey("paperlotto");i++)Thread.sleep(80);
+            check(records(manager).containsKey("paperlotto"),"Missing overdue notification");
+            PaperAlerts.store(c,"{}");
+            for(int i=0;i<25&&records(manager).containsKey("paperlotto");i++)Thread.sleep(80);
+            check(!records(manager).containsKey("paperlotto"),"Reminder not withdrawn");
+            p.edit().remove("reminded-lotto").remove("repeated-lotto").apply();
+            check(PaperAlerts.description(p,"lotto",1253).contains("없음"),"Confirmed papers");
             Map<String,Long> before = records(manager);
             check(before.containsKey("drawlotto") && before.containsKey("winslotto"),"Missing notifications");
             RefreshJob.deliverCached(c,false);
@@ -170,7 +204,7 @@ public final class DeliveryChecks extends Instrumentation {
                 android.widget.TextView label=root.findViewById(R.id.lotto);
                 check(label.getCurrentTextColor()==0xffffffff,"Custom contrast");
             });
-            result.putString("stream","PASS channels, custom color, notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
+            result.putString("stream","PASS paper status and privacy, channels, custom color, notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
             finish(Activity.RESULT_OK,result);
         } catch (Exception e) {
             result.putString("stream","FAIL " + e);

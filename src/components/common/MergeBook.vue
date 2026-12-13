@@ -12,11 +12,14 @@ const busy=defineModel<boolean>('busy',{required:true})
 const source=shallowRef<Awaited<ReturnType<typeof openBook>>>()
 const message=ref(''),choices=ref(new Map<string,Resolve>())
 const legacy=ref(false),confirmation=ref('')
-const options={rows:'구매 기록',budgets:'월 예산 · 겹치는 달은 현재 값 유지',favorites:'즐겨찾기 · 같은 번호 제외',history:'생성 이력 · 합친 뒤 최신 30개',presets:'프리셋 · 같은 이름은 현재 값 유지',settings:'화면·판매점·자동 가중치·예산 알림 설정 덮어쓰기'}
+const options={rows:'구매 기록',budgets:'월 예산 · 겹치는 달은 현재 값 유지',favorites:'즐겨찾기 · 같은 번호 제외',history:'생성 이력 · 합친 뒤 최신 30개',presets:'프리셋 · 같은 이름은 현재 값 유지',settings:'주간 한도·계획·컬렉션·화면·판매점·자동 가중치·예산 알림 설정 덮어쓰기'}
 const selected=ref<string[]>(['rows'])
 const duplicates=computed(()=>conflicts(entries.value,source.value?.purchases??[]))
 const limit=ref(10)
-const label=(p:Purchase)=>[p.date,p.round+'회',formatCode(p.game,p.code),p.cost+'원',p.strategy,p.claimed?'수령':'',p.claimBy,p.trace].filter(Boolean).join(' · ')
+const label=(p:Purchase)=>[p.date,p.round+'회',formatCode(p.game,p.code),p.cost+'원',p.strategy,p.claimed?'수령':'',p.claimBy,p.trace,
+  p.seen?'확인 기록 있음':'미확인',p.place&&'위치 '+p.place,p.shop&&'판매점 '+p.shop,p.note&&'메모 '+p.note,
+  '입금 '+(p.payments?.length??0)+'건 '+(p.payments??[]).reduce((sum,x)=>sum+x.amount,0).toLocaleString('ko-KR')+'원',
+  p.periods&&'예상 '+p.periods+'회 '+p.expected+'원'].filter(Boolean).join(' · ')
 let original='',closed=false
 onUnmounted(()=>{closed=true})
 watch(()=>[props.password,props.disabled],()=>{source.value=undefined;confirmation.value=''})
@@ -73,7 +76,7 @@ async function apply(){
         if(data.missingSettings?.includes(k))continue
         if(k.startsWith('presets:')){
           if(has('presets'))next[k]=mergePresets(prior[k]!,extra.settings[k]!)
-        }else if(has('settings'))next[k]=extra.settings[k]!
+        }else if(has('settings')&&(k!=='weekly'||extra.settings[k]!=null))next[k]=extra.settings[k]!
       }
     }
     failure='복구본 저장에 실패했어요. 저장 공간과 현재 기록을 확인하세요.'
@@ -117,8 +120,13 @@ async function apply(){
       </template>
       <template v-if="selected.includes('rows')&&duplicates.length">
         <p>같은 ID에서 내용이 다른 기록은 현재 값을 기본으로 유지해요.</p>
-        <div v-for="{here,p} in duplicates.slice(0,limit)" :key="p.id" class="border-t py-2">
+        <div v-for="{here,p} in duplicates.slice(0,limit)" :key="p.id" class="border-t py-2 [overflow-wrap:anywhere]">
           <p>현재 · {{label(here)}}</p><p>백업 · {{label(p)}}</p>
+          <details v-if="JSON.stringify(here.payments)!==JSON.stringify(p.payments)">
+            <summary>입금 내역 차이 보기</summary>
+            <p>현재 · {{here.payments?.map(x=>x.day+' '+x.amount+'원').join(' / ')||'없음'}}</p>
+            <p>백업 · {{p.payments?.map(x=>x.day+' '+x.amount+'원').join(' / ')||'없음'}}</p>
+          </details>
           <select :value="choices.get(p.id)||'local'" :aria-label="p.round+'회 충돌 해결'" @change="choices.set(p.id,($event.target as HTMLSelectElement).value as Resolve)">
             <option value="local">현재 유지</option><option value="incoming">백업 적용</option><option value="both">두 장 모두 보관</option>
           </select>

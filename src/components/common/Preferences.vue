@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {weekly,update,weeklyDamaged,recoverWeekly} from '../../weekly'
 import {persistDrafts} from '../../drafts'
 import Resources from './Resources.vue'
 import Diagnostics from './Diagnostics.vue'
@@ -12,8 +13,9 @@ import { damaged, ticketData, claimData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
 defineProps<{ dark: boolean }>()
 defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [] }>()
-const status = ref({ channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
+const status = ref({ conceal:0,channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
 const changes={
+  '2.4.0':'주간 결산, 용지 대조, 전략 실험, 번호 컬렉션, 정정 확인, 실제 입금과 위젯',
   '2.3.0':'저장 보호, 복구 센터, 압축 백업, 통합 보관함, 전략 탭, 간편 비율, 선택 자료 관리',
   '2.2.0':'전략 진단, 복권별 채점, 가중치 이력, 분산 비교, 모의 추첨과 PDF·엑셀 보고서',
   '2.1.0':'갱신 진단, 사전 평가와 이동 검증, 프리셋 이력, 선택 병합, 숫자 대조, 회차별 내 번호와 위젯, 간편 모드 및 접근성',
@@ -65,6 +67,10 @@ const widgetContrast=()=> {
     </article>
     <article>
       <h2>사용 방식과 접근성</h2>
+      <button v-if="weeklyDamaged" class="secondary-button" @click="recoverWeekly">손상된 주간 기록 원본 보관 후 초기화</button>
+      <label class="flex min-h-11 justify-between items-center">주간 스마트 홈<input type="checkbox" :checked="weekly.smart" @change="update({smart:!weekly.smart})"/></label>
+      <label class="flex min-h-11 justify-between items-center">내 전략 성향 분석<input type="checkbox" :checked="weekly.analyze" @change="update({analyze:!weekly.analyze})"/></label>
+      <button class="secondary-button" v-if="weekly.pause" @click="update({pause:''})">쉬어가기 해제</button>
       <div class="grid grid-cols-2 gap-2"><button v-for="(name,i) in ['간편 모드','전문가 모드']" :key="name" class="selector-mode" :aria-pressed="simple===!i" :class="{'selector-mode-active':simple===!i}" @click="simple=!i">{{name}}</button></div>
       <p>{{simple?'홈에 핵심 정보만 표시하고 기본 무작위로 생성해요. 세부 분석은 전문가 모드에서 볼 수 있어요.':'모든 생성 조건과 전략 분석을 사용할 수 있어요.'}}</p>
       <label class="flex min-h-11 items-center justify-between">다음 실행 때 조건과 복권별 최근 번호 1건 복원<input type="checkbox" v-model="persistDrafts" class="size-5"/></label>
@@ -85,8 +91,8 @@ const widgetContrast=()=> {
     </article>
     <article>
       <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.3.0'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.3.0'?'· 현재 버전':''}}</summary>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.4.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.4.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>
@@ -98,6 +104,12 @@ const widgetContrast=()=> {
       </article>
       <article>
         <h2>추첨 알림</h2>
+        <label>결과 표시
+          <select class="w-full min-h-11 border rounded-xl dark:bg-slate-900" :value="status.conceal" @change="native?.conceal(Number(($event.target as HTMLSelectElement).value))">
+            <option v-for="(n,i) in ['기본 표시','당첨 여부만','결과 가리기','앱 이름만']" :key="n" :value="i">{{n}}</option>
+          </select>
+        </label>
+        <p>당첨 알림을 허용한 복권은 미확인 용지 수를 기기에 보관해요. 추첨·당첨 알림에서 1시간 또는 하루 뒤에 한 번 더 받을 수 있어요. 앱 잠금 시 상세 내용은 숨겨요.</p>
         <label v-for="(name,field) in ['로또 추첨 결과','연금복권 추첨 결과','로또 당첨','연금복권 당첨']" :key="field" class="flex min-h-12 items-center justify-between font-bold">
           {{ name }}<input type="checkbox" class="size-6 accent-emerald-700" :checked="!!(status.channels & (1<<field))" @change="toggle(field)" />
         </label>
@@ -144,7 +156,7 @@ const widgetContrast=()=> {
         <div v-for="w in status.widgets" :key="w.id" class="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
           위젯 #{{ w.id }}
           <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 내용 '+w.id" :value="w.mode||'draw'" @change="native?.widgetMode(w.id,($event.target as HTMLSelectElement).value)">
-            <option v-for="(label,k) in {draw:'당첨번호',next:'추첨 일정',status:'회차와 갱신 시각',mine:'내 복권 장수',wins:'내 당첨 장수',private:'정보 숨김'}" :key="k" :value="k">{{label}}</option>
+            <option v-for="(label,k) in {papers:'미확인 용지',draw:'당첨번호',next:'추첨 일정',status:'회차와 갱신 시각',mine:'내 복권 장수',wins:'내 당첨 장수',private:'정보 숨김'}" :key="k" :value="k">{{label}}</option>
           </select>
           <p class="w-full text-xs">내 복권·당첨 장수는 해당 당첨 알림이 켜지고 앱 잠금이 꺼져 있을 때만 표시해요. 아래는 기본 번호 배치 예시예요.</p>
           <select class="min-h-11 rounded-xl border px-2 dark:bg-slate-900" :aria-label="'위젯 배치 '+w.id" :value="w.layout||'both'" @change="native?.widgetLayout(w.id,($event.target as HTMLSelectElement).value)">

@@ -8,7 +8,8 @@ export const choices = [
   { id: 'manual', name: '직접 구매 · 미지정' }, { id: 'filtered', name: '조건 생성' },
   { id: 'spread', name: '분산 생성' }, ...STRATEGIES,
 ] as const
-export interface Purchase {
+import {paper,type Paper} from './week'
+export interface Purchase extends Paper {
   trace?:string
   id: string
   date: string
@@ -94,7 +95,7 @@ export function readBackup(json: string): Purchase[] {
     if (claimed!==undefined && typeof claimed!=='boolean') throw invalid
     if (claimBy!==undefined && (typeof claimBy!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(claimBy) ||
       !Number.isFinite(Date.parse(claimBy)) || new Date(claimBy).toISOString().slice(0,10)!==claimBy)) throw invalid
-    return { id, date, round, game, code, cost, strategy, ...(trace?{trace}:{}), ...(claimBy?{claimBy}:{}), ...(claimed?{claimed}:{} ) }
+    return { id, date, round, game, code, cost, strategy,...paper(item), ...(trace?{trace}:{}), ...(claimBy?{claimBy}:{}), ...(claimed?{claimed}:{} ) }
   })
 }
 
