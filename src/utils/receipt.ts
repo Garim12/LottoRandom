@@ -43,6 +43,12 @@ export function tokens(game:LotteryTab,line:string){
     return game==='lotto'?code.match(/../g)!:[...code]
   }catch{return []}
 }
+// 로또 번호에는 순서가 없으므로 공통 번호는 그대로 두고 서로 다른 번호끼리 짝짓는다.
+export function alignTokens(game:LotteryTab,current:string[],other:string[]){
+  if(game!=='lotto'||!other.length)return other
+  const remaining=other.filter(n=>!current.includes(n))
+  return current.map(n=>other.includes(n)?n:remaining.shift()??n)
+}
 type Reading = ReturnType<typeof receipt>
 export function combineReadings(first:Reading|null,second:Reading|null) {
   if (!first) return second
