@@ -3,7 +3,35 @@ function quickGenerate(){
  document.getElementById(tab.value+'-fast26')?.click()
 }
 import { defineAsyncComponent,computed, ref, onMounted, onUnmounted } from 'vue'
-import {jump} from './workspace'
+import {jump,activePlan} from './workspace'
+import {weekly,update as updatePlan} from './weekly'
+import {nextDraw} from './utils/results'
+import {label as gameLabel} from './utils/week'
+function prepare(game:LotteryTab,codes:string[]){
+  const round=nextDraw(game,Date.now()).round
+  const key=game+'-'+round
+  const before=weekly.value.plans[key]??[]
+  const remaining=before.slice()
+  const additions=codes.filter(code=>{
+    const index=remaining.indexOf(code)
+    if(index<0)return true
+    remaining.splice(index,1)
+    return false
+  })
+  if(before.length+additions.length>100){
+    toast.show('회차별 계획은 100게임까지 저장할 수 있어요. 기존 계획을 확인하세요.','error')
+    return
+  }
+  if(additions.length){
+    if(!confirm(gameLabel(game)+' '+round+'회 계획에 '+additions.length+'게임을 추가할까요? 기존 계획은 유지되며 실제 구매는 동행복권에서 진행해요.'))return
+    if(!updatePlan({plans:{...weekly.value.plans,[key]:[...additions,...before]}}))return
+  }
+  activePlan.game=game
+  activePlan.rounds[game]=round
+  jump.value='구매 계획'
+  page('book')
+  void nextTick(()=>document.getElementById('purchase-ready')?.focus())
+}
 import PickLab from './components/common/PickLab.vue'
 import WebUpdate from './components/common/WebUpdate.vue'
 import { native } from './sync'
@@ -227,10 +255,10 @@ function clearConfirmed() {
       </div>
       <div v-show="!comparing">
       <section v-show="tab === 'lotto'" id="lotto-panel" role="tabpanel" aria-label="로또 6/45 생성기">
-        <LottoGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="lottoRestore" :startup="lottoStartup" @copy="copy" @save="(numbers,source) => save({...createLottoEntry(numbers),...source})" @remember="(numbers, strategy, trace) => storage.remember({ ...createLottoEntry(numbers), strategy, trace })" @notify="(message: string, tone: 'error' | 'info') => toast.show(message, tone)" />
+        <LottoGenerator @prepare="prepare('lotto',$event)" :saved="[...storage.history.value,...storage.favorites.value]" :restore="lottoRestore" :startup="lottoStartup" @copy="copy" @save="(numbers,source) => save({...createLottoEntry(numbers),...source})" @remember="(numbers, strategy, trace) => storage.remember({ ...createLottoEntry(numbers), strategy, trace })" @notify="(message: string, tone: 'error' | 'info') => toast.show(message, tone)" />
       </section>
       <section v-show="tab === 'pension'" id="pension-panel" role="tabpanel" aria-label="연금복권 720+ 생성기">
-        <PensionGenerator :saved="[...storage.history.value,...storage.favorites.value]" :restore="pensionRestore" :startup="pensionStartup" @copy="copy" @save-single="(ticket,source) => save({...createPensionEntry(ticket),...source})" @save-set="(number,source) => save({...createPensionSetEntry(number),...source})" @save-spread="(tickets,source) => save({...createPensionSpreadEntry(tickets),...source})" @remember-single="(ticket, strategy, trace) => storage.remember({ ...createPensionEntry(ticket), strategy, trace })" @remember-set="(number, strategy, trace) => storage.remember({ ...createPensionSetEntry(number), strategy, trace })" @remember-spread="(tickets, strategy, trace) => storage.remember({ ...createPensionSpreadEntry(tickets), strategy, trace })" @notify="(message: string) => toast.show(message, 'error')" />
+        <PensionGenerator @prepare="prepare('pension',$event)" :saved="[...storage.history.value,...storage.favorites.value]" :restore="pensionRestore" :startup="pensionStartup" @copy="copy" @save-single="(ticket,source) => save({...createPensionEntry(ticket),...source})" @save-set="(number,source) => save({...createPensionSetEntry(number),...source})" @save-spread="(tickets,source) => save({...createPensionSpreadEntry(tickets),...source})" @remember-single="(ticket, strategy, trace) => storage.remember({ ...createPensionEntry(ticket), strategy, trace })" @remember-set="(number, strategy, trace) => storage.remember({ ...createPensionSetEntry(number), strategy, trace })" @remember-spread="(tickets, strategy, trace) => storage.remember({ ...createPensionSpreadEntry(tickets), strategy, trace })" @notify="(message: string) => toast.show(message, 'error')" />
       </section>
       <section class="mt-9 grid gap-3 sm:grid-cols-2" aria-label="내 번호 보관함">
         <button type="button" class="group flex items-center justify-between rounded-[22px] border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-800" @click="drawer = 'favorites'"><span class="flex items-center gap-3"><span class="grid size-11 place-items-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300"><Heart :size="20" aria-hidden="true" /></span><span><strong class="block text-sm font-extrabold text-slate-900 dark:text-white">저장한 번호</strong><small class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">마음에 드는 조합 {{ storage.favorites.value.length }}개</small></span></span><ArrowUpRight :size="18" class="text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" /></button>

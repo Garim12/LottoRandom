@@ -38,6 +38,7 @@ function blocked() {
   ]
 }
 const emit = defineEmits<{
+  prepare: [codes:string[]]
   copy: [text: string]
   save: [numbers: number[],source?:{strategy:Strategy,trace?:string}]
   remember: [numbers: number[], choice: Strategy,trace?:string]
@@ -229,6 +230,7 @@ function selectMode(value: typeof mode.value) {
         </div>
         <p v-if="showAnalysis" class="px-1 text-xs leading-5 text-slate-600 dark:text-slate-300">현재 번호의 구성을 계산합니다. 합계의 이론 평균은 138이며, 평균에 가깝다고 더 유리하지는 않습니다.<span v-if="games.length"> {{ games.length }}게임에서 서로 다른 번호 {{ new Set(games.flat()).size }}개를 사용했습니다.</span></p>
         <SelectionReasons :rows="reasons"/>
+        <button type="button" v-if="games.length" class="cta24" @click="emit('prepare',games.map(lottoCode))">로또 구매 준비 · {{ games.length }}게임</button>
         <Diversity v-if="games.length" game="lotto" :codes="games.map(lottoCode)"/>
         <div v-if="games.length" class="space-y-3" aria-live="polite">
           <LottoGame v-for="(numbers, index) in games" :key="`${index}-${numbers.join('-')}`" :numbers="numbers" :index="index" :analysis="showAnalysis" @regenerate="regenerate(index)" @copy="copyGame(index)" @save="emit('save', [...numbers],log[index])" />

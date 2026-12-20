@@ -224,13 +224,18 @@ public final class DeliveryChecks extends Instrumentation {
                 PendingIntent probe=PendingIntent.getBroadcast(c,request,new Intent(c,ProbeReceiver.class).putExtra("kind",kind),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 RefreshJob.notify(c,"probe"+kind,"test","check",probe);
-                boolean probeSent=false;
-                for(StatusBarNotification test:manager.getActiveNotifications())if(("probe"+kind).equals(test.getTag())){
-                    test.getNotification().contentIntent.send();
-                    probeSent=true;
+                // Publication and receiver delivery are separate asynchronous operations.
+                PendingIntent posted=null;
+                for(int retry=0;retry<60 && posted==null;retry++){
+                    for(StatusBarNotification test:manager.getActiveNotifications()){
+                        if(("probe"+kind).equals(test.getTag()))posted=test.getNotification().contentIntent;
+                    }
+                    if(posted==null)Thread.sleep(50);
                 }
-                for(int retry=0;retry<40&&!p.contains("probe26"+kind);retry++)Thread.sleep(50);
-                check(probeSent&&p.getLong("probe26"+kind,0)>0,"Test notification acknowledgement");
+                check(posted!=null,"Test notification publication "+kind);
+                posted.send();
+                for(int retry=0;retry<60&&!p.contains("probe26"+kind);retry++)Thread.sleep(50);
+                check(p.getLong("probe26"+kind,0)>0,"Test notification acknowledgement "+kind);
                 manager.cancel("probe"+kind,1);
             }
             result.putString("stream","PASS probe acknowledgements, paper status and privacy, channels, custom color, notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
