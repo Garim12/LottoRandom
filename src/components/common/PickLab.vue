@@ -28,13 +28,13 @@ function digest(){
 watch([a,b,draws,end],()=>{data.value=undefined;error.value=''},{flush:'sync'})
 function store(){
  if(!data.value)return
- const note={game:props.game,round:period.value,seed:period.value*100,when:dayKST(),version:'2.5.0',digest:digest(),a:{...a.value},b:{...b.value},scores:data.value.map(r=>r.mean)}
+ const note={game:props.game,round:period.value,seed:period.value*100,when:dayKST(),version:'2.6.0',digest:digest(),a:{...a.value},b:{...b.value},scores:data.value.map(r=>r.mean)}
  if(patch({experiments:[note,...saved.value.experiments].slice(0,30)}))error.value='실험을 저장했어요. 최신 30건을 보관해요.'
 }
 function replay(note:Experiment){
  if(note.round<100||note.round>draws.value.length){error.value='해당 회차가 없어요.';return}
  end.value=note.round;a.value={...note.a};b.value={...note.b}
- if(note.version!=='2.5.0'||note.digest!==digest()||note.seed!==period.value*100){error.value='실험 버전이나 이력이 달라졌어요.';return}
+ if(!['2.5.0','2.6.0'].includes(note.version)||note.digest!==digest()||note.seed!==period.value*100){error.value='실험 버전이나 이력이 달라졌어요.';return}
  run()
  if(data.value)error.value=data.value.every((d,i)=>d.mean===note.scores[i])?'저장한 평균값과 일치해요.':'평균값이 달라요.'
 }
@@ -74,6 +74,10 @@ const profile=computed(()=>{
   <p>학습 50%는 후보 점수에 주는 비중이에요. 고정·제외 조건은 적용하지 않아요. 평균은 {{game==='lotto'?'고유 번호':'서로 다른 위치와 숫자 쌍'}} 수이며 당첨 확률과 무관해요.</p>
   <button v-if="end" class="secondary-button" @click="end=0">최신 회차로</button>
   <button class="cta24" @click="run">50묶음 비교하기</button>
+  <details v-if="data"><summary>난수 민감도 · 10세트 비교</summary>
+    <p>같은 조건에서 5묶음씩 평균을 내요. 고유 숫자 수가 A보다 B에서 더 많았던 세트는 {{data[1]!.runs.filter((v,i)=>v>data![0]!.runs[i]!).length}}개예요. 당첨 성적과는 무관해요.</p>
+    <div v-for="(v,i) in data[0]!.runs" :key="i" class="pair25"><label>A {{v}}<progress max="30" :value="v"/></label><label>B {{data[1]!.runs[i]}}<progress max="30" :value="data[1]!.runs[i]"/></label></div>
+  </details>
   <button class="secondary-button" v-if="data" @click="store">실험 노트에 저장</button>
   <details><summary>AI 실험 노트 · {{notes.length}}건</summary>
     <button class="row25" v-for="(n,i) in notes" :key="i" @click="replay(n)">{{n.when}} · {{n.round}}회 · {{n.scores.join(' / ')}} · 재현</button>

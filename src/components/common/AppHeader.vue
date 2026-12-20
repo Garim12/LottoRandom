@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { Heart, History } from 'lucide-vue-next'
+import {ref} from 'vue'
+import {EyeOff} from 'lucide-vue-next'
+const shield=ref<HTMLDialogElement>()
 import ThemeToggle from './ThemeToggle.vue'
 import { SITE } from '../../config'
 
@@ -25,7 +28,9 @@ defineEmits<{ toggleTheme: []; openFavorites: []; openHistory: [] }>()
         <History :size="19" aria-hidden="true" />
         <span v-if="historyCount" class="count-dot">{{ historyCount > 99 ? '99+' : historyCount }}</span>
       </button>
+      <button class="icon-button" aria-label="화면 가리기" @click="shield?.showModal()"><EyeOff :size="18"/></button>
       <ThemeToggle :dark="dark" @toggle="$emit('toggleTheme')" />
     </nav>
   </header>
+  <dialog ref="shield" class="shield26" aria-label="화면 보호"><button class="secondary-button" @click="shield?.close()">화면 다시 보기</button></dialog>
 </template>

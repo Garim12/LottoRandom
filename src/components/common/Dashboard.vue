@@ -35,6 +35,23 @@ const draws = computed(() => (['lotto', 'pension'] as const).map(game => ({
 })))
 const next = computed(() => [...draws.value].sort((a,b) => a.next.time - b.next.time)[0]!)
 const today = computed(() => dayKST(now.value))
+import {assessDraw,type Purchase} from '../../utils/ledger'
+function impact(p:Purchase,raw:string){
+  try{
+    const r=assessDraw(p,JSON.parse(raw))
+    return (r.rank===null?'미정':r.rank===8?'보너스':r.rank?r.rank+'등':'미당첨')+' '+(r.prize===null?'금액 미정':money(r.prize))
+  }catch{return '비교 불가'}
+}
+function calendarText(d:number){
+  const date=day(d),eventsOnDay=events.value.map.get(date)
+  const weekday=new Date(date).getUTCDay()
+  return date+(weekday===4?' 연금 추첨':weekday===6?' 로또 추첨':'')+' 구매 '+(eventsOnDay?.bought.length??0)+'게임 당첨 '+(eventsOnDay?.won.length??0)+'게임 수령 '+(paid.value.get(date)??0)+'건'
+}
+const paid=computed(()=>{
+ const days=new Map<string,number>()
+ for(const p of results.value)for(const m of p.payments??[])days.set(m.day,(days.get(m.day)??0)+1)
+ return days
+})
 import {totals} from '../../utils/ledger'
 const filter=useLocalStorage<'all'|'lotto'|'pension'>('lotto-random:home-filter','all',v=>v==='lotto'||v==='pension'?v:'all')
 const pendingCount=computed(()=>results.value.filter(p=>p.rank===null).length)
@@ -93,6 +110,7 @@ const details = computed(() => events.value.map.get(selected.value))
       <div v-for="r in corrections" :key="r.at+'-'+r.game+'-'+r.round" class="break-all py-2 text-sm">
         <b>{{r.game==='lotto'?'로또':'연금'}} {{r.round}}회 · {{new Date(r.at).toLocaleString()}}</b>
         <p>관련 {{results.filter(p=>p.game===r.game&&p.round===r.round).length}}게임</p>
+        <p v-for="p in results.filter(p=>p.game===r.game&&p.round===r.round)" :key="p.id">{{formatCode(p.game,p.code)}} · {{impact(p,r.before)}} → {{impact(p,r.after)}} · 수령 {{money(p.payments?.reduce((s,m)=>s+m.amount,0)??0)}} 유지</p>
         <p>변경 전 {{r.before}}</p><p>현재 {{r.after}}</p>
       </div>
     </details>
@@ -100,7 +118,7 @@ const details = computed(() => events.value.map.get(selected.value))
     <div class="quick25" v-if="weekly.smart">
       <button @click="$emit('scan')"><ScanLine/>용지 등록</button>
       <button @click="jump='구매 계획';$emit('book')"><NotebookPen/>구매 계획</button>
-      <button @click="jump='입금 내역';$emit('book')"><Wallet/>입금 기록</button>
+      <button @click="jump='당첨금 수령';$emit('book')"><Wallet/>당첨금 수령</button>
       <button @click="$emit('favorites')"><Bookmark/>보관함</button>
     </div>
     </SmartWeek>
@@ -183,7 +201,7 @@ const details = computed(() => events.value.map.get(selected.value))
       </template>
       <div class="mt-4 grid grid-cols-7 border-t border-slate-200 pt-3 text-center text-sm dark:border-slate-700">
         <small v-for="d in '일월화수목금토'" :key="d" class="pb-2">{{ d }}</small>
-        <button v-for="d in days" :key="d" class="grid min-h-11 place-content-center rounded-xl font-semibold" :style="d===1 ? {gridColumnStart:first.getUTCDay()+1} : {}"
+        <button v-for="d in days" :key="d" :aria-label="calendarText(d)" class="grid min-h-11 place-content-center rounded-xl font-semibold" :style="d===1 ? {gridColumnStart:first.getUTCDay()+1} : {}"
           :class="selected === day(d) ? 'bg-emerald-900 text-white' : today === day(d) ? 'ring-1 ring-emerald-500' : ''" :aria-pressed="selected === day(d)" @click="selected=day(d)">
           {{ d }}<span class="flex h-2 justify-center gap-1"><i v-if="events.map.get(day(d))?.bought.length" aria-label="구매" class="dot bg-emerald-400"></i><i v-if="events.map.get(day(d))?.won.length" aria-label="당첨" class="dot bg-amber-400"></i></span>
         </button>

@@ -212,6 +212,8 @@ public final class MainActivity extends Activity {
             try {
                 return new JSONObject().put("draw",p.getBoolean("draw",false)).put("wins",p.getBoolean("wins",false))
                     .put("repeatlotto",p.getLong("repeatDue-lotto",0)).put("repeatpension",p.getLong("repeatDue-pension",0))
+                    .put("probeDraw",p.getLong("probe26draw",0)).put("probeWin",p.getLong("probe26win",0))
+                    .put("privacy",p.getBoolean("privacy26",false))
                     .put("conceal",p.getInt("conceal",0)).put("channels",RefreshJob.channels(p)).put("locked",appLock.enabled()).put("time",p.getString("time",""))
                     .put("style",p.getString("style","green")).put("widgets",DrawWidget.styles(MainActivity.this))
                     .put("granted",RefreshJob.permitted(MainActivity.this)).put("version",updater.version())
@@ -328,6 +330,21 @@ public final class MainActivity extends Activity {
                     catch (android.content.ActivityNotFoundException e){notifyUser("공유할 앱을 찾을 수 없어요.");}
                 });
             } catch(Exception e){runOnUiThread(()->notifyUser("이미지 저장에 실패했어요."));}
+        }
+        @JavascriptInterface public void privacy(boolean on) {
+            RefreshJob.prefs(MainActivity.this).edit().putBoolean("privacy26",on).apply();
+            runOnUiThread(() -> appLock.render());
+        }
+        @JavascriptInterface public void probe(String kind) {
+            if (!("draw".equals(kind) || "win".equals(kind))) return;
+            runOnUiThread(() -> {
+                Context c=MainActivity.this;
+                if (!RefreshJob.permitted(c)) { notifyUser("기기 알림 권한을 확인하세요.");return; }
+                PendingIntent link=PendingIntent.getBroadcast(c,"draw".equals(kind)?7626:7627,
+                    new Intent(c,ProbeReceiver.class).putExtra("kind",kind),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                RefreshJob.notify(c,"probe"+kind,"행운번호 · "+("draw".equals(kind)?"추첨":"당첨")+" 시험","이 알림을 누르면 확인 시각을 기록해요.",link);
+            });
         }
         @JavascriptInterface public void preview() {
             runOnUiThread(() -> {

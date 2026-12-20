@@ -5,10 +5,9 @@ import {KEY} from '../../composables/useLotteryStorage'
 import {difference,counts} from '../../utils/workspace'
 import {consent,exclusive,transaction,totalsText} from '../../transfer'
 import {hasDraft} from '../../workspace'
-import {weeklyDamaged} from '../../weekly'
 import {checkpoint,disable} from '../../recovery'
 import {openBook,parseBook,joinBackup} from '../../utils/vault'
-import {settingsSnapshot,restoreSettings} from '../../utils/portable'
+import {settingsSnapshot,restoreSettings,readableSettings} from '../../utils/portable'
 import {conflicts,mergeRows,mergePresets,mergeSaved,type Resolve} from '../../utils/merge'
 import {formatCode,type Purchase} from '../../utils/ledger'
 const props=defineProps<{password:string,disabled:boolean}>()
@@ -16,7 +15,7 @@ const busy=defineModel<boolean>('busy',{required:true})
 const source=shallowRef<Awaited<ReturnType<typeof openBook>>>()
 const message=ref(''),choices=ref(new Map<string,Resolve>())
 const legacy=ref(false),confirmation=ref('')
-const options={rows:'구매 기록',budgets:'월 예산 · 겹치는 달은 현재 값 유지',favorites:'즐겨찾기 · 동일 번호의 태그 병합과 보호 유지',history:'생성 이력 · 합친 뒤 최신 30개',presets:'프리셋 · 같은 이름은 현재 값 유지',settings:'목록·실험 노트·주간 한도·계획·컬렉션·화면·판매점·자동 가중치·예산 알림 설정 덮어쓰기'}
+const options={desk26:'예치금·월 마감·개인 실험 전체 교체',rows:'구매 기록',budgets:'월 예산 · 겹치는 달은 현재 값 유지',favorites:'즐겨찾기 · 동일 번호의 태그 병합과 보호 유지',history:'생성 이력 · 합친 뒤 최신 30개',presets:'프리셋 · 같은 이름은 현재 값 유지',settings:'목록·실험 노트·주간 한도·계획·컬렉션·화면·판매점·자동 가중치·예산 알림 설정 덮어쓰기'}
 const selected=ref<string[]>(['rows'])
 const skippedTags=computed(()=>{
  const skipped:string[]=[]
@@ -104,14 +103,21 @@ async function runMerge(){
       if(has('history'))store.history=mergeSaved(store.history,extra.history,true)
       for(const k of Object.keys(prior)){
         if(data.missingSettings?.includes(k))continue
-        if(k.startsWith('presets:')){
+        if(k==='desk26'){
+          if(has(k)&&extra.settings[k]!=null){
+            if(readableSettings(prior).desk26!==prior.desk26){
+              message.value='설정에서 손상된 예치금 원본을 먼저 보관하세요.'
+              return
+            }
+            next[k]=extra.settings[k]
+          }
+        }else if(k.startsWith('presets:')){
           if(has('presets'))next[k]=mergePresets(prior[k]!,extra.settings[k]!)
         }else if(has('settings')&&(!['weekly','personal25'].includes(k)||extra.settings[k]!=null))next[k]=extra.settings[k]!
       }
     }
     failure='복구본 저장에 실패했어요. 저장 공간과 현재 기록을 확인하세요.'
-    if(weeklyDamaged.value&&next.weekly===prior.weekly)next.weekly=null
-    const summary=totalsText(purchases,next,store)
+    const summary=totalsText(purchases,readableSettings(next),store)
     if(!confirm('적용 전 대조표 · '+summary+' · 기기별 설정은 유지해요. 선택한 항목을 적용할까요?'))return
     const state=consent()
     if(!state)return
@@ -151,12 +157,12 @@ async function runMerge(){
       </label>
       <p v-if="source.skippedSettings">읽을 수 없는 설정과 생성 이력은 제외했어요.</p>
       <template v-for="(name,k) in options" :key="k">
-        <label v-if="k==='rows'||k==='budgets'||(k==='favorites'?source.favorites:source.extras)" class="flex min-h-11 items-center gap-2">
+        <label v-if="k==='desk26'?source.extras?.settings.desk26!=null:k==='rows'||k==='budgets'||(k==='favorites'?source.favorites:source.extras)" class="flex min-h-11 items-center gap-2">
           <input v-model="selected" type="checkbox" class="size-5 shrink-0" :value="k">{{name}}
         </label>
       </template>
       <template v-if="selected.includes('rows')&&duplicates.length">
-        <p>현재 → 백업 차이를 확인하고 각 건의 처리 방법을 선택하세요.</p>
+        <p>같은 회차·번호도 서로 다른 용지일 수 있어요. 연금은 세트와 개별 조가 겹치는지도 살펴보세요. 현재 → 백업 차이를 확인하고 각 건의 처리 방법을 선택하세요.</p>
         <div v-if="unresolved" class="flex flex-wrap gap-1">
           <button type="button" class="secondary-button" @click="bulk('local')">미선택 모두 현재 유지</button>
           <button type="button" class="secondary-button" @click="bulk('incoming')">미선택 모두 백업 적용</button>

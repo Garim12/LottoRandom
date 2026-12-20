@@ -1,4 +1,7 @@
 <script setup lang="ts">
+function quickGenerate(){
+ document.getElementById(tab.value+'-fast26')?.click()
+}
 import { defineAsyncComponent,computed, ref, onMounted, onUnmounted } from 'vue'
 import {jump} from './workspace'
 import PickLab from './components/common/PickLab.vue'
@@ -208,6 +211,7 @@ function clearConfirmed() {
         <p class="hidden max-w-[18rem] text-right text-xs leading-5 text-slate-500 dark:text-slate-400 sm:block">조건을 골라 나만의 조합을 만들고,<br />마음에 드는 번호를 보관하세요.</p>
       </div>
       <LotteryTabs :report="comparing" v-model="tab" class="mb-6 max-w-lg" />
+      <button v-if="!comparing" class="cta24 mb-4 w-full" @click="quickGenerate">현재 설정으로 {{tab==='lotto'?'로또':'연금복권'}} 바로 생성</button>
       <DrawSummary v-if="!comparing" :game="tab" @compare="page('report')" @saved="drawer = 'favorites'" />
       <div v-if="comparing" :id="tab+'-analysis'" role="tabpanel" :aria-label="tab==='lotto'?'로또 분석':'연금복권 분석'">
       <div v-if="!simple" class="grid grid-cols-4 mb-4 gap-1" role="group" aria-label="분석 보기">

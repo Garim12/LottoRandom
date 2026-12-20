@@ -120,3 +120,27 @@ html.contrast.dark :is(.dark\:text-slate-400,.dark\:text-slate-300) { color:#fff
 .dark .row25 b{color:#8df5c8}
 .large :is(.weekly,.tabs25 button,.filters25 button,.quick25 button){font-size:16px;overflow-wrap:anywhere;word-break:normal}
 @media(max-width:380px){.tabs25 button,.filters25 button{font-size:12px}.art25~h2{font-size:20px}}
+
+/* v2.6 · shared tools */
+.fast26{display:flex;align-items:center;justify-content:center;gap:.6rem;width:100%;min-height:48px;background:#fff;color:#12423d;font-weight:800;border-radius:15px;margin-top:16px}
+.fast26:hover{background:#e2fff4}
+.desk26{font-size:.9rem;line-height:1.65;overflow-wrap:anywhere;min-width:0}
+.desk26 :is(input:not([type=checkbox]),textarea,select){display:block;min-height:44px;border-radius:12px;border:1px solid #70948f;background:transparent;padding:9px;width:100%;min-width:0;max-width:100%;font-size:16px}
+.desk26 :is(p,article,div,button,details,form){margin-block:6px}
+.desk26 label{display:block;min-height:44px}
+.desk26 a:not(.cta24){display:flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+.line26{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #809d9955;padding-block:4px;gap:4px}
+.line26 label{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.line26 input{width:19px;height:19px;accent-color:#047857}
+.line26 b{color:#9d4304}
+.dark .line26 b{color:#facc79}
+.desk26 .cta24{display:flex;align-items:center;justify-content:center;gap:6px}
+.desk26 :is(input[type=date],input[type=month]){min-width:0;appearance:none}
+.desk26 .cta24:disabled{opacity:.62}
+.shield26{margin:auto;border-radius:18px}
+.shield26::backdrop{background:#101f27}
+.count-dot{right:0;top:0}
+.weekly progress{max-width:100%}
+#results26{scroll-margin-block:100px}
+.tabs25 button{overflow-wrap:anywhere}
+@media(max-width:380px){header.mx-auto{padding-inline:10px;gap:4px}header.mx-auto nav{gap:0}header.mx-auto .icon-button{width:40px}}

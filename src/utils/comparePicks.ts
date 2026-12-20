@@ -40,6 +40,7 @@ export function comparePicks(past:LottoDraw[]|PensionDraw[],a:StrategyWeights,b:
       }
     }
     const mean=(v:number[])=>Number((v.reduce((s,n)=>s+n,0)/50).toFixed(2))
-    return {mean:mean(sizes),min:Math.min(...sizes),max:Math.max(...sizes),groups:mean(groups),first}
+    const runs=Array.from({length:10},(_,j)=>sizes.slice(j*5,j*5+5).reduce((s,n)=>s+n,0)/5)
+    return {runs,mean:mean(sizes),min:Math.min(...sizes),max:Math.max(...sizes),groups:mean(groups),first}
   })
 }

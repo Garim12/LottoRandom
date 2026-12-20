@@ -32,7 +32,9 @@ function mirror() {
   native?.claimRows(claimData())
   native?.tickets(ticketData())
 }
+export const changes=ref<{before?:Purchase,after?:Purchase}[]>([])
 function reload() {
+  changes.value=[]
   try {
     original = localStorage.getItem(key)
     book.value = original === null ? empty() : parseBook(original)
@@ -64,6 +66,18 @@ export function commit(purchases: Purchase[], amounts = budgets.value, restore =
     }
     localStorage.setItem(key, text)
   } catch { throw Error('다른 창에서 기록이 바뀌었거나 저장 공간이 부족해요. 새로고침 후 확인해 주세요.') }
+  if(restore)changes.value=[]
+  else {
+    const oldRows=new Map(entries.value.map(p=>[p.id,p]))
+    const newRows=new Map(next.purchases.map(p=>[p.id,p]))
+    const edits=[]
+    for(const id of new Set([...oldRows.keys(),...newRows.keys()])){
+      const before=oldRows.get(id),after=newRows.get(id)
+      if(JSON.stringify(before)!==JSON.stringify(after))edits.push({before,after})
+      if(edits.length===50)break
+    }
+    changes.value=[...edits,...changes.value].slice(0,50)
+  }
   original = text
   book.value = next
   damaged.value = false

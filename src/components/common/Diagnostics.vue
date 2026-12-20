@@ -18,6 +18,19 @@ onUnmounted(()=>window.clearInterval(tick))
 const events=['online','offline','lucky-sync','lucky-status']
 events.forEach(e=>window.addEventListener(e,load))
 onUnmounted(()=>events.forEach(e=>window.removeEventListener(e,load)))
+const includeChannels=ref(false)
+function diagnostic(){
+  load()
+  const text=JSON.stringify({version:'2.6.0',platform:native?'android':'web',online:online.value,
+    rounds:[histories.lotto.draws.length,histories.pension.draws.length],
+    state:damaged.value?'BOOK_UNREADABLE':!online.value?'OFFLINE':(['lotto','pension'] as const).some(g=>histories[g].draws.length+1<nextDraw(g,now.value).round)?'WAIT_DRAW':'OK',
+    ...(native&&includeChannels.value?{channels:(info.value.channels??0)&15,granted:!!info.value.granted}:{})},null,2)
+  if(native){native.exportJson(text);return}
+  const url=URL.createObjectURL(new Blob([text],{type:'application/json'}))
+  const link=document.createElement('a')
+  link.href=url;link.download='LottoRandom-diagnostics.json';link.click()
+  window.setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
 const busy=ref(false)
 async function check(){
   busy.value=true
@@ -44,6 +57,9 @@ async function check(){
     </template>
     <p v-else>웹은 화면이 열려 있을 때 확인해요. 백그라운드 알림과 위젯은 Android 앱에서 사용할 수 있어요.</p>
     <button class="secondary-button" :disabled="busy" @click="check">{{busy?'확인 중…':'지금 이력 확인'}}</button>
+    <p>진단 파일에 버전·환경·연결 상태·회차·오류 코드만 담아요. 번호와 장부는 제외해요.</p>
+    <label v-if="native"><input type="checkbox" v-model="includeChannels"/> 알림 권한과 채널 상태도 포함</label>
+    <button class="secondary-button" @click="diagnostic">진단 파일 저장</button>
     <details><summary>최근 처리 기록</summary>
       <p v-for="(e,i) in (native?info.events:webLog.events)" :key="i">{{e}}</p>
       <a href="https://github.com/Garim12/LottoRandom/actions" class="underline" target="_blank" rel="noopener">예약 실행과 점검 보류 확인 ↗</a>

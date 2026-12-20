@@ -34,10 +34,11 @@ export function overlap(game:LotteryTab,codes:string[]){
   return peak*(6*rows.length**2+1)+total
 }
 
-export function diverse<T>(make:()=>T[],encode:(v:T)=>string,game:LotteryTab,enabled:boolean){
+export function diverse<T>(make:()=>T[],encode:(v:T)=>string,game:LotteryTab,enabled:boolean,compare?:(before:T[],after:T[])=>void){
   const start=performance.now()
   let best=make()
-  if(!enabled)return best
+  const first=best
+  if(!enabled){compare?.(first,best);return best}
   let score=overlap(game,best.map(encode))
   for(let i=1;i<6 && score && performance.now()-start<120;i++){
     let candidate:T[]
@@ -45,5 +46,6 @@ export function diverse<T>(make:()=>T[],encode:(v:T)=>string,game:LotteryTab,ena
     const next=overlap(game,candidate.map(encode))
     if(next<score){best=candidate;score=next}
   }
+  compare?.(first,best)
   return best
 }
