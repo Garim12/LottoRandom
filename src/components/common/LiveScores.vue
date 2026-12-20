@@ -19,6 +19,7 @@ const rows=computed(()=>grade(finished.value,draws.value))
 <template>
   <details class="lab mb-4">
     <summary>추첨 전 등록한 전략 성적</summary>
+    <p v-if="finished.length<10" role="status">채점 {{finished.length}}회 · 전략당 {{finished.length*5}}장 · 표본이 적어 순위 해석에 주의하세요.</p>
     <p>예약 갱신 때 다음 추첨 전에 등록한 시험 번호만 채점해요. 전략당 5장씩이며 구매 장부에는 들어가지 않아요.</p>
     <p v-if="!list.length">첫 사전 등록을 기다리고 있어요. 발표가 끝난 회차는 소급 등록하지 않아요.</p>
     <template v-else>

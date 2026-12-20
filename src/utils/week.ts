@@ -12,9 +12,13 @@ export const weekOf=(rows:Purchase[],start:string,game?:LotteryTab)=>{
   return rows.filter(p=>p.date>=start&&p.date<end&&(!game||p.game===game)).reduce((s,p)=>s+p.cost,0)
 }
 export type Payment={day:string,amount:number}
-export type Paper={origin?:string,schedule?:Payment[],slip?:string,place?:string,note?:string,shop?:string,moves?:string[],seen?:string,payments?:Payment[],expected?:number,periods?:number}
+export type Paper={online?:boolean,origin?:string,schedule?:Payment[],slip?:string,place?:string,note?:string,shop?:string,moves?:string[],seen?:string,payments?:Payment[],expected?:number,periods?:number}
 export function paper(p:Paper):Paper{
   const out:Paper={}
+  if(p.online!==undefined){
+    if(typeof p.online!=='boolean')throw Error('구매 경로 오류')
+    out.online=p.online
+  }
   for(const k of ['origin','slip','place','note','shop','seen'] as const){
     const value=p[k]
     if(value===undefined)continue

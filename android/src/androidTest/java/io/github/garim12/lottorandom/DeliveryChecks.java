@@ -150,6 +150,7 @@ public final class DeliveryChecks extends Instrumentation {
                 android.widget.RemoteViews widget=DrawWidget.views(c,widgetData,"night",size,42);
                 runOnMainSync(()->{
                     android.view.View root=widget.apply(c,new android.widget.FrameLayout(c));
+                    check(((android.widget.TextView)root.findViewById(R.id.lotto)).getGravity()==android.view.Gravity.CENTER,"Centered widget");
                     check(root.findViewById(R.id.pick_lotto)!=null && root.findViewById(R.id.pick_pension)!=null,"Missing widget control");
                     check(root.findViewById(R.id.pension_row).getVisibility()==android.view.View.GONE &&
                         root.findViewById(R.id.lotto_row).getVisibility()==android.view.View.VISIBLE,"Widget layout");
@@ -207,7 +208,8 @@ public final class DeliveryChecks extends Instrumentation {
                 android.view.View root=masked.apply(c,new android.widget.FrameLayout(c));
                 android.widget.TextView label=root.findViewById(R.id.lotto);
                 check(label.getText().toString().endsWith("정보 숨김"),"Privacy mode");
-                check(root.findViewById(R.id.pick_lotto).getVisibility()==android.view.View.GONE,"Privacy controls");
+                check(((android.widget.TextView)root.findViewById(R.id.lotto)).getGravity()==android.view.Gravity.CENTER,"Centered widget");
+                    check(root.findViewById(R.id.pick_lotto).getVisibility()==android.view.View.GONE,"Privacy controls");
             });
             check(DrawWidget.detail(p,"mine","lotto",widgetData.rows("lotto")).contains("설정"),"Missing opt-in");
             p.edit().remove("layout-42").remove("mode-42").apply();
@@ -217,7 +219,21 @@ public final class DeliveryChecks extends Instrumentation {
                 android.widget.TextView label=root.findViewById(R.id.lotto);
                 check(label.getCurrentTextColor()==0xffffffff,"Custom contrast");
             });
-            result.putString("stream","PASS paper status and privacy, channels, custom color, notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
+            for(String kind:new String[]{"draw","win"}) {
+                int request="draw".equals(kind)?7626:7627;
+                PendingIntent probe=PendingIntent.getBroadcast(c,request,new Intent(c,ProbeReceiver.class).putExtra("kind",kind),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                RefreshJob.notify(c,"probe"+kind,"test","check",probe);
+                boolean probeSent=false;
+                for(StatusBarNotification test:manager.getActiveNotifications())if(("probe"+kind).equals(test.getTag())){
+                    test.getNotification().contentIntent.send();
+                    probeSent=true;
+                }
+                for(int retry=0;retry<40&&!p.contains("probe26"+kind);retry++)Thread.sleep(50);
+                check(probeSent&&p.getLong("probe26"+kind,0)>0,"Test notification acknowledgement");
+                manager.cancel("probe"+kind,1);
+            }
+            result.putString("stream","PASS probe acknowledgements, paper status and privacy, channels, custom color, notification archive, widget storage, budget thresholds, image URI, widget combinations, widget scales, claim delivery and withdrawal, opt-in release alerts, duplicate suppression, disable, deferred, cached offline delivery, paused ledger, resume, no duplicate\n");
             finish(Activity.RESULT_OK,result);
         } catch (Exception e) {
             result.putString("stream","FAIL " + e);

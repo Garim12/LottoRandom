@@ -55,7 +55,7 @@ await click('홈')
 await click('내 복권')
 await page.locator('summary').filter({hasText:/입금 0원/}).last().click()
 if(await fields.nth(1).inputValue()!=='987')throw Error('입금 초안 유실')
-for(const name of ['백업','결산','입금 내역','구매 계획']){
+for(const name of ['백업','결산','당첨금 수령','구매 계획']){
  await click(name)
  if(await page.locator('form.book-card').count())throw Error(name+'에서 구매 등록 양식 노출')
 }

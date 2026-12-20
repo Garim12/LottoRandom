@@ -149,7 +149,7 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
         <p class="mt-1 mb-2 text-xs leading-5 text-slate-500 dark:text-slate-300">{{ game === 'lotto' ? '본번호 6개 중 맞힌 비율' : '조를 뺀 6자리 중 같은 위치의 숫자가 맞은 비율' }} · 전략을 눌러 상세 결과를 보세요.</p>
         <button v-for="(row, i) in rows" :key="row.id" class="grid min-h-11 w-full grid-cols-[minmax(6rem,1.2fr)_1fr_3.5rem] items-center gap-2 rounded-lg px-2 text-left text-xs sm:text-sm"
           :class="index === i ? 'bg-emerald-50 font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100' : 'hover:bg-slate-100 dark:hover:bg-slate-700'" :aria-pressed="index === i" @click="index = i">
-          <span>{{ row.name }}</span>
+          <span>{{ row.name }}<small class="block">{{report.rounds}}회 · 무작위 대비 {{signed(row.mean-base.mean)}}</small></span>
           <span class="relative h-2 rounded-full bg-slate-100 dark:bg-slate-600">
             <span class="block h-full rounded-full" :class="!i ? 'bg-slate-400' : index === i ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-teal-400 dark:bg-teal-600'" :style="{ width: row.mean / 6 * 100 / scale * 100 + '%' }"></span>
             <span class="absolute -top-1 h-4 border-l border-slate-700 dark:border-white" :style="{ left: base.mean / 6 * 100 / scale * 100 + '%' }"></span>

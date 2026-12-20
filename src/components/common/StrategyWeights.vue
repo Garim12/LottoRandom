@@ -68,6 +68,7 @@ const groupSummary = computed(() => {
         </span>
       </div>
       <p v-if="total > 0" class="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-300">{{ summary }}</p>
+      <p v-if="total" class="mt-2 text-sm font-semibold">총 {{total}}칸 중 가장 많이 참고하는 기준은 {{rows.filter(r=>r.share===Math.max(...rows.map(v=>v.share))).map(r=>r.label).join(' · ')}}예요. 각 막대는 최대 10칸이고 비율은 전체 합계로 계산해요. {{pension?'조를 고를 때는 수열을 제외해요.':''}}</p>
       <p v-else class="mt-2 text-xs font-semibold leading-5 text-rose-700 dark:text-rose-300" role="alert">모든 기준이 꺼져 있어요. 슬라이더를 하나 이상 올려 주세요.</p>
     </div>
 
@@ -82,7 +83,7 @@ const groupSummary = computed(() => {
         <p :id="`${id}-${row.key}-help`" class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{{ row.key === 'fibonacci' ? (pension ? '1·2·3·5·8을 더 고르는 취향 설정이에요.' : '1·2·3·5·8·13·21·34를 더 고르는 취향 설정이에요.') : row.help }}</p>
         <div class="flex min-h-11 items-center gap-3">
           <input :id="`${id}-${row.key}`" v-model.number="weights[row.key]" @input="automatic = false" class="weight-slider min-w-0 flex-1" type="range" min="0" max="10" step="0.5" :aria-describedby="`${id}-${row.key}-help ${id}-guide`" :aria-valuetext="`조절값 ${weights[row.key]}, 반영 비율 ${percent(row.share)}`" :style="{ '--fill': `${weights[row.key] * 10}%` }" />
-          <span class="w-12 shrink-0 text-right text-xs tabular-nums text-slate-500 dark:text-slate-400" aria-hidden="true">{{ weights[row.key] }} / 10</span>
+          <span class="w-12 shrink-0 text-right text-xs tabular-nums text-slate-500 dark:text-slate-400" aria-hidden="true">{{ weights[row.key] }}칸</span>
         </div>
       </div>
     </div>

@@ -2,6 +2,8 @@ import {validTrials} from './utils/trial'
 import { keepDiagnostics, trials, histories, reports, syncStatus, validateSnapshot } from './utils/histories'
 
 interface Android {
+  probe(kind:string):void
+  privacy(on:boolean):void
   pendingPapers(data:string):void
   reschedule(game:string,delay:number):boolean
   conceal(mode:number):void

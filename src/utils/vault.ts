@@ -65,14 +65,19 @@ export async function seal(text: string, pass: string) {
   const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await derive(pass, salt), compressed?await transform(raw,true):raw)
   return JSON.stringify({ version: compressed?3:2, salt: encode(salt), iv: encode(iv), body: encode(new Uint8Array(body)) })
 }
+export async function unseal(text:string,pass:string){
+  const obj=JSON.parse(text)
+  if(![2,3].includes(obj.version))throw Error()
+  const salt=decode(obj.salt),iv=decode(obj.iv)
+  if(salt.length!==16||iv.length!==12)throw Error()
+  const body=await crypto.subtle.decrypt({name:'AES-GCM',iv},await derive(pass,salt),decode(obj.body))
+  return new TextDecoder().decode(obj.version===3?await transform(new Uint8Array(body),false):body)
+}
 export async function openBook(text: string, pass: string):Promise<Book & {favorites?:StoredLottery[],extras?:Extras,missingSettings?:string[],skippedSettings?:boolean}> {
   const obj = JSON.parse(text)
   if (obj.version === 1) return parseBook(text)
   if ((obj.version !== 2 && obj.version !== 3) || ![obj.salt, obj.iv, obj.body].every(v => typeof v === 'string')) throw Error()
-  const salt = decode(obj.salt), iv = decode(obj.iv)
-  if (salt.length !== 16 || iv.length !== 12) throw Error()
-  const body = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await derive(pass, salt), decode(obj.body))
-  const decoded=new TextDecoder().decode(obj.version===3?await transform(new Uint8Array(body),false):body)
+  const decoded=await unseal(text,pass)
   const book=parseBook(decoded)
   const data=JSON.parse(decoded)
   if('extras' in data){

@@ -15,6 +15,14 @@ import StrategyPresets from '../common/StrategyPresets.vue'
 import SelectionReasons from '../common/SelectionReasons.vue'
 import {factor,type Reason,type Preset} from '../../utils/personal'
 import {choices} from '../../utils/ledger'
+import Relax from '../common/Relax.vue'
+import {peak} from '../../utils/desk'
+const spreadCheck=ref('')
+function focusConditions(){
+  const el=document.getElementById('pension-conditions26')
+  el?.scrollIntoView({block:'center'})
+  el?.focus({preventScroll:true})
+}
 import Diversity from '../common/Diversity.vue'
 import { entries } from '../../book'
 import { nextDraw } from '../../utils/results'
@@ -139,6 +147,7 @@ const canBalance=computed(()=>method.value==='random'&&selection.value.group===n
   selection.value.fixedDigits.every(d=>d===null)&&!selection.value.excludedDigits.length&&!excludeKnown.value)
 watch(canBalance,ok=>{if(!ok)latin.value=false})
 function makeSpread() {
+  spreadCheck.value=''
   safely(() => {
     const plan=options()
     if(latin.value&&canBalance.value){
@@ -148,18 +157,25 @@ function makeSpread() {
       emit('rememberSpread',spread.value.map(t=>({...t})),'spread',log.value.spread.trace)
       return
     }
-    spread.value = diverse(()=>generatePensionSpread(plan),pensionCode,'pension',optimize.value)
+    spread.value = diverse(()=>generatePensionSpread(plan),pensionCode,'pension',optimize.value,(first,last)=>{
+      const score=(v:PensionTicketType[])=>peak('pension',v.map(pensionCode),selection.value.fixedDigits)
+      spreadCheck.value=optimize.value?'고정 제외 최대 겹침 · 첫 묶음 '+score(first)+'자리 → 선택 '+score(last)+'자리':''
+    })
     explain(spread.value,plan)
     emit('rememberSpread', spread.value.map((ticket) => ({ ...ticket })), choice.value,log.value[mode.value]?.trace)
   })
 }
 const choice = computed(() => method.value === 'strategies' ? strategy.value : method.value === 'random' && mode.value === 'spread' ? 'spread' : method.value)
 function generate() {
+  document.getElementById('pension-results26')?.focus()
+  spreadCheck.value=''
+
   if (mode.value === 'single') makeSingle()
   else if (mode.value === 'set') makeSet()
   else makeSpread()
 }
 function changeGroup() {
+  if(!confirm('여섯 자리는 유지하고 조만 다시 뽑을까요?'))return
   if (!ticket.value) return
   safely(() => {
     const plan=options()
@@ -169,6 +185,7 @@ function changeGroup() {
   })
 }
 function changeDigits() {
+  if(!confirm('조는 유지하고 여섯 자리 번호만 다시 뽑을까요?'))return
   if (!ticket.value) return
   safely(() => {
     const plan=options()
@@ -212,7 +229,8 @@ function saveCurrent() {
           <p class="inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-violet-100">✦ 연금복권 720+</p>
           <h2 class="mt-5 text-3xl font-black leading-tight tracking-tight sm:text-4xl">한 장도, 다섯 장도<br />손쉽게 만들어 보세요.</h2>
           <p class="mt-3 max-w-md text-sm leading-6 text-violet-100/85">조와 여섯 자리 번호를 무작위로 생성합니다. 앞자리 0도 그대로 보여드려요.</p>
-          <div class="mt-7 rounded-2xl bg-white/10 p-3.5 sm:p-5">
+<button type="button" class="fast26" :id="'pension-fast26'" @click="generate"><Dices :size="19"/> {{modeLabel}} 바로 생성</button>
+                    <div class="mt-7 rounded-2xl bg-white/10 p-3.5 sm:p-5">
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="연금복권 생성 방식" aria-describedby="pension-mode-help">
               <button type="button" class="count-button" :class="mode === 'single' ? 'count-button-active' : ''" :aria-pressed="mode === 'single'" @click="mode = 'single'">낱장 번호</button>
               <button type="button" class="count-button" :class="mode === 'set' ? 'count-button-active' : ''" :aria-pressed="mode === 'set'" @click="mode = 'set'">5개조 세트</button>
@@ -242,7 +260,7 @@ function saveCurrent() {
           <label class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" v-model="excludeKnown" class="size-5"/>저장한 번호 · 최근 생성 기록 · 이번 회차 구매와 중복 제외</label>
             <p v-if="excludeKnown && selection.fixedDigits.every(n=>n!==null)" class="mt-1 text-xs">여섯 자리를 모두 고정해도 이미 사용한 조는 제외돼요. 같은 번호와 조를 다시 만들려면 중복 제외를 꺼 주세요.</p>
             <aside v-if="warnings.length" role="alert" class="mt-3 space-y-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
-            <b>조건을 확인하세요</b><p v-for="w in warnings" :key="w">{{w}}</p>
+            <button class="secondary-button" @click="focusConditions">고정·제외 설정으로 이동</button><p v-for="w in warnings" :key="w">{{w}}</p>
             <button type="button" class="secondary-button" @click="selection=freshSelection()">고정·제외 풀기</button>
             <button v-if="method==='filtered'" type="button" class="secondary-button" @click="filters=defaultPensionFilters()">조건 초기화</button>
           </aside>
@@ -253,7 +271,7 @@ function saveCurrent() {
       <section class="space-y-4" aria-live="polite">
         <div class="flex flex-wrap items-center justify-between gap-2 px-1">
           <div>
-            <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">생성 결과</h2>
+            <h2 class="text-xl font-extrabold text-slate-900 dark:text-white" id="pension-results26" tabindex="-1">생성 결과</h2><p v-if="spreadCheck" class="text-xs">{{spreadCheck}}</p>
             <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ mode === 'single' ? '1~5조 · 6자리 번호' : mode === 'set' ? '같은 번호로 1~5조 전체' : '끝자리 중복 없는 5장 · 조 선택 설정 적용' }}</p>
           </div>
           <button type="button" class="secondary-button" :aria-pressed="showAnalysis" @click="showAnalysis = !showAnalysis">{{ showAnalysis ? '조합 분석 숨기기' : '조합 분석 보기' }}</button>
@@ -279,8 +297,9 @@ function saveCurrent() {
     </div>
     <aside class="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800/80 lg:sticky lg:top-5">
       <fieldset class="mb-6 text-xs text-slate-700 dark:text-slate-200">
-        <legend class="mb-3 text-sm font-extrabold">조·자리 고정 및 숫자 제외</legend>
+        <legend id="pension-conditions26" tabindex="-1" class="mb-3 text-sm font-extrabold">조·자리 고정 및 숫자 제외</legend>
         <p class="text-sm">고정·제외만 반영한 {{mode==='set'?'세트':'개별 번호'}} 후보 {{scopeCount('pension',selection.fixedDigits.filter((n):n is number=>n!==null),selection.excludedDigits,mode==='set'||!!selection.group).toLocaleString('ko-KR')}}개</p>
+        <Relax game="pension" :fixed="selection.fixedDigits" :excluded="selection.excludedDigits" :group="mode==='set'?1:selection.group" :bundle="mode==='set'"/>
         <label class="block">고정 조<select v-model="selection.group" :disabled="mode === 'set'" class="condition-input bg-violet-950"><option :value="null">제한 없음</option><option v-for="n in 5" :key="n" :value="n">{{ n }}조</option></select></label>
         <p v-if="mode === 'set'" class="mt-2 leading-5">세트는 조 고정 설정과 관계없이 1~5조를 모두 만듭니다.</p>
         <div class="mt-3 grid grid-cols-2 gap-2"><label v-for="(label, position) in PENSION_POSITIONS" :key="label">{{ label }} 고정<select v-model="selection.fixedDigits[position]" class="condition-input bg-violet-950"><option :value="null">제한 없음</option><option v-for="digit in [0,1,2,3,4,5,6,7,8,9]" :key="digit" :value="digit">{{ digit }}</option></select></label></div>

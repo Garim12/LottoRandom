@@ -3,6 +3,9 @@ import {jump,backupState,failed,recoverPersonal} from '../../workspace'
 import {weekly,update,weeklyDamaged,recoverWeekly} from '../../weekly'
 import {persistDrafts} from '../../drafts'
 import Resources from './Resources.vue'
+import {deskError,resetDesk} from '../../desk'
+import Practice from './Practice.vue'
+function go(id:string){document.getElementById(id)?.focus()}
 import Diagnostics from './Diagnostics.vue'
 import {simple,large,contrast,haptic,feedback} from '../../display'
 import { ref, onUnmounted } from 'vue'
@@ -21,8 +24,9 @@ function moveReminder(key:keyof typeof reminders,delay:number){
   repeatMessage.value=native?.reschedule(key.slice(6),delay)?'예약 시간을 변경했어요.':'변경할 수 없어요. 최신 회차와 미확인 용지를 확인하세요.'
   refresh()
 }
-const status = ref({ repeatlotto:0,repeatpension:0,conceal:0,channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
+const status = ref({ probeDraw:0,probeWin:0,privacy:false, repeatlotto:0,repeatpension:0,conceal:0,channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
 const changes={
+  '2.6.0':'온라인 구매 대조와 예치금 장부, 월 마감, 초안 금고, 난수 비교, 알림 도착 시험',
   '2.5.0':'미수령 대조, 입금 예정표, 초안 유지, 복원 예행연습, AI 실험 노트',
   '2.4.0':'주간 결산, 용지 대조, 전략 실험, 번호 컬렉션, 정정 확인, 실제 입금과 위젯',
   '2.3.0':'저장 보호, 복구 센터, 압축 백업, 통합 보관함, 전략 탭, 간편 비율, 선택 자료 관리',
@@ -68,15 +72,23 @@ const widgetContrast=()=> {
 </script>
 <template>
   <section class="mx-auto max-w-xl space-y-4 text-slate-900 dark:text-white">
-    <h1 class="text-2xl font-black">설정</h1>
+    <h1 id="settings26" tabindex="-1" class="text-2xl font-black">설정</h1>
+    <nav class="flex flex-wrap gap-2" aria-label="설정 바로가기">
+      <button class="secondary-button" @click="jump='백업';$emit('book')">백업</button>
+      <button class="secondary-button" @click="go('access26')">화면</button>
+      <button class="secondary-button" @click="go('system26')">진단</button>
+      <button v-if="native" class="secondary-button" @click="go('notification26')">두 복권 알림</button>
+    </nav>
+    <Practice/>
     <article>
       <button class="flex min-h-11 w-full items-center justify-between font-bold" role="switch" :aria-checked="dark" @click="$emit('theme')">다크 모드<span>{{ dark ? '켜짐' : '꺼짐' }}</span></button>
       <button class="secondary-button mr-2" @click="$emit('guide')">사용 가이드 다시 보기</button>
       <button class="secondary-button" @click="jump='백업';$emit('book')">내 복권 · 암호화 백업과 복원</button><p>{{backupState}}</p>
     </article>
     <article>
-      <h2>사용 방식과 접근성</h2>
-      <button v-if="failed" class="secondary-button" @click="recoverPersonal">손상된 목록·실험 노트 원본 보관 후 초기화</button>
+      <h2 id="access26" tabindex="-1">사용 방식과 접근성</h2>
+      <button v-if="deskError" class="secondary-button" @click="resetDesk">손상된 예치금 · 마감 · 실험 원본 보관 후 초기화</button>
+      <button v-if="failed"  class="secondary-button" @click="recoverPersonal">손상된 목록·실험 노트 원본 보관 후 초기화</button>
       <button v-if="weeklyDamaged" class="secondary-button" @click="recoverWeekly">손상된 주간 기록 원본 보관 후 초기화</button>
       <label class="flex min-h-11 justify-between items-center">주간 스마트 홈<input type="checkbox" :checked="weekly.smart" @change="update({smart:!weekly.smart})"/></label>
       <label class="flex min-h-11 justify-between items-center">내 전략 성향 분석<input type="checkbox" :checked="weekly.analyze" @change="update({analyze:!weekly.analyze})"/></label>
@@ -88,7 +100,7 @@ const widgetContrast=()=> {
       <label class="flex min-h-11 items-center justify-between">고대비 표시<input v-model="contrast" class="size-5" type="checkbox"></label>
       <label class="flex min-h-11 items-center justify-between">메뉴 진동 · 지원 기기<input v-model="haptic" class="size-5" type="checkbox" @change="feedback"></label>
     </article>
-    <h2>시스템 관리 센터</h2>
+    <h2 id="system26" tabindex="-1">시스템 관리 센터</h2>
     <Resources/>
     <Diagnostics/>
     <LocalSettings @save="$emit('saveWidget',$event)"/>
@@ -100,9 +112,9 @@ const widgetContrast=()=> {
       <p v-if="native && budgetEnabled && !status.granted">기기 설정에서 알림을 허용하세요.</p>
     </article>
     <article>
-      <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.5.0'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.5.0'?'· 현재 버전':''}}</summary>
+      <button class="secondary-button" @click="go('settings26')">설정 처음으로</button><h2>업데이트 내역</h2>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.6.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.6.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>
@@ -113,7 +125,7 @@ const widgetContrast=()=> {
         <p>앱을 열거나 다른 앱에서 돌아오면 지문·얼굴 또는 기기 화면 잠금으로 인증해요. 잠금을 켜면 화면 캡처를 제한하고 개인 당첨 알림 내용을 숨겨요.</p>
       </article>
       <article>
-        <h2>추첨 알림</h2>
+        <h2 id="notification26" tabindex="-1">추첨 알림</h2>
         <label>결과 표시
           <select class="w-full min-h-11 border rounded-xl dark:bg-slate-900" :value="status.conceal" @change="native?.conceal(Number(($event.target as HTMLSelectElement).value))">
             <option v-for="(n,i) in ['기본 표시','당첨 여부만','결과 가리기','앱 이름만']" :key="n" :value="i">{{n}}</option>
@@ -148,6 +160,13 @@ const widgetContrast=()=> {
         </template>
         <p role="status" v-if="repeatMessage">{{repeatMessage}}</p>
         <p v-if="!status.granted">알림 권한이 꺼져 있어요. Android 앱 설정에서 알림을 허용해 주세요.</p>
+        <label class="flex min-h-12 items-center justify-between">화면 캡처·최근 앱 미리보기 보호<input type="checkbox" :checked="status.privacy" @change="native.privacy(!status.privacy);refresh()"/></label>
+        <p>앱 잠금 사용 중에는 계속 보호돼요. 아래 시험은 같은 시스템 알림 채널을 사용해요. 시험 알림을 누르고 돌아오면 직접 확인 시각이 표시돼요.</p>
+        <div v-for="k in (['draw','win'] as const)" :key="k">
+          <button class="secondary-button" @click="native?.probe(k)">{{k==='draw'?'추첨':'당첨'}} 알림 도착 시험</button>
+          <p>마지막 직접 확인 · {{status[k==='draw'?'probeDraw':'probeWin']?new Date(status[k==='draw'?'probeDraw':'probeWin']).toLocaleString('ko-KR'):'기록 없음'}}</p>
+        </div>
+        <button class="secondary-button" @click="refresh">확인 기록 새로고침</button>
         <button class="secondary-button" @click="native.preview()">테스트 알림 보내기</button>
       </article>
       <article>

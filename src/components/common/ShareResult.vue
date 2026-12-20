@@ -8,7 +8,7 @@ import type {LottoDraw} from '../../utils/lottoHistory'
 import type {PensionDraw} from '../../utils/pensionHistory'
 import type {Checked} from '../../utils/ledger'
 const props=defineProps<{draw:LottoDraw|PensionDraw,purchases:Checked[]}>()
-const open=ref(false)
+const open=ref(false),hideBonus=ref(false),hideGroup=ref(false)
 const design=ref(0),selected=ref(0)
 const masks=ref<string[]>([])
 const fields=['구매 번호','구매 금액','메모','구매처']
@@ -32,7 +32,7 @@ const image=computed(()=>{
   }
   line('행운번호    /    '+draw.date+' 추첨',64,84,33,'#ccfbf1')
   line((lotto?'로또 6/45':'연금복권 720+')+'    제'+draw.round+'회',64,185,62)
-  const values=lotto?draw.numbers.map(String):[draw.group+'조',...draw.number]
+  const values=lotto?draw.numbers.map(String):[hideGroup.value?'●조':draw.group+'조',...draw.number]
   ctx.textAlign='center'
   values.forEach((v,i)=>{
     const x=540+(i-(values.length-1)/2)*140
@@ -42,7 +42,7 @@ const image=computed(()=>{
     line(v,x,328,v.endsWith('조')?42:52,'#0f172a')
   })
   ctx.textAlign='left'
-  line('보너스   '+draw.bonus,64,454,42,'#fde68a')
+  line('보너스   '+(hideBonus.value?'●●●':draw.bonus),64,454,42,'#fde68a')
   if(include.value && props.purchases.length)line('내 기록   '+props.purchases.length+'게임 중 '+props.purchases.filter(p=>p.rank).length+'게임 당첨',64,528,37)
   const p=props.purchases[selected.value]
   if(p)masks.value.forEach((k,i)=>line(k+'   '+([formatCode(p.game,p.code),p.cost.toLocaleString('ko-KR')+'원',p.note,p.shop][fields.indexOf(k)]?.slice(0,60)||'없음'),64,580+i*48,30))
@@ -67,7 +67,10 @@ async function send(download=false){
   <button class="secondary-button" @click="open=!open" :aria-expanded="open"><Share2 :size="16"/>당첨 결과 이미지</button>
   <div v-if="open" class="space-y-2">
     <div class="grid grid-cols-3 gap-1"><button v-for="(label,i) in ['클래식','블루 타일','로즈 프레임']" :key="label" class="selector-mode" :class="{'selector-mode-active':design===i}" :aria-pressed="design===i" @click="design=i">{{label}}</button></div>
-    <img class="w-full rounded-xl" :src="image" alt="공유할 당첨 결과 미리보기"/>
+    <label class="block py-2"><input type="checkbox" v-model="hideBonus"/> 보너스 가리기</label>
+    <label v-if="'group' in draw" class="block py-2"><input type="checkbox" v-model="hideGroup"/> 당첨 조 가리기</label>
+    <p class="text-sm">당첨 조와 보너스는 위에서 가려요. 아래에서 구매 번호를 포함하면 구매한 조도 표시돼요.</p>
+    <img class="w-full rounded-xl"  :src="image" alt="공유할 당첨 결과 미리보기"/>
     <label v-if="purchases.length" class="flex min-h-11 items-center gap-2"><input type="checkbox" v-model="include"/>내 구매 게임 수와 당첨 게임 수 포함</label>
     <details v-if="purchases.length"><summary>공유할 정보 선택 · 기본 숨김</summary>
     <select v-model="selected" aria-label="공유 대상"><option v-for="(p,i) in purchases" :key="p.id" :value="i">{{i+1}}번 기록 · {{p.date}}</option></select>

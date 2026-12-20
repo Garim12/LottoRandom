@@ -2,9 +2,12 @@
 import { computed, ref, watch,shallowRef,onUnmounted } from 'vue'
 import { ArrowDownToLine, Upload, Trash2, TicketCheck, Plus, X } from 'lucide-vue-next'
 import PaperDesk from './PaperDesk.vue'
+import {parseLines,duplicateRows} from '../../utils/desk'
+import Account from './Account.vue'
+import DraftSafe from './DraftSafe.vue'
 import Plans from './Plans.vue'
 import {warnings as weeklyWarnings,weeklyDamaged} from '../../weekly'
-import {settingsSnapshot,restoreSettings,validateExtras,deviceSettings} from '../../utils/portable'
+import {settingsSnapshot,restoreSettings,validateExtras,deviceSettings,readableSettings} from '../../utils/portable'
 import { KEY,strictFavorites } from '../../composables/useLotteryStorage'
 import type { LotteryStore, LotteryTab, StoredLottery } from '../../types/lottery'
 import { nextDraw, pensionTickets } from '../../utils/results'
@@ -261,7 +264,14 @@ function add() {
       for(const t of rows) {
         const key=[t.game,t.round,t.code].join()
         if(seen.has(key)) {
-          if(!confirm('기존 기록 또는 묶음 안에서 겹치는 번호가 있어요. 중복을 포함해 모두 저장할까요?'))return
+          const existing=new Set(entries.value.map(p=>[p.game,p.round,p.code].join()))
+          const overlaps=rows.filter(p=>{
+            const k=[p.game,p.round,p.code].join()
+            if(existing.has(k))return true
+            existing.add(k)
+            return false
+          })
+          if(!confirm('중복 후보 '+overlaps.length+'건\n'+overlaps.map(p=>p.round+'회 '+formatCode(p.game,p.code)).join('\n')+'\n별도 구매분인지 확인한 뒤 전체 저장할까요?'))return
           break
         }
         seen.add(key)
@@ -273,11 +283,11 @@ function add() {
       query.value=''
       return
     }
-    const codes = lines.value.trim().split(/\n+/).map(s => parseCode(kind.value, s))
+    const codes = parseLines(kind.value,lines.value)
     if (codes.length > 5) throw Error('한 번에 최대 5장씩 등록해 주세요.')
     if (round.value > suggested()) throw Error('구매 회차를 다시 확인해 주세요.')
     if ((new Set(codes).size!==codes.length || codes.some(code => entries.value.some(p => p.id!==original.value?.id && p.game === kind.value && p.round === round.value && p.code === code)))
-      && !confirm('같은 회차와 번호가 이미 있어요. 추가 구매로 기록할까요?')) return
+      && !confirm('중복 후보\n'+codes.filter((_,i)=>duplicateRows(kind.value,round.value,codes,entries.value.filter(p=>p.id!==original.value?.id))[i]).map(c=>formatCode(kind.value,c)).join('\n')+'\n별도 구매로 기록할까요?')) return
     const slip=original.value?.slip??randomId()
     const rows = codes.map(code => ({ slip,id: randomId(), game: kind.value, date: date.value, round: round.value,
       code, strategy: strategy.value, cost: cost.value, ...(props.entry?.trace&&props.entry.type===kind.value&&props.entry.strategy===strategy.value&&!original.value&&entryCodes.includes(code)?{trace:props.entry.trace}:{}) }))
@@ -396,6 +406,20 @@ function saveFile(json: string,suffix='') {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
+async function rehearse(e:Event) {
+  const input=e.target as HTMLInputElement
+  const files=Array.from(input.files??[])
+  input.value=''
+  if(!files.length||busy.value)return
+  busy.value=true
+  try{
+    const b=await openBook(await joinBackup(files),password.value)
+    const slips=new Set(b.purchases.map(p=>[p.game,p.date,p.round,p.slip||p.id].join('|')))
+    const payments=b.purchases.reduce((s,p)=>s+(p.payments?.length??0),0)
+    notice.value='복구 시험 · 장부 변경 없음 · '+slips.size+'장 '+b.purchases.length+'게임 · 수령 '+payments+'건 · 지급 일정 '+b.purchases.reduce((s,p)=>s+(p.schedule?.length??0),0)+'건 · '+(b.skippedSettings?'설정 손상 확인 필요':b.extras?'전체 설정 검증 완료':'기본 백업')
+  }catch{notice.value='복구 시험 실패 · 암호와 파일 구성을 확인하세요. 현재 자료는 그대로예요.'}
+  finally{busy.value=false}
+}
 async function restore(e: Event|File) {await exclusive(()=>replaceBook(e))}
 async function replaceBook(e:Event|File){
   if(hasDraft()&&!confirm('전체 복원 후 다시 열면 임시 입력이 사라질 수 있어요. 계속할까요?'))return
@@ -428,10 +452,15 @@ async function replaceBook(e:Event|File){
     const extra=book.extras
     if(extra&&book.missingSettings?.includes('weekly')&&!weeklyDamaged.value)extra.settings.weekly=prior.weekly??null
     if(extra&&book.missingSettings?.includes('personal25')&&!personalDamaged.value)extra.settings.personal25=prior.personal25??null
+    if(extra&&readableSettings(prior).desk26!==prior.desk26){
+      notice.value='설정에서 손상된 예치금 자료를 따로 보관한 후 다시 시도하세요.'
+      return
+    }
+    if(extra&&book.missingSettings?.includes('desk26'))extra.settings.desk26=prior.desk26??null
     const destination=extra?.settings??prior
-    const summary=totalsText(book.purchases,{...destination,personal25:personalDamaged.value&&!extra?null:destination.personal25??null,weekly:weeklyDamaged.value&&!extra?null:destination.weekly??null},{history:extra?.history??props.saved.history,favorites:favorites??props.saved.favorites})
+    const summary=totalsText(book.purchases,readableSettings(destination),{history:extra?.history??props.saved.history,favorites:favorites??props.saved.favorites})
     const device=native&&extra?.device
-    const info=book.skippedSettings?'생성 이력과 설정은 읽을 수 없어 기존 값을 유지해요. 즐겨찾기는 '+favorites!.length+'개로 교체해요. 장부와 즐겨찾기만 복원할까요?':extra?'즐겨찾기, 최근 생성 이력, 주간 설정·계획·컬렉션, 프리셋, 판매점, 화면 및 예산 알림 설정도 교체하고 앱을 다시 열어요.'+
+    const info=book.skippedSettings?'생성 이력과 설정은 읽을 수 없어 기존 값을 유지해요. 즐겨찾기는 '+favorites!.length+'개로 교체해요. 장부와 즐겨찾기만 복원할까요?':extra?(book.missingSettings?.includes('desk26')?'기존 예치금·마감·개인 실험은 유지해요. ':'예치금·마감·개인 실험을 교체해요. ')+'즐겨찾기, 최근 생성 이력, 주간 설정·계획·컬렉션, 프리셋, 판매점, 화면 및 예산 알림 설정도 교체하고 앱을 다시 열어요.'+
       (device?' Android 추첨·당첨·수령·업데이트 알림과 기본 위젯 설정도 바뀝니다.':''):favorites?'즐겨찾기도 '+favorites.length+'개로 교체합니다.':'기존 즐겨찾기는 유지합니다.'
     const ids=new Set(book.purchases.map(p=>p.id))
     const existing=new Map(start.map(p=>[p.id,JSON.stringify(p)]))
@@ -506,13 +535,15 @@ async function replaceBook(e:Event|File){
     </div>
     <p v-if="transfer" class="paper24" role="status">{{transfer}}</p>
     <p v-if="weeklyDamaged" role="alert">손상된 주간 설정은 별도 보관 후 백업에서 제외해요. 설정에서 원본 보관 후 초기화할 수 있어요.</p>
+    <p v-if="hasDraft()" role="status">저장 전 초안이 있어요. 종료 전 백업 탭에서 24시간 암호화 보관할 수 있어요.</p>
     <p class="text-xs" v-if="section!=='백업'&&!editing">{{backupState}}</p>
-    <div v-if="!editing" class="tabs25"><button v-for="n in ['용지','구매 계획','입금 내역','결산','백업']" :key="n" :disabled="busy" :aria-pressed="section===n" @click="section=n">{{n}}</button></div>
+    <div v-if="!editing" class="tabs25"><button v-for="n in ['용지','구매 계획','당첨금 수령','결산','백업']" :key="n" :disabled="busy" :aria-pressed="section===n" @click="section=n">{{n}}</button></div>
     <p v-if="damaged" role="alert">기록을 읽을 수 없어요. 백업 복원 전 손상된 원본을 이 기기에 별도 보관해요.</p>
     <template v-if="!editing&&!busy&&!damaged">
-      <CashBook v-if="section==='입금 내역'" :saved="saved" @open="goTo"/>
+      <CashBook v-if="section==='당첨금 수령'" :saved="saved" @open="goTo"/>
       <PaperDesk v-if="section==='용지'" :week="week" :selected="selected"/>
-      <Plans v-if="section==='구매 계획'" :saved="saved"/>
+      <Plans :record="record" v-if="section==='구매 계획'" :saved="saved"/>
+      <Account v-if="section==='결산'||section==='구매 계획'" :record="record"/>
     </template>
     <button v-if="!editing&&section==='용지'" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR · 사진 인식</button>
     <form v-else-if="editing" class="book-card space-y-3" @submit.prevent="add">
@@ -678,6 +709,7 @@ async function replaceBook(e:Event|File){
       <button class="secondary-button" :disabled="busy||damaged" @click="download(true)">전체 암호화 백업</button>
       <button class="secondary-button" :disabled="busy||damaged" @click="download(true,true)">전체 분할 백업</button>
       <button v-for="(_,i) in parts" :key="i" class="secondary-button" :disabled="busy" @click="exportPart(i)">{{savedParts.includes(i)?'✓ ':''}}조각 {{i+1}} / {{parts.length}} 저장</button>
+      <label class="secondary-button relative cursor-pointer focus-within:ring">복구 시험 · 읽기 전용<input type="file" multiple :disabled="busy||editing" accept=".json,application/json" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="rehearse"/></label>
       <label class="secondary-button relative cursor-pointer focus-within:ring"><Upload :size="16" />복원<input type="file" multiple :disabled="busy || editing" accept=".json,application/json" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="restore" /></label>
     </div>
     <section class="my-3 space-y-2 rounded-xl bg-slate-100 p-4 text-sm dark:bg-slate-900">
@@ -694,10 +726,11 @@ async function replaceBook(e:Event|File){
         <button class="min-h-11" :disabled="busy" @click="removeCopy(time)">삭제</button>
       </div>
     </section>
+    <DraftSafe/>
     <MergeBook v-model:busy="busy" :password="password" :disabled="editing||damaged"/>
     <p role="status" class="text-sm">{{ busy ? '처리 중…' : editing ? '구매 등록을 마친 뒤 복원할 수 있어요.' : notice }}</p>
     </div>
-    <p class="text-xs leading-5">이 기기의 앱 또는 브라우저에만 저장해요. 앱 삭제나 데이터 초기화 전에는 JSON으로 백업하세요. 기본 백업은 장부와 예산, 번호 즐겨찾기를 담아요. 전체 백업에는 최근 생성 이력, 전략 프리셋, 화면 설정, 판매점 즐겨찾기와 예산 알림도 포함해요. Android 간에는 알림 설정과 기본 위젯 디자인도 복원해요. 기기 권한, 앱 잠금, 개별 위젯과 보관함, 오프라인 자료는 기기에 남아요.</p></template>
+    <p class="text-xs leading-5">이 기기의 앱 또는 브라우저에만 저장해요. 앱 삭제나 데이터 초기화 전에는 JSON으로 백업하세요. 기본 백업은 장부와 예산, 번호 즐겨찾기를 담아요. 예치금 이동·마감·개인 실험은 전체 백업으로 복원하세요. 전체 백업에는 최근 생성 이력, 전략 프리셋, 화면 설정, 판매점 즐겨찾기와 예산 알림도 포함해요. Android 간에는 알림 설정과 기본 위젯 디자인도 복원해요. 기기 권한, 앱 잠금, 개별 위젯과 보관함, 오프라인 자료는 기기에 남아요.</p></template>
   </section>
 </template>
 

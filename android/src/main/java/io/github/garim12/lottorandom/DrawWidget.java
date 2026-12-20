@@ -41,7 +41,9 @@ public final class DrawWidget extends AppWidgetProvider {
         }
         if(!"lotto".equals(game)&&!"pension".equals(game))return;
         for(int active:ids(c)) if(active==id) {
-            RemoteViews update=new RemoteViews(c.getPackageName(),layout(size(c,id)));
+            SharedPreferences options=RefreshJob.prefs(c);
+            String style=options.getString("widget-"+id,options.getString("style","green"));
+            RemoteViews update=new RemoteViews(c.getPackageName(),layout(size(c,id),centered(c,id,style)));
             String value=generate(game);
             int save="lotto".equals(game)?R.id.save_lotto:R.id.save_pension;
             update.setViewVisibility(save,android.view.View.VISIBLE);
@@ -184,11 +186,17 @@ public final class DrawWidget extends AppWidgetProvider {
         int width=bounds.getInt(wide?AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH:AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
         return scale(RefreshJob.prefs(c).getString("size-"+id,"auto"),height,width);
     }
-    private static int layout(int size) {
+    private static boolean centered(Context c,int id,String style) {
+        String alignment=RefreshJob.prefs(c).getString("layout-"+id,"");
+        return alignment.isEmpty()?"night".equals(style):alignment.endsWith("-center");
+    }
+    private static int layout(int size,boolean centered) {
+        // API 29 rejects TextView.setGravity in RemoteViews. Keep both variants in XML.
+        if(centered)return size==12?R.layout.widget_12_center:size==14?R.layout.widget_14_center:size==16?R.layout.widget_16_center:R.layout.widget_17_center;
         return size==12?R.layout.widget_12:size==14?R.layout.widget_14:size==16?R.layout.widget_16:R.layout.widget_17;
     }
     static RemoteViews views(Context c,Draws draws,String style,int size,int id) throws JSONException {
-        RemoteViews views = new RemoteViews(c.getPackageName(),layout(size));
+        RemoteViews views = new RemoteViews(c.getPackageName(),layout(size,centered(c,id,style)));
         int pad=Math.round((size==12?4:9)*c.getResources().getDisplayMetrics().density);
         views.setViewPadding(R.id.widget,pad,pad,pad,pad);
         boolean paper = "paper".equals(style), night = "night".equals(style);
@@ -198,9 +206,6 @@ public final class DrawWidget extends AppWidgetProvider {
         String arrangement=RefreshJob.prefs(c).getString("layout-"+id,"");
         views.setViewVisibility(R.id.lotto_row,arrangement.startsWith("pension")?android.view.View.GONE:android.view.View.VISIBLE);
         views.setViewVisibility(R.id.pension_row,arrangement.startsWith("lotto")?android.view.View.GONE:android.view.View.VISIBLE);
-        int alignment = (arrangement.isEmpty()?night:arrangement.endsWith("-center")) ? android.view.Gravity.CENTER : android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL;
-        views.setInt(R.id.lotto,"setGravity",alignment);
-        views.setInt(R.id.pension,"setGravity",alignment);
         SharedPreferences p=RefreshJob.prefs(c);
         String mode=p.getString("mode-"+id,"draw");
         boolean future="next".equals(mode)||"mine".equals(mode);

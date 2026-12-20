@@ -14,6 +14,14 @@ import StrategyPresets from '../common/StrategyPresets.vue'
 import SelectionReasons from '../common/SelectionReasons.vue'
 import {factor,type Reason,type Preset} from '../../utils/personal'
 import {choices} from '../../utils/ledger'
+import Relax from '../common/Relax.vue'
+import {peak} from '../../utils/desk'
+const spreadCheck=ref('')
+function focusConditions(){
+  const el=document.getElementById(window.innerWidth>=1024?'number-selector':'lotto-conditions26')
+  el?.scrollIntoView({block:'center'})
+  el?.focus({preventScroll:true})
+}
 import Diversity from '../common/Diversity.vue'
 import { entries } from '../../book'
 import { nextDraw } from '../../utils/results'
@@ -102,17 +110,27 @@ watch(() => props.restore, (numbers) => {
 
 const choice = computed(() => mode.value === 'strategies' ? strategy.value : mode.value)
 function generate() {
+  spreadCheck.value=''
+
   try {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value,mix.value) : { filters: activeFilters.value }
-    games.value = diverse(()=>generateLottoGames(count.value, selection.value, useSpread.value, plan.filters, plan.rules,undefined,blocked()),lottoCode,'lotto',optimize.value && count.value>1)
+    games.value = diverse(()=>generateLottoGames(count.value, selection.value, useSpread.value, plan.filters, plan.rules,undefined,blocked()),lottoCode,'lotto',optimize.value && count.value>1,(first,last)=>{
+      if(optimize.value&&count.value>1){
+        const score=(v:number[][])=>peak('lotto',v.map(lottoCode),selection.value.fixed)
+        spreadCheck.value='고정 제외 최대 겹침 · 첫 묶음 '+score(first)+'개 → 선택 '+score(last)+'개'
+      }
+    })
     log.value=games.value.map(()=>({strategy:choice.value,trace:provenance()}))
     reasons.value=games.value.map(row=>explain(row,plan.rules))
+    document.getElementById('lotto-results26')?.focus()
     games.value.forEach((numbers) => emit('remember', [...numbers], choice.value,provenance()))
   } catch (error) {
     emit('notify', error instanceof Error ? error.message : '번호를 생성하지 못했습니다.', 'error')
   }
 }
 function regenerate(index: number) {
+  if(games.value.length>1&&!confirm((index+1)+'번째 게임만 다시 뽑고 나머지 '+(games.value.length-1)+'게임을 유지할까요?'))return
+  spreadCheck.value=''
   try {
     const plan = mode.value === 'strategies' ? strategyPlan(strategy.value, historyStats.value, model.value, customWeights.value,mix.value) : { filters: activeFilters.value }
     const numbers = regenerateLottoGame(games.value, index, selection.value, useSpread.value, plan.filters, plan.rules,blocked())
@@ -150,7 +168,8 @@ function selectMode(value: typeof mode.value) {
         <p class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold tracking-wide text-emerald-100">✦ 오늘의 번호</p>
         <h2 class="mt-5 max-w-lg text-3xl font-black leading-tight tracking-tight sm:text-4xl">나만의 행운 조합을<br />만들어 보세요.</h2>
         <p class="mt-3 max-w-md text-sm leading-6 text-emerald-100/85">숫자를 고르거나, 아무 조건 없이 시작해도 좋아요. 무작위로 고르거나 여러 게임의 번호를 분산할 수 있어요.</p>
-        <div class="mt-7 rounded-2xl bg-white/10 p-3.5 backdrop-blur-sm sm:p-5">
+        <button type="button" class="fast26" :id="'lotto-fast26'" @click="generate"><Dices :size="19"/> {{count}}게임 바로 생성</button>
+          <div class="mt-7 rounded-2xl bg-white/10 p-3.5 backdrop-blur-sm sm:p-5">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-bold text-emerald-100">몇 게임을 만들까요?</span>
             <span v-if="hasConditions" class="text-[11px] font-semibold text-amber-200">고정 {{ selection.fixed.length }} · 제외 {{ selection.excluded.length }}</span>
@@ -187,7 +206,7 @@ function selectMode(value: typeof mode.value) {
           <label v-if="count>1" class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input v-model="optimize" type="checkbox" class="size-5"/>묶음 안의 공통 번호 최소화 · 최대 6묶음 비교</label>
           <label class="mt-4 flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" v-model="excludeKnown" :disabled="selection.fixed.length===6" class="size-5"/>{{selection.fixed.length===6?'6개 직접 고정 시 중복 제외를 적용하지 않아요':'저장한 번호 · 최근 생성 기록 · 이번 회차 구매와 중복 제외'}}</label>
           <aside v-if="warnings.length" role="alert" class="mt-3 space-y-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
-            <b>조건을 확인하세요</b><p v-for="w in warnings" :key="w">{{w}}</p>
+            <button class="secondary-button" @click="focusConditions">고정·제외 설정으로 이동</button><p v-for="w in warnings" :key="w">{{w}}</p>
             <button type="button" class="secondary-button" @click="selection={fixed:[],excluded:[]}">고정·제외 풀기</button>
             <button v-if="mode==='filtered'" type="button" class="secondary-button" @click="filters=defaultLottoFilters()">조건 초기화</button>
           </aside>
@@ -200,7 +219,7 @@ function selectMode(value: typeof mode.value) {
       <div class="min-w-0 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2 px-1">
           <div>
-            <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">생성 결과</h2>
+            <h2 class="text-xl font-extrabold text-slate-900 dark:text-white" id="lotto-results26" tabindex="-1">생성 결과</h2><p v-if="spreadCheck" class="text-xs">{{spreadCheck}}</p>
             <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">1~45 중 중복 없는 숫자 6개</p>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -210,7 +229,7 @@ function selectMode(value: typeof mode.value) {
         </div>
         <p v-if="showAnalysis" class="px-1 text-xs leading-5 text-slate-600 dark:text-slate-300">현재 번호의 구성을 계산합니다. 합계의 이론 평균은 138이며, 평균에 가깝다고 더 유리하지는 않습니다.<span v-if="games.length"> {{ games.length }}게임에서 서로 다른 번호 {{ new Set(games.flat()).size }}개를 사용했습니다.</span></p>
         <SelectionReasons :rows="reasons"/>
-        <Diversity game="lotto" :codes="games.map(lottoCode)"/>
+        <Diversity v-if="games.length" game="lotto" :codes="games.map(lottoCode)"/>
         <div v-if="games.length" class="space-y-3" aria-live="polite">
           <LottoGame v-for="(numbers, index) in games" :key="`${index}-${numbers.join('-')}`" :numbers="numbers" :index="index" :analysis="showAnalysis" @regenerate="regenerate(index)" @copy="copyGame(index)" @save="emit('save', [...numbers],log[index])" />
         </div>
@@ -224,8 +243,9 @@ function selectMode(value: typeof mode.value) {
       </div>
 
       <div class="lg:sticky lg:top-5">
-        <button type="button" class="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-bold text-slate-800 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 lg:hidden" :aria-expanded="selectorOpen" aria-controls="number-selector" @click="selectorOpen = !selectorOpen"><span class="flex items-center gap-2"><SlidersHorizontal :size="18" aria-hidden="true" /> 번호 고정 · 제외</span><ChevronDown :size="18" :class="selectorOpen ? 'rotate-180' : ''" aria-hidden="true" /></button>
-        <div id="number-selector" :class="selectorOpen ? 'mt-3' : 'hidden lg:block'">
+        <Relax game="lotto" :fixed="selection.fixed" :excluded="selection.excluded"/>
+        <button id="lotto-conditions26" type="button" class="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-bold text-slate-800 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 lg:hidden" :aria-expanded="selectorOpen" aria-controls="number-selector" @click="selectorOpen = !selectorOpen"><span class="flex items-center gap-2"><SlidersHorizontal :size="18" aria-hidden="true" /> 번호 고정 · 제외</span><ChevronDown :size="18" :class="selectorOpen ? 'rotate-180' : ''" aria-hidden="true" /></button>
+        <div id="number-selector" tabindex="-1" :class="selectorOpen ? 'mt-3' : 'hidden lg:block'">
           <p class="text-sm">고정·제외만 반영하면 8,145,060조합 중 {{scopeCount('lotto',selection.fixed,selection.excluded).toLocaleString('ko-KR')}}조합이 남아요.</p>
           <LottoNumberSelector :selection="selection" @change="selection = $event" @error="emit('notify', $event, 'error')" />
         </div>

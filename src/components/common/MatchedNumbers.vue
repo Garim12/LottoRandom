@@ -10,6 +10,7 @@ const colors={
 </script>
 <template>
   <div class="flex flex-wrap gap-1 py-1 text-sm font-extrabold tabular-nums">
+    <small v-if="item.rank!==null" class="basis-full">{{item.game==='lotto'?'본 번호 일치':'오른쪽 연속 일치'}} {{matches(item).filter(v=>v.tone==='hit').length}}개 {{matches(item).some(v=>v.tone==='bonus')?'· 보너스 일치':''}} {{matches(item).some(v=>v.tone==='group')?'· 조 일치':''}}</small>
     <span v-for="({value,tone},i) in matches(item)" :key="i" :class="colors[tone]" class="grid min-h-8 min-w-8 place-items-center rounded-xl px-1">
       {{value}}<span class="sr-only">{{labels[tone]}}</span>
     </span>

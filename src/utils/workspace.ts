@@ -29,7 +29,7 @@ export function counts(rows:Purchase[]){
  }).join(' / ')
 }
 export function difference(a:Purchase,b:Purchase){
- const names:Record<string,string>={game:'종류',code:'번호',round:'회차',date:'구매일',claimed:'수령',claimBy:'기한',strategy:'전략',cost:'구매액',trace:'생성 설정',place:'위치',note:'메모',moves:'이동',payments:'입금',expected:'예상액',periods:'횟수',seen:'확인 기록',shop:'구매처',slip:'용지',schedule:'입금 예정',origin:'연결'}
+ const names:Record<string,string>={online:'예치금 사용',game:'종류',code:'번호',round:'회차',date:'구매일',claimed:'수령',claimBy:'기한',strategy:'전략',cost:'구매액',trace:'생성 설정',place:'위치',note:'메모',moves:'이동',payments:'입금',expected:'예상액',periods:'횟수',seen:'확인 기록',shop:'구매처',slip:'용지',schedule:'입금 예정',origin:'연결'}
  return [...new Set([...Object.keys(a),...Object.keys(b)])].flatMap(k=>{
    const show=(p:Purchase)=>{
     if(k==='payments')return p.payments?.map(t=>t.day+' '+money(t.amount)).join(', ')||'없음'

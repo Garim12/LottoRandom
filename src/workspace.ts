@@ -3,6 +3,8 @@ import {personal,type Personal} from './utils/workspace'
 
 import {preserveOriginal} from './utils/portable'
 import {automatic,copies} from './recovery'
+import {cleanDraft} from './utils/draftSafe'
+try{cleanDraft()}catch{/* Keep unreadable storage untouched. */}
 const key='lotto-random:personal25'
 export const saved=shallowRef(personal(null))
 export const failed=ref(false)

@@ -34,8 +34,8 @@ final class AppLock {
     }
     boolean enabled() { return RefreshJob.prefs(activity).getBoolean("appLock",false); }
     boolean hidden() { return blocked || (!resumed && enabled()); }
-    private void render() {
-        if (enabled()) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    void render() {
+        if (enabled() || RefreshJob.prefs(activity).getBoolean("privacy26",false)) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         web.setVisibility(hidden() ? View.INVISIBLE : View.VISIBLE);
         cover.setVisibility(hidden() ? View.VISIBLE : View.GONE);
