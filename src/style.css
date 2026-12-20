@@ -144,3 +144,12 @@ html.contrast.dark :is(.dark\:text-slate-400,.dark\:text-slate-300) { color:#fff
 #results26{scroll-margin-block:100px}
 .tabs25 button{overflow-wrap:anywhere}
 @media(max-width:380px){header.mx-auto{padding-inline:10px;gap:4px}header.mx-auto nav{gap:0}header.mx-auto .icon-button{width:40px}}
+
+.official261{border-block:1px solid #809d9980;padding-block:14px;margin-block:12px}
+.official261 h3,.selection261 strong{font-size:1rem;font-weight:800}
+.official261 .cta24{text-align:center;margin-block:12px;flex-wrap:wrap}
+.official261 .pair25{gap:4px 12px}
+.official261 a:not(.cta24){font-weight:650}
+.selection261{border-inline-start:4px solid #168273;padding:6px 12px;background:#14877910}
+.selection261 .secondary-button{margin-inline-end:6px}
+.desk26 summary{cursor:pointer;padding-block:10px}

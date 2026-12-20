@@ -38,6 +38,7 @@ function blocked() {
   ]:[])
 }
 const emit = defineEmits<{
+  prepare: [codes:string[]]
   copy: [text: string]
   saveSingle: [ticket: PensionTicketType,source?:{strategy:Strategy,trace?:string}]
   saveSet: [number: string,source?:{strategy:Strategy,trace?:string}]
@@ -279,6 +280,7 @@ function saveCurrent() {
         <p v-if="showAnalysis" class="px-1 text-xs leading-5 text-slate-500 dark:text-slate-400">현재 6자리 번호의 구성을 계산합니다. 합계의 이론 평균은 27이며 예측 점수가 아닙니다. 세트는 같은 번호의 분석을 한 번 표시합니다.</p>
         <div v-if="current" class="space-y-4">
           <SelectionReasons :rows="reasons[mode]"/>
+          <button type="button" class="cta24" @click="emit('prepare',(mode==='single'?[ticket!]:mode==='set'?set!.tickets:spread).map(pensionCode))">연금복권 구매 준비 · {{modeLabel}}</button>
           <Diversity game="pension" :codes="(mode==='single'?[ticket!]:mode==='set'?set!.tickets:spread).map(pensionCode)"/>
           <PensionTicket v-if="mode === 'single' && ticket" :ticket="ticket" :analysis="showAnalysis" />
           <PensionSet v-if="mode === 'set' && set" :set="set" :analysis="showAnalysis" />

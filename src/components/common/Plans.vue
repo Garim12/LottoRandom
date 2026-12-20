@@ -9,6 +9,16 @@ import {label,reconcile,monday,weekOf,money} from '../../utils/week'
 import {nextDraw} from '../../utils/results'
 import type {LotteryStore,LotteryTab} from '../../types/lottery'
 import {randomId} from '../../utils/random'
+import {pensionSet} from '../../utils/dhPurchase'
+const digits=ref('')
+function addSet(){
+  try{
+    const list=pensionSet(digits.value)
+    const missing=list.filter(v=>!planned.value.includes(v))
+    if(!missing.length){msg.value='이미 1~5조가 모두 계획에 있어요.';return}
+    if(save([...planned.value,...missing],false))digits.value=''
+  }catch(e){msg.value=(e as Error).message}
+}
 import Checkout from './Checkout.vue'
 import {shared,parseLines} from '../../utils/desk'
 import type {Purchase} from '../../utils/ledger'
@@ -40,14 +50,15 @@ const index=computed(()=>{
 const expanded=ref('')
 const favorites=computed(()=>[...props.saved.favorites,...props.saved.history].filter(i=>i.type===game.value))
 const code=(s:string)=>formatCode(game.value,s)
-watch(game,g=>{activePlan.game=g;round.value=activePlan.rounds[g]||nextDraw(g,Date.now()).round;msg.value='';expanded.value=''})
+watch(game,g=>{digits.value='';activePlan.game=g;round.value=activePlan.rounds[g]||nextDraw(g,Date.now()).round;msg.value='';expanded.value=''})
 watch(round,n=>{if(Number.isInteger(n)&&n>0&&n<=9999)activePlan.rounds[game.value]=n})
-function save(codes:string[]){
+function save(codes:string[],clear=true){
   if(!Number.isInteger(round.value)||round.value<1||round.value>9999){msg.value='회차를 확인하세요.';return}
+  if(codes.length>100){msg.value='회차별 최대 100게임이에요. 기존 계획을 줄여 주세요. 추가한 게임은 없어요.';return false}
   const plans={...weekly.value.plans}
   if(codes.length)plans[key.value]=codes
   else delete plans[key.value]
-  if(update({plans})){msg.value='계획에 '+codes.length+'게임을 기록했어요.';raw.value=''}
+  if(update({plans})){msg.value='계획에 '+codes.length+'게임을 기록했어요.';if(clear)raw.value='';return true}
 }
 function add(collection=false){
   try{
@@ -79,6 +90,12 @@ function used(s:string){
     <option disabled selected>저장 번호 · 최근 생성에서 가져오기</option>
     <option v-for="(row,i) in favorites" :key="i" :value="i">{{savedCodes(row).map(code).join(' / ')}}</option>
   </select>
+  <details v-if="game==='pension'" class="desk26">
+    <summary>같은 번호로 1~5조 세트 만들기</summary>
+    <label>여섯 자리 번호<input inputmode="numeric" autocomplete="off" placeholder="예) 001234" v-model="digits"/></label>
+    <button class="secondary-button" @click="addSet">계획에 없는 조만 추가</button>
+    <p>5장 합계 5,000원 · 판매 여부는 동행복권에서 확인하세요.</p>
+  </details>
   <textarea aria-label="예정 번호" placeholder="한 줄에 한 게임씩 입력" v-model="raw"></textarea>
   <p v-if="raw||name||memo">미저장 {{raw.split(/\n/).filter(v=>v.trim()).length}}게임 · 작성 중 · 이 탭에서 복권과 회차별로 보관해요. 새로고침 전에 저장하세요.</p>
   <button class="secondary-button" v-if="raw||name||memo" @click="raw='';memo='';name='';target=''">초안 지우기</button>
@@ -104,7 +121,7 @@ function used(s:string){
     <button class="secondary-button" @click="save(planned.filter((_,j)=>i!==j))">계획에서 빼기</button>
   </div>
   <p v-if="compared.extra.length">계획 외 구매 {{compared.extra.length}}게임 · {{compared.extra.slice(0,10).map(code).join(' / ')}}</p>
-  </details><Checkout :game="game" :round="round" :codes="planned" :record="record"/><details class="paper24"><summary>번호 컬렉션</summary>
+  </details><Checkout @order="o=>{activePlan.rounds[o.game]=o.round;game=o.game;round=o.round}" :game="game" :round="round" :codes="planned" :record="record"/><details class="paper24"><summary>번호 컬렉션</summary>
 
   <select v-model="target" aria-label="컬렉션 선택"><option value="">새 컬렉션</option><option v-for="item in weekly.collections.filter(c=>c.game===game)" :key="item.id" :value="item.id">{{item.name}}</option></select>
   <input v-if="!target" placeholder="컬렉션 이름" v-model="name" maxlength="32"/>
