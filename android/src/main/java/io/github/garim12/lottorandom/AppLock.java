@@ -1,5 +1,6 @@
 package io.github.garim12.lottorandom;
 
+import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Intent;
 import android.hardware.biometrics.BiometricManager;
@@ -8,8 +9,12 @@ import android.os.Build;
 import android.os.CancellationSignal;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.WebView;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 final class AppLock {
@@ -21,6 +26,7 @@ final class AppLock {
     private volatile boolean blocked, resumed;
     private boolean prompting, configuring, credential, interrupted, canceled;
     private CancellationSignal signal;
+    AlertDialog dialog;
 
     AppLock(MainActivity activity,WebView web,Button cover) {
         this.activity = activity;
@@ -35,10 +41,38 @@ final class AppLock {
     boolean enabled() { return RefreshJob.prefs(activity).getBoolean("appLock",false); }
     boolean hidden() { return blocked || (!resumed && enabled()); }
     void render() {
-        if (enabled() || RefreshJob.prefs(activity).getBoolean("privacy26",false)) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        int secure = enabled() || RefreshJob.prefs(activity).getBoolean("privacy26",false) ? WindowManager.LayoutParams.FLAG_SECURE : 0;
+        activity.getWindow().setFlags(secure,WindowManager.LayoutParams.FLAG_SECURE);
         web.setVisibility(hidden() ? View.INVISIBLE : View.VISIBLE);
         cover.setVisibility(hidden() ? View.VISIBLE : View.GONE);
+        if (dialog != null) {
+            dialog.getWindow().setFlags(secure,WindowManager.LayoutParams.FLAG_SECURE);
+            dialog.getWindow().getDecorView().setVisibility(hidden() ? View.GONE : View.VISIBLE);
+        }
+    }
+    // WebView's own JavaScript dialogs are separate windows that the cover cannot hide.
+    boolean ask(String text,String input,boolean cancelable,JsResult result) {
+        if (activity.isFinishing()) { result.cancel(); return true; }
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle("행운번호").setMessage(text)
+                .setOnCancelListener(d -> result.cancel());
+        if (input == null) builder.setPositiveButton(android.R.string.ok,(d,which) -> result.confirm());
+        else {
+            EditText edit = new EditText(activity);
+            edit.setId(android.R.id.edit);
+            edit.setSingleLine();
+            edit.setText(input);
+            FrameLayout box = new FrameLayout(activity);
+            int side = Math.round(20*activity.getResources().getDisplayMetrics().density);
+            box.setPadding(side,0,side,0);
+            box.addView(edit);
+            builder.setView(box).setPositiveButton(android.R.string.ok,
+                    (d,which) -> ((JsPromptResult)result).confirm(edit.getText().toString()));
+        }
+        if (cancelable) builder.setNegativeButton(android.R.string.cancel,(d,which) -> result.cancel());
+        dialog = builder.create();
+        render();
+        dialog.show();
+        return true;
     }
     void pause() { resumed = false; render(); }
     void stop() {
@@ -52,7 +86,10 @@ final class AppLock {
         if (blocked && !prompting && !canceled) authenticate(false);
         canceled = false;
     }
-    void close() { if (signal != null) signal.cancel(); }
+    void close() {
+        if (signal != null) signal.cancel();
+        if (dialog != null) dialog.dismiss();
+    }
     void toggle() {
         if (resumed && !blocked && !prompting) authenticate(true);
     }

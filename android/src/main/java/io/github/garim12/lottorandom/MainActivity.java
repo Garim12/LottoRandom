@@ -29,7 +29,7 @@ public final class MainActivity extends Activity {
     private static final int CAMERA = 1, FILE = 2, EXPORT = 3;
     private WebView web;
     private Updater updater;
-    private AppLock appLock;
+    AppLock appLock;
     private long last;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs,key) -> {
         if ("snapshot".equals(key)) syncComplete();
@@ -139,6 +139,14 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onJsAlert(WebView view,String url,String text,JsResult result) { return appLock.ask(text,null,false,result); }
+            @Override public boolean onJsConfirm(WebView view,String url,String text,JsResult result) { return appLock.ask(text,null,true,result); }
+            @Override public boolean onJsPrompt(WebView view,String url,String text,String value,JsPromptResult result) {
+                return appLock.ask(text,value == null ? "" : value,true,result);
+            }
+            @Override public boolean onJsBeforeUnload(WebView view,String url,String text,JsResult result) {
+                return appLock.ask("작성 중인 내용이 사라질 수 있어요. 계속할까요?",null,true,result);
+            }
             @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
                 if (locationCallback != null || !(ORIGIN.equals(origin) || (ORIGIN+"/").equals(origin))) {
                     callback.invoke(origin,false,false);

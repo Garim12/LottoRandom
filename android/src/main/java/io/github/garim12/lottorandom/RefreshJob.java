@@ -274,8 +274,8 @@ public final class RefreshJob extends JobService {
         notify(c,key,title,text,open(c));
     }
     @android.annotation.SuppressLint("MissingPermission")
-    static void notify(Context c,String key,String title,String text,PendingIntent link) {
-        if (!permitted(c)) return;
+    static boolean notify(Context c,String key,String title,String text,PendingIntent link) {
+        if (!permitted(c)) return false;
         SharedPreferences options=prefs(c);
         int hide=options.getBoolean("appLock",false)?3:options.getInt("conceal",0);
         boolean draw=key.startsWith("draw"),win=key.startsWith("wins");
@@ -291,5 +291,6 @@ public final class RefreshJob extends JobService {
         c.getSystemService(NotificationManager.class).notify(key,1,n);
         for(String k:ALERT_KEYS)if(k.equals(key))prefs(c).edit().putLong("posted",System.currentTimeMillis()).apply();
         Archive.append(c,Archive.ALERTS,key,title+" · "+text);
+        return true;
     }
 }

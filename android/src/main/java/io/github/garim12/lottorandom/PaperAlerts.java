@@ -139,8 +139,9 @@ final class PaperAlerts {
                 arm(c,game,round,due);
                 return true;
             }
-            p.edit().putInt("repeated-"+game,round).remove("repeatDue-"+game).apply();
-            RefreshJob.notify(c,"paper"+game,"행운번호","앱에서 새 소식을 확인하세요.",open(c));
+            // Keep the deadline while notifications are off. restore() rearms it.
+            if(RefreshJob.notify(c,"paper"+game,"행운번호","앱에서 새 소식을 확인하세요.",open(c)))
+                p.edit().putInt("repeated-"+game,round).remove("repeatDue-"+game).apply();
         }
         return true;
     }
