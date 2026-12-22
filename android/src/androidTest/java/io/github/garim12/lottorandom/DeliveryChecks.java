@@ -32,16 +32,16 @@ public final class DeliveryChecks extends Instrumentation {
                 waitForIdleSync();
                 android.net.Uri file = ShareImage.save(c,"iVBORw0KGgo=");
                 runOnMainSync(() -> {
-                    check(activity.appLock.dialog.getWindow().getDecorView().getVisibility()==android.view.View.VISIBLE,"Dialog missing while unlocked");
+                    check(activity.appLock.dialogs.get(0).getWindow().getDecorView().getVisibility()==android.view.View.VISIBLE,"Dialog missing while unlocked");
                     RefreshJob.prefs(c).edit().putBoolean("appLock",true).commit();
                     activity.appLock.stop();
-                    check(activity.appLock.dialog.getWindow().getDecorView().getVisibility()!=android.view.View.VISIBLE,"Dialog shown before authentication");
+                    check(activity.appLock.dialogs.get(0).getWindow().getDecorView().getVisibility()!=android.view.View.VISIBLE,"Dialog shown before authentication");
                     check(android.os.Build.VERSION.SDK_INT<29 || picker[0].getWindow().getDecorView().getVisibility()!=android.view.View.VISIBLE,"Picker shown before authentication");
                     activity.workbook = new byte[]{1};
                     activity.onActivityResult(MainActivity.EXCEL,Activity.RESULT_OK,new Intent().setData(file));
                     check(activity.workbook!=null,"Document written before authentication");
                     picker[0].dismiss();
-                    activity.appLock.dialog.dismiss();
+                    activity.appLock.dialogs.get(0).dismiss();
                 });
                 result.putString("stream","PASS dialog (and picker on API 29+) hidden and document held while locked. Debug app lock enabled. Launch the activity and authenticate.\n");
                 finish(Activity.RESULT_OK,result);

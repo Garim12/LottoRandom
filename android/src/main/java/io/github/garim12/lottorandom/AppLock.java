@@ -29,7 +29,8 @@ final class AppLock {
     private volatile boolean blocked, resumed;
     private boolean prompting, configuring, credential, interrupted, canceled;
     private CancellationSignal signal;
-    AlertDialog dialog;
+    // The page and the save question can each have one open.
+    final List<AlertDialog> dialogs = new ArrayList<>();
     private final List<View> covered = new ArrayList<>();
 
     AppLock(MainActivity activity,WebView web,Button cover) {
@@ -49,7 +50,7 @@ final class AppLock {
         activity.getWindow().setFlags(secure,WindowManager.LayoutParams.FLAG_SECURE);
         web.setVisibility(hidden() ? View.INVISIBLE : View.VISIBLE);
         cover.setVisibility(hidden() ? View.VISIBLE : View.GONE);
-        if (dialog != null) {
+        for (AlertDialog dialog : dialogs) {
             dialog.getWindow().setFlags(secure,WindowManager.LayoutParams.FLAG_SECURE);
             dialog.getWindow().getDecorView().setVisibility(hidden() ? View.GONE : View.VISIBLE);
         }
@@ -84,10 +85,14 @@ final class AppLock {
                     (d,which) -> ((JsPromptResult)result).confirm(edit.getText().toString()));
         }
         if (cancelable) builder.setNegativeButton(android.R.string.cancel,(d,which) -> result.cancel());
-        dialog = builder.create();
-        render();
-        dialog.show();
+        show(builder.create());
         return true;
+    }
+    void show(AlertDialog next) {
+        dialogs.add(next);
+        next.setOnDismissListener(dialogs::remove);
+        render();
+        next.show();
     }
     void pause() {
         resumed = false;
@@ -109,7 +114,7 @@ final class AppLock {
     }
     void close() {
         if (signal != null) signal.cancel();
-        if (dialog != null) dialog.dismiss();
+        for (AlertDialog dialog : dialogs) dialog.dismiss();
     }
     void toggle() {
         if (resumed && !blocked && !prompting) authenticate(true);

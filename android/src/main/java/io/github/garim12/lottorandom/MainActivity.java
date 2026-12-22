@@ -38,7 +38,7 @@ public final class MainActivity extends Activity {
     void changed() {
         if (isDestroyed()) return;
         web.evaluateJavascript("window.dispatchEvent(new Event('lucky-status'))",null);
-        saveDocument();
+        saveDocument(false);
     }
     private void syncComplete() {
         if (!isDestroyed()) web.evaluateJavascript("window.dispatchEvent(new Event('lucky-sync'))",null);
@@ -65,9 +65,23 @@ public final class MainActivity extends Activity {
     static final int EXCEL = 6, LOCATION = 7;
     byte[] workbook;
     private Uri document;
-    // Anybody can finish the save screen from Recents, so the plain file is written only after authentication.
-    private void saveDocument() {
-        if (document == null || appLock.hidden()) return;
+    private boolean asking;
+    // Anybody can finish the save screen from Recents, so a location chosen behind the lock needs the owner's consent.
+    private void saveDocument(boolean agreed) {
+        if (document == null || asking || appLock.hidden() || isFinishing()) return;
+        if (!agreed && workbook != null) {
+            asking = true;
+            appLock.show(new android.app.AlertDialog.Builder(this).setTitle("행운번호").setCancelable(false)
+                    .setMessage("파일을 저장할 위치가 선택됐어요. 직접 고른 위치가 맞으면 저장하세요.\n\n파일은 암호화되지 않아요.")
+                    .setPositiveButton("저장",(d,which) -> { asking = false; saveDocument(true); })
+                    .setNegativeButton("저장 안 함",(d,which) -> {
+                        asking = false;
+                        workbook = null;
+                        document = null;
+                        notifyUser("저장하지 않았어요. 선택된 위치에 빈 파일이 남을 수 있어요.");
+                    }).create());
+            return;
+        }
         byte[] bytes = workbook;
         Uri target = document;
         workbook = null;
@@ -494,8 +508,8 @@ public final class MainActivity extends Activity {
             if (uri == null) workbook = null;
             else {
                 document = uri;
-                saveDocument();
-                if (document != null && workbook != null) notifyUser("잠금을 해제하면 파일을 저장해요.");
+                saveDocument(true);
+                if (document != null && workbook != null) notifyUser("저장하기 전에 한 번 더 물어볼게요.");
             }
         }
         if (code == EXPORT) {
