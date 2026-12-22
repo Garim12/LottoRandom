@@ -36,7 +36,9 @@ public final class MainActivity extends Activity {
         if ("events21".equals(key)||"widgetAt".equals(key)||"posted".equals(key)) changed();
     };
     void changed() {
-        if (!isDestroyed()) web.evaluateJavascript("window.dispatchEvent(new Event('lucky-status'))",null);
+        if (isDestroyed()) return;
+        web.evaluateJavascript("window.dispatchEvent(new Event('lucky-status'))",null);
+        saveDocument();
     }
     private void syncComplete() {
         if (!isDestroyed()) web.evaluateJavascript("window.dispatchEvent(new Event('lucky-sync'))",null);
@@ -60,8 +62,28 @@ public final class MainActivity extends Activity {
     private void exported(boolean ok) {
         if(!isDestroyed())web.evaluateJavascript("window.dispatchEvent(new CustomEvent('lucky-export',{detail:"+ok+"}))",null);
     }
-    private static final int EXCEL = 6, LOCATION = 7;
-    private byte[] workbook;
+    static final int EXCEL = 6, LOCATION = 7;
+    byte[] workbook;
+    private Uri document;
+    // Anybody can finish the save screen from Recents, so the plain file is written only after authentication.
+    private void saveDocument() {
+        if (document == null || appLock.hidden()) return;
+        byte[] bytes = workbook;
+        Uri target = document;
+        workbook = null;
+        document = null;
+        if (bytes == null) { notifyUser("저장 중 앱이 종료돼 빈 파일이 남을 수 있어요. 구매 기록은 그대로예요. 다시 저장해 주세요."); return; }
+        new Thread(() -> {
+            try (OutputStream out = getContentResolver().openOutputStream(target,"wt")) {
+                if (out==null) throw new IOException();
+                out.write(bytes);
+            } catch (IOException | RuntimeException e) {
+                runOnUiThread(() -> notifyUser("파일 저장 실패"));
+                return;
+            }
+            runOnUiThread(() -> notifyUser("파일을 저장했어요."));
+        }).start();
+    }
     private GeolocationPermissions.Callback locationCallback;
     private String locationOrigin;
     private void locationResult(boolean allowed) {
@@ -72,6 +94,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
         state.putString("drawTarget",target.get());
         if (pendingExport != null) state.putString("exportFile",pendingExport.getName());
+        state.putParcelable("document",document);
     }
 
     @Override public void onCreate(Bundle state) {
@@ -79,6 +102,7 @@ public final class MainActivity extends Activity {
         target.set(state==null?destination(getIntent()):state.getString("drawTarget",""));
         String saved = state == null ? null : state.getString("exportFile");
         if (saved != null && saved.matches("backup-[-0-9]+[.]json")) pendingExport = new File(getCacheDir(),saved);
+        if (state != null) document = state.getParcelable("document");
         updater = new Updater(this);
         RefreshJob.schedule(this);
         RefreshJob.prefs(this).registerOnSharedPreferenceChangeListener(listener);
@@ -467,21 +491,12 @@ public final class MainActivity extends Activity {
             picker = null;
         }
         if (code == EXCEL) {
-            byte[] bytes = workbook;
-            workbook = null;
-            if (uri == null) return;
-            if (bytes == null) { notifyUser("저장 중 앱이 종료돼 빈 파일이 남을 수 있어요. 구매 기록은 그대로예요. 다시 저장해 주세요."); return; }
-            Uri target = uri;
-            new Thread(() -> {
-                try (OutputStream out = getContentResolver().openOutputStream(target,"wt")) {
-                    if (out==null) throw new IOException();
-                    out.write(bytes);
-                } catch (IOException | RuntimeException e) {
-                    runOnUiThread(() -> notifyUser("파일 저장 실패"));
-                    return;
-                }
-                runOnUiThread(() -> notifyUser("파일을 저장했어요."));
-            }).start();
+            if (uri == null) workbook = null;
+            else {
+                document = uri;
+                saveDocument();
+                if (document != null && workbook != null) notifyUser("잠금을 해제하면 파일을 저장해요.");
+            }
         }
         if (code == EXPORT) {
             File file = pendingExport;
