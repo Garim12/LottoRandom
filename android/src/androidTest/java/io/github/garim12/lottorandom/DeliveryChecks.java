@@ -23,16 +23,23 @@ public final class DeliveryChecks extends Instrumentation {
             if (lockTest) {
                 RefreshJob.prefs(c).edit().putBoolean("appLock",false).commit();
                 MainActivity activity = (MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                runOnMainSync(() -> activity.appLock.ask("1, 2, 3, 4, 5, 6",null,true,null));
+                Dialog[] picker = new Dialog[1];
+                runOnMainSync(() -> {
+                    activity.appLock.ask("1, 2, 3, 4, 5, 6",null,true,null);
+                    picker[0] = new DatePickerDialog(activity,null,2026,11,19);
+                    picker[0].show();
+                });
                 waitForIdleSync();
                 runOnMainSync(() -> {
                     check(activity.appLock.dialog.getWindow().getDecorView().getVisibility()==android.view.View.VISIBLE,"Dialog missing while unlocked");
                     RefreshJob.prefs(c).edit().putBoolean("appLock",true).commit();
                     activity.appLock.stop();
                     check(activity.appLock.dialog.getWindow().getDecorView().getVisibility()!=android.view.View.VISIBLE,"Dialog shown before authentication");
+                    check(android.os.Build.VERSION.SDK_INT<29 || picker[0].getWindow().getDecorView().getVisibility()!=android.view.View.VISIBLE,"Picker shown before authentication");
+                    picker[0].dismiss();
                     activity.appLock.dialog.dismiss();
                 });
-                result.putString("stream","PASS dialog hidden while locked. Debug app lock enabled. Launch the activity and authenticate.\n");
+                result.putString("stream","PASS dialog (and picker on API 29+) hidden while locked. Debug app lock enabled. Launch the activity and authenticate.\n");
                 finish(Activity.RESULT_OK,result);
                 return;
             }

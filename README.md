@@ -154,7 +154,7 @@ adb -s EMULATOR shell pm grant io.github.garim12.lottorandom.debug android.permi
 adb -s EMULATOR shell am instrument -w io.github.garim12.lottorandom.debug.test/io.github.garim12.lottorandom.DeliveryChecks
 ```
 
-알림 권한이 꺼진 동안 다시 알림을 보류하는지와 잠금 중 확인창을 숨기는지는 따로 확인합니다. `mutedTest`는 권한을 회수한 뒤 실행하며(Android 13 이상) 디버그 앱의 알림·잠금 설정을 초기화합니다. `lockTest`는 디버그 앱의 잠금을 켠 상태로 끝나므로 마지막에 실행합니다.
+알림 권한이 꺼진 동안 다시 알림을 보류하는지와 잠금 중 확인창과 날짜 선택창을 숨기는지는 따로 확인합니다. `mutedTest`는 권한을 회수한 뒤 실행하며(Android 13 이상) 디버그 앱의 알림·잠금 설정을 초기화합니다. `lockTest`는 디버그 앱의 잠금을 켠 상태로 끝나므로 마지막에 실행합니다.
 
 ```sh
 adb -s EMULATOR shell pm revoke io.github.garim12.lottorandom.debug android.permission.POST_NOTIFICATIONS

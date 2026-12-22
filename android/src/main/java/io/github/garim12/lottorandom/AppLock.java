@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.CancellationSignal;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.inspector.WindowInspector;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.WebView;
@@ -16,6 +17,8 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import java.util.ArrayList;
+import java.util.List;
 
 final class AppLock {
     static final int CREDENTIAL = 61;
@@ -27,6 +30,7 @@ final class AppLock {
     private boolean prompting, configuring, credential, interrupted, canceled;
     private CancellationSignal signal;
     AlertDialog dialog;
+    private final List<View> covered = new ArrayList<>();
 
     AppLock(MainActivity activity,WebView web,Button cover) {
         this.activity = activity;
@@ -48,6 +52,17 @@ final class AppLock {
         if (dialog != null) {
             dialog.getWindow().setFlags(secure,WindowManager.LayoutParams.FLAG_SECURE);
             dialog.getWindow().getDecorView().setVisibility(hidden() ? View.GONE : View.VISIBLE);
+        }
+        // WebView's date, time and color pickers save without the page, so no window may stay above the cover.
+        if (Build.VERSION.SDK_INT < 29) return;
+        if (!hidden()) {
+            for (View view : covered) view.setVisibility(View.VISIBLE);
+            covered.clear();
+        } else for (View view : WindowInspector.getGlobalWindowViews()) {
+            if (view.getVisibility() != View.VISIBLE || ((WindowManager.LayoutParams)view.getLayoutParams()).type ==
+                WindowManager.LayoutParams.TYPE_BASE_APPLICATION) continue;
+            view.setVisibility(View.GONE);
+            covered.add(view);
         }
     }
     // WebView's own JavaScript dialogs are separate windows that the cover cannot hide.
@@ -74,7 +89,13 @@ final class AppLock {
         dialog.show();
         return true;
     }
-    void pause() { resumed = false; render(); }
+    void pause() {
+        resumed = false;
+        // Android 9 cannot list its windows. Dropping the focus closes the date and time pickers.
+        if (Build.VERSION.SDK_INT < 29 && enabled())
+            web.evaluateJavascript("{const e=document.activeElement;if(e&&/^(date|month|time)$/.test(e.type))e.blur()}",null);
+        render();
+    }
     void stop() {
         if (enabled()) blocked = true;
         if (!credential && signal != null) { interrupted = true; signal.cancel(); }
