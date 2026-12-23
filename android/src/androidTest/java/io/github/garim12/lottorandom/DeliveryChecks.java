@@ -8,10 +8,11 @@ import java.time.*;
 import java.util.*;
 
 public final class DeliveryChecks extends Instrumentation {
-    private boolean lockTest;
+    private boolean lockTest, mutedTest;
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         lockTest = arguments != null && "true".equals(arguments.getString("lockTest"));
+        mutedTest = arguments != null && "true".equals(arguments.getString("mutedTest"));
         start();
     }
     @Override public void onStart() {
@@ -20,8 +21,43 @@ public final class DeliveryChecks extends Instrumentation {
             Context c = getTargetContext();
             if (!c.getPackageName().endsWith(".debug")) throw new IllegalStateException("Debug only");
             if (lockTest) {
-                RefreshJob.prefs(c).edit().putBoolean("appLock",true).commit();
-                result.putString("stream","Debug app lock enabled. Launch the activity and authenticate.\n");
+                RefreshJob.prefs(c).edit().putBoolean("appLock",false).commit();
+                MainActivity activity = (MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                Dialog[] picker = new Dialog[1];
+                runOnMainSync(() -> {
+                    activity.appLock.ask("1, 2, 3, 4, 5, 6",null,true,null);
+                    picker[0] = new DatePickerDialog(activity,null,2026,11,19);
+                    picker[0].show();
+                });
+                waitForIdleSync();
+                android.net.Uri file = ShareImage.save(c,"iVBORw0KGgo=");
+                runOnMainSync(() -> {
+                    check(activity.appLock.dialogs.get(0).getWindow().getDecorView().getVisibility()==android.view.View.VISIBLE,"Dialog missing while unlocked");
+                    RefreshJob.prefs(c).edit().putBoolean("appLock",true).commit();
+                    activity.appLock.stop();
+                    check(activity.appLock.dialogs.get(0).getWindow().getDecorView().getVisibility()!=android.view.View.VISIBLE,"Dialog shown before authentication");
+                    check(android.os.Build.VERSION.SDK_INT<29 || picker[0].getWindow().getDecorView().getVisibility()!=android.view.View.VISIBLE,"Picker shown before authentication");
+                    activity.workbook = new byte[]{1};
+                    activity.onActivityResult(MainActivity.EXCEL,Activity.RESULT_OK,new Intent().setData(file));
+                    check(activity.workbook!=null,"Document written before authentication");
+                    picker[0].dismiss();
+                    activity.appLock.dialogs.get(0).dismiss();
+                });
+                result.putString("stream","PASS dialog (and picker on API 29+) hidden and document held while locked. Debug app lock enabled. Launch the activity and authenticate.\n");
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
+            if (mutedTest) {
+                RefreshJob.schedule(c);
+                check(!RefreshJob.permitted(c),"Revoke POST_NOTIFICATIONS from the debug APK first");
+                SharedPreferences p = RefreshJob.prefs(c);
+                p.edit().clear().putBoolean("draw",true).putBoolean("wins",true).putInt("latestlotto",1253)
+                    .putString("paper-lotto","{\"1253\":2}").putInt("reminded-lotto",1253).putLong("repeatDue-lotto",1L).commit();
+                PaperAlerts.receive(c,new Intent("io.github.garim12.lottorandom.PAPER")
+                    .putExtra("game","lotto").putExtra("round",1253).putExtra("delay",0));
+                check(!p.contains("repeated-lotto") && p.getLong("repeatDue-lotto",0)==1L,"Muted reminder marked as sent");
+                check(PaperAlerts.restore(c)==1,"Muted reminder not pending");
+                result.putString("stream","PASS muted reminder kept\n");
                 finish(Activity.RESULT_OK,result);
                 return;
             }

@@ -29,14 +29,16 @@ public final class MainActivity extends Activity {
     private static final int CAMERA = 1, FILE = 2, EXPORT = 3;
     private WebView web;
     private Updater updater;
-    private AppLock appLock;
+    AppLock appLock;
     private long last;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs,key) -> {
         if ("snapshot".equals(key)) syncComplete();
         if ("events21".equals(key)||"widgetAt".equals(key)||"posted".equals(key)) changed();
     };
     void changed() {
-        if (!isDestroyed()) web.evaluateJavascript("window.dispatchEvent(new Event('lucky-status'))",null);
+        if (isDestroyed()) return;
+        web.evaluateJavascript("window.dispatchEvent(new Event('lucky-status'))",null);
+        saveDocument(false);
     }
     private void syncComplete() {
         if (!isDestroyed()) web.evaluateJavascript("window.dispatchEvent(new Event('lucky-sync'))",null);
@@ -60,8 +62,42 @@ public final class MainActivity extends Activity {
     private void exported(boolean ok) {
         if(!isDestroyed())web.evaluateJavascript("window.dispatchEvent(new CustomEvent('lucky-export',{detail:"+ok+"}))",null);
     }
-    private static final int EXCEL = 6, LOCATION = 7;
-    private byte[] workbook;
+    static final int EXCEL = 6, LOCATION = 7;
+    byte[] workbook;
+    private Uri document;
+    private boolean asking;
+    // Anybody can finish the save screen from Recents, so a location chosen behind the lock needs the owner's consent.
+    private void saveDocument(boolean agreed) {
+        if (document == null || asking || appLock.hidden() || isFinishing()) return;
+        if (!agreed && workbook != null) {
+            asking = true;
+            appLock.show(new android.app.AlertDialog.Builder(this).setTitle("행운번호").setCancelable(false)
+                    .setMessage("파일을 저장할 위치가 선택됐어요. 직접 고른 위치가 맞으면 저장하세요.\n\n파일은 암호화되지 않아요.")
+                    .setPositiveButton("저장",(d,which) -> { asking = false; saveDocument(true); })
+                    .setNegativeButton("저장 안 함",(d,which) -> {
+                        asking = false;
+                        workbook = null;
+                        document = null;
+                        notifyUser("저장하지 않았어요. 선택된 위치에 빈 파일이 남을 수 있어요.");
+                    }).create());
+            return;
+        }
+        byte[] bytes = workbook;
+        Uri target = document;
+        workbook = null;
+        document = null;
+        if (bytes == null) { notifyUser("저장 중 앱이 종료돼 빈 파일이 남을 수 있어요. 구매 기록은 그대로예요. 다시 저장해 주세요."); return; }
+        new Thread(() -> {
+            try (OutputStream out = getContentResolver().openOutputStream(target,"wt")) {
+                if (out==null) throw new IOException();
+                out.write(bytes);
+            } catch (IOException | RuntimeException e) {
+                runOnUiThread(() -> notifyUser("파일 저장 실패"));
+                return;
+            }
+            runOnUiThread(() -> notifyUser("파일을 저장했어요."));
+        }).start();
+    }
     private GeolocationPermissions.Callback locationCallback;
     private String locationOrigin;
     private void locationResult(boolean allowed) {
@@ -72,6 +108,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
         state.putString("drawTarget",target.get());
         if (pendingExport != null) state.putString("exportFile",pendingExport.getName());
+        state.putParcelable("document",document);
     }
 
     @Override public void onCreate(Bundle state) {
@@ -79,6 +116,7 @@ public final class MainActivity extends Activity {
         target.set(state==null?destination(getIntent()):state.getString("drawTarget",""));
         String saved = state == null ? null : state.getString("exportFile");
         if (saved != null && saved.matches("backup-[-0-9]+[.]json")) pendingExport = new File(getCacheDir(),saved);
+        if (state != null) document = state.getParcelable("document");
         updater = new Updater(this);
         RefreshJob.schedule(this);
         RefreshJob.prefs(this).registerOnSharedPreferenceChangeListener(listener);
@@ -139,6 +177,14 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onJsAlert(WebView view,String url,String text,JsResult result) { return appLock.ask(text,null,false,result); }
+            @Override public boolean onJsConfirm(WebView view,String url,String text,JsResult result) { return appLock.ask(text,null,true,result); }
+            @Override public boolean onJsPrompt(WebView view,String url,String text,String value,JsPromptResult result) {
+                return appLock.ask(text,value == null ? "" : value,true,result);
+            }
+            @Override public boolean onJsBeforeUnload(WebView view,String url,String text,JsResult result) {
+                return appLock.ask("작성 중인 내용이 사라질 수 있어요. 계속할까요?",null,true,result);
+            }
             @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
                 if (locationCallback != null || !(ORIGIN.equals(origin) || (ORIGIN+"/").equals(origin))) {
                     callback.invoke(origin,false,false);
@@ -459,21 +505,12 @@ public final class MainActivity extends Activity {
             picker = null;
         }
         if (code == EXCEL) {
-            byte[] bytes = workbook;
-            workbook = null;
-            if (uri == null) return;
-            if (bytes == null) { notifyUser("저장 중 앱이 종료돼 빈 파일이 남을 수 있어요. 구매 기록은 그대로예요. 다시 저장해 주세요."); return; }
-            Uri target = uri;
-            new Thread(() -> {
-                try (OutputStream out = getContentResolver().openOutputStream(target,"wt")) {
-                    if (out==null) throw new IOException();
-                    out.write(bytes);
-                } catch (IOException | RuntimeException e) {
-                    runOnUiThread(() -> notifyUser("파일 저장 실패"));
-                    return;
-                }
-                runOnUiThread(() -> notifyUser("파일을 저장했어요."));
-            }).start();
+            if (uri == null) workbook = null;
+            else {
+                document = uri;
+                saveDocument(true);
+                if (document != null && workbook != null) notifyUser("저장하기 전에 한 번 더 물어볼게요.");
+            }
         }
         if (code == EXPORT) {
             File file = pendingExport;
