@@ -1,4 +1,4 @@
-{"source":"https://www.dhlottery.co.kr/pt720/result","retrievedAt":"2026-12-17T18:03:56.086Z",
+{"source":"https://www.dhlottery.co.kr/pt720/result","retrievedAt":"2026-12-24T19:15:13.150Z",
 "draws":[
 {"round":1,"date":"2020-05-07","group":4,"number":"162132","bonus":"278239"},
 {"round":2,"date":"2020-05-14","group":2,"number":"450558","bonus":"154457"},
@@ -345,5 +345,6 @@
 {"round":343,"date":"2026-11-26","group":1,"number":"574169","bonus":"152448"},
 {"round":344,"date":"2026-12-03","group":2,"number":"980317","bonus":"023986"},
 {"round":345,"date":"2026-12-10","group":4,"number":"408182","bonus":"682465"},
-{"round":346,"date":"2026-12-17","group":2,"number":"658144","bonus":"733563"}
+{"round":346,"date":"2026-12-17","group":2,"number":"658144","bonus":"733563"},
+{"round":347,"date":"2026-12-24","group":5,"number":"329786","bonus":"080077"}
 ]}
