@@ -4,6 +4,7 @@ import {personal,type Personal} from './utils/workspace'
 import {preserveOriginal} from './utils/portable'
 import {automatic,copies} from './recovery'
 import {cleanDraft} from './utils/draftSafe'
+import {dayKST} from './utils/ledger'
 try{cleanDraft()}catch{/* Keep unreadable storage untouched. */}
 const key='lotto-random:personal25'
 export const saved=shallowRef(personal(null))
@@ -42,6 +43,11 @@ export function patch(delta:Partial<Personal>){
 }
 export const backupState=computed(()=> (automatic.value?'자동 백업 켜짐':'자동 백업 꺼짐')+' · '+(copies.value[0]?'최근 사본 '+new Date(copies.value[0]).toLocaleString('ko-KR'):'저장된 복구본 없음'))
 export const weekOffset=ref(0)
+// Today in Korea. It keeps up with midnight while a screen stays open.
+export const today=ref(dayKST())
+export const tick=()=>{today.value=dayKST()}
+setInterval(tick,30000)
+document.addEventListener('visibilitychange',tick)
 export const section=ref('용지')
 export const jump=ref('')
 export const preset=ref<number>()

@@ -5,6 +5,7 @@ interface Android {
   probe(kind:string):void
   official(game:string,lotto:string,pension:string):void
   privacy(on:boolean):void
+  backdrop(top:number,bottom:number,dark:boolean):void
   pendingPapers(data:string):void
   reschedule(game:string,delay:number):boolean
   conceal(mode:number):void

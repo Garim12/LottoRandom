@@ -1,15 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 const props = defineProps<{ number: number }>()
-const tone = computed(() => {
-  if (props.number <= 10) return 'bg-amber-400 text-amber-950 shadow-amber-500/20'
-  if (props.number <= 20) return 'bg-sky-500 text-white shadow-sky-500/20'
-  if (props.number <= 30) return 'bg-rose-500 text-white shadow-rose-500/20'
-  if (props.number <= 40) return 'bg-slate-500 text-white shadow-slate-500/20'
-  return 'bg-emerald-600 text-white shadow-emerald-500/20'
-})
+const tone = computed(() => ['bg-[#ffc83d] text-[#4a3200]','bg-[#1f6fd6] text-white','bg-[#d3354b] text-white','bg-[#64707e] text-white','bg-[#17804e] text-white'][Math.ceil(props.number / 10) - 1])
 </script>
 
 <template>
-  <span class="lotto-ball" :class="tone" :aria-label="`${number}번`">{{ String(number).padStart(2, '0') }}</span>
+  <span class="lotto-ball" :class="tone" :aria-label="`${number}번`">{{ number }}</span>
 </template>

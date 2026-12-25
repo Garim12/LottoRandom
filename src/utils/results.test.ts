@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countdown, lottoResult, nextDraw, pensionResult, pensionTickets } from './results'
+import { countdown, drawTime, drawWhen, lottoResult, nextDraw, pensionResult, pensionTickets } from './results'
 import { histories } from './histories'
 
 describe('official prize rules', () => {
@@ -41,4 +41,14 @@ describe('KST schedule', () => {
     expect(countdown(86401000)).toBe('1일 00:00:01')
     expect(countdown(-1)).toBe('00:00:00')
   })
+})
+
+it('names the next draw day in Korean time', () => {
+  const saturday = drawTime('lotto', 1256)
+  const at = (text: string) => drawWhen(saturday, Date.parse(text))
+  expect(new Date(saturday).toISOString()).toBe('2026-12-26T11:35:00.000Z')
+  expect(at('2026-12-26T00:00:00+09:00')).toBe('오늘 저녁 8시 35분')
+  expect(at('2026-12-25T23:59:59+09:00')).toBe('내일 저녁 8시 35분')
+  expect(at('2026-12-24T23:59:59+09:00')).toBe('12월 26일 토요일 저녁 8시 35분')
+  expect(drawWhen(drawTime('pension', 348), Date.parse('2026-12-31T08:00:00+09:00'))).toBe('오늘 저녁 7시 5분')
 })

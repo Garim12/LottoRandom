@@ -144,13 +144,21 @@ export function useLotteryStorage() {
     if(!write(empty()))reload()
   }
   const favorites=computed(()=>store.value.favorites),history=computed(()=>store.value.history)
-  function save(item:StoredLottery){
-    if(damaged.value)return false
+  // Returns how many numbers were new. A bundle that does not fit is not saved in part.
+  function saveAll(items:StoredLottery[]){
+    if(damaged.value)return 0
     error.value=''
-    if(favorites.value.some(f=>signature(f)===signature(item)))return false
-    if(favorites.value.length>=200){error.value='보관함이 가득 찼어요. 기존 번호를 직접 정리해 주세요.';return false}
-    return write({...store.value,favorites:[item,...favorites.value]})
+    const known=new Set(favorites.value.map(signature))
+    const fresh=items.filter(i=>!known.has(signature(i))&&known.add(signature(i)))
+    if(!fresh.length)return 0
+    const room=200-favorites.value.length
+    if(fresh.length>room){
+      error.value=room>0?'보관함 빈자리는 '+room+'개인데 새 번호가 '+fresh.length+'개라 저장하지 않았어요. 번호를 정리하거나 나눠서 저장해 주세요.':'보관함이 가득 찼어요. 기존 번호를 직접 정리해 주세요.'
+      return 0
+    }
+    return write({...store.value,favorites:[...fresh,...favorites.value]})?fresh.length:0
   }
+  const save=(item:StoredLottery)=>saveAll([item])===1
   function remember(item:StoredLottery){
     const before=original
     const append=()=>write({...store.value,history:[item,...history.value].slice(0,30)})
@@ -162,7 +170,7 @@ export function useLotteryStorage() {
     const list=favorites.value.flatMap(f=>!selected.has(f.id)?[f]:patch?[{...f,...patch}]:f.pinned?[f]:[])
     return write({...store.value,favorites:list},true)
   }
-  return {store,favorites,history,error,damaged,rescue,resetDamaged,reload,undo,save,remember,manage,
+  return {store,favorites,history,error,damaged,rescue,resetDamaged,reload,undo,save,saveAll,remember,manage,
     revert:()=>undo.value&&write(undo.value),
     clearFavorites:()=>manage(favorites.value.map(f=>f.id)),
     clearHistory:()=>write({...store.value,history:[]},true)}

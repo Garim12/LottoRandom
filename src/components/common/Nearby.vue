@@ -187,7 +187,7 @@ function useMap() {
     <p v-if="status" role="status" class="text-xs">{{status}}</p>
     <div ref="surface" class="isolate h-64 rounded-xl" aria-label="판매점 지도"></div>
     <p v-if="failed" class="text-xs">배경 지도를 불러오지 못한 부분이 있어요.</p>
-    <a v-if="selected" class="block rounded-xl bg-emerald-900 p-3 text-white" target="_blank" rel="noopener noreferrer"
+    <a v-if="selected" class="block rounded-2xl bg-emerald-600 p-4 text-white" target="_blank" rel="noopener noreferrer"
       :href="'https://www.google.com/maps/search/?api=1&query='+selected.lat+','+selected.lng">
       <b>{{ active+1 }}. {{ selected.name }} · 지도 앱에서 열기 ↗</b>
       <span class="mt-1 block text-xs">{{ selected.address }}</span>
@@ -205,7 +205,7 @@ function useMap() {
   </div>
 </template>
 <style>
-.shop-pin {background:#065f46;color:white;text-align:center;font:bold 13px/24px system-ui;border:2px solid white;border-radius:50%;box-shadow:0 2px 5px #0005}
+.shop-pin {background:var(--a600);color:white;text-align:center;font:bold 13px/24px system-ui;border:2px solid white;border-radius:50%;box-shadow:0 2px 5px #0005}
 .shop-pin.starred {box-shadow:0 0 0 3px #f59e0b}
-.shop-pin.chosen {background:#7c3aed;outline:3px solid #c4b5fd}
+.shop-pin.chosen {background:#191f28;outline:3px solid var(--a300)}
 </style>

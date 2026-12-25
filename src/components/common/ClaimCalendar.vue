@@ -35,7 +35,7 @@ function move(n:number){
     <div class="grid grid-cols-7 gap-1 text-center text-xs">
       <b v-for="d in '일월화수목금토'" :key="d">{{d}}</b>
       <i v-for="n in first.getUTCDay()" :key="'pad'+n"/>
-      <button v-for="d in count" :key="d" class="min-h-10 rounded-lg tabular-nums aria-pressed:ring-2 aria-pressed:ring-teal-500" :class="days.has(d)?'bg-teal-800 text-white':''" :disabled="!days.has(d)" :aria-pressed="selected===month+'-'+String(d).padStart(2,'0')" @click="selected=month+'-'+String(d).padStart(2,'0')">{{d}}<small v-if="days.has(d)" class="block">{{days.get(d)}}장</small></button>
+      <button v-for="d in count" :key="d" class="min-h-10 rounded-lg tabular-nums aria-pressed:ring-2 aria-pressed:ring-teal-500" :class="days.has(d)?'bg-emerald-600 text-white':''" :disabled="!days.has(d)" :aria-pressed="selected===month+'-'+String(d).padStart(2,'0')" @click="selected=month+'-'+String(d).padStart(2,'0')">{{d}}<small v-if="days.has(d)" class="block">{{days.get(d)}}장</small></button>
     </div>
     <button v-if="selected" class="underline" @click="selected=''">이달 전체 보기</button>
     <p v-if="!detail.length">이달에는 미수령 일정이 없어요.</p>

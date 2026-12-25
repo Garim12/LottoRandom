@@ -26,7 +26,7 @@ function update() {
 }
 </script>
 <template>
-  <aside v-if="available" class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-950 p-3 text-sm font-bold text-white" role="status">
+  <aside v-if="available" class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-emerald-50 py-3 pr-3 pl-4 text-sm font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-100" role="status">
     행운번호 v{{available}}이 나왔어요.
     <button class="secondary-button" @click="update">새로고침</button>
   </aside>

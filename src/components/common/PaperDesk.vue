@@ -1,24 +1,26 @@
 <script setup lang="ts">
-import {ref,computed,watch,shallowRef} from 'vue'
+import {ref,computed,watch,shallowRef,toRefs} from 'vue'
 import {papers,isChecked,stamp} from '../../weekly'
 import {commit,entries} from '../../book'
 import {histories} from '../../utils/histories'
 import {dayKST,formatCode,type Checked,type Purchase} from '../../utils/ledger'
-import {label,money,plusDays,type Paper} from '../../utils/week'
+import {CircleDot,Ticket} from 'lucide-vue-next'
+import {label,money,weekTitle,type Paper} from '../../utils/week'
 import {lottoResult,pensionResult} from '../../utils/results'
 import MatchedNumbers from './MatchedNumbers.vue'
 import {randomId} from '../../utils/random'
-const props=defineProps<{selected:string[],week?:{start:string,filter:string}}>()
-import {drafts,saved,patch,preset,focusId} from '../../workspace'
+import type {LotteryTab} from '../../types/lottery'
+const props=defineProps<{selected:string[],desk:{filter:string,game:'all'|LotteryTab,start:string,end:string}}>()
+const {filter,game,start,end}=toRefs(props.desk)
+import {drafts,saved,patch,preset,focusId,today} from '../../workspace'
 import {statuses} from '../../utils/workspace'
 const rule=saved.value.lists[preset.value??-1]
 preset.value=undefined
 const focus=ref(focusId.value)
 focusId.value=''
-const filter=ref(focus.value?'all':rule?.state??props.week?.filter??'todo'),limit=ref(6)
-const start=ref(focus.value?'':rule?.start??props.week?.start??'')
-const end=ref(focus.value?'':rule?.end??(start.value?plusDays(start.value,6):''))
-const game=ref(rule?.game??'all')
+const limit=ref(10)
+if(focus.value)Object.assign(props.desk,{filter:'all',start:'',end:''})
+else if(rule)Object.assign(props.desk,{filter:rule.state,game:rule.game,start:rule.start,end:rule.end})
 function match(p:Checked){
  switch(filter.value){
  case 'todo':return p.rank!==null&&!isChecked(p)
@@ -39,12 +41,12 @@ try{
  if(cursor?.scope===scope()&&filter.value==='todo')resume.value=cursor.id
 }catch{/* 세션 저장소를 쓰지 못해도 대조는 가능해요. */}
 const displayed=computed(()=>{
- const all=matched.value
+ const all=[...matched.value].sort((a,b)=>b[0]!.date.localeCompare(a[0]!.date))
  if(!resume.value||filter.value!=='todo')return all
  const i=all.findIndex(s=>s[0]?.id===resume.value)
  return i<=0?all:[all[i]!,...all.slice(0,i),...all.slice(i+1)]
 })
-watch([game,start,end,filter],()=>{resume.value='';limit.value=6})
+watch([game,start,end,filter],()=>{resume.value='';limit.value=10})
 function remember(e:Event,id:string){
  if(filter.value!=='todo'||!(e.target as HTMLDetailsElement).open)return
  try{sessionStorage.setItem(cursorKey,JSON.stringify({scope:scope(),id}))}catch{/* 저장소 제한 */}
@@ -140,28 +142,44 @@ function expected(p:Checked){
   const n=prompt('예정 지급 횟수',String(p.periods??1))
   if(n)change([p.id],r=>({...r,expected:Number(s),periods:Number(n)}))
 }
+const group=(sheet:Checked[])=>weekTitle(sheet[0]!.date,today.value)
+const day=(d:string)=>Number(d.slice(5,7))+'월 '+Number(d.slice(8))+'일'
+function state(sheet:Checked[]){
+  if(sheet[0]!.rank===null)return '추첨 전'
+  const best=Math.min(...sheet.map(p=>p.rank||99))
+  return best===99?'당첨 없음':(best===8?'보너스':best+'등')+' 당첨'
+}
 const paid=(p:Paper)=>p.payments?.reduce((s,n)=>s+n.amount,0)??0
 </script>
 <template>
 <section class="weekly">
-  <div class="filters25"><button v-for="k in (['all','todo','unclaimed','paid'] as const)" :key="k" :aria-pressed="filter===k&&!focus" @click="focus='';filter=k">{{statuses[k]}}</button></div>
-  <div class="flex gap-2 flex-wrap">
-    <select v-model="filter" aria-label="용지 상태" @change="focus=''"><option v-for="(name,k) in statuses" :key="k" :value="k">{{name}}</option></select>
-    <details class="paper24 w-full"><summary>상세 필터 · 홈에 목록 저장</summary>
-    <select v-model="game" aria-label="용지 종류"><option value="all">두 복권</option><option value="lotto">로또</option><option value="pension">연금복권</option></select>
-    <label>구매 시작일<input type="date" v-model="start"></label><label>구매 종료일<input type="date" v-model="end"></label>
-    <button class="secondary-button" @click="saveList">홈에 목록 저장</button></details>
-    <button v-if="selected.length" class="secondary-button" @click="bind">선택한 게임 묶기</button>
-  </div>
-  <button v-if="start||end||focus||game!=='all'" class="secondary-button" @click="start='';end='';focus='';game='all'">{{start}} 필터 해제</button>
-  <p v-if="!displayed.length">조건에 맞는 용지가 없어요. 전체를 누르거나 필터를 해제하세요.</p>
-  <p role="status">{{displayed.length}}장 · 해당 {{count}}게임 {{notes}}</p>
-  <p v-if="filter==='todo'&&displayed.length">완료하면 다음 용지로 이어져요.</p>
+  <div class="filters25"><button v-for="k in (['all','todo','unclaimed'] as const)" :key="k" :aria-pressed="filter===k&&!focus" @click="focus='';filter=k">{{statuses[k]}}</button></div>
+  <details class="text-sm"><summary>{{start||end||focus||game!=='all'||!['all','todo','unclaimed'].includes(filter)?'필터 적용 중 · '+statuses[filter as keyof typeof statuses]:'필터 더 보기'}}</summary>
+    <div class="grid gap-3 pb-2">
+      <label>상태<select v-model="filter" @change="focus=''"><option v-for="(name,k) in statuses" :key="k" :value="k">{{name}}</option></select></label>
+      <label>복권<select v-model="game"><option value="all">두 복권</option><option value="lotto">로또</option><option value="pension">연금복권</option></select></label>
+      <div class="pair25"><label>산 날 시작<input type="date" v-model="start"></label><label>산 날 끝<input type="date" v-model="end"></label></div>
+      <div class="flex flex-wrap gap-2"><button class="secondary-button" @click="saveList">홈에 목록 저장</button>
+      <button v-if="start||end||focus||game!=='all'||filter!=='all'" class="secondary-button" @click="start='';end='';focus='';game='all';filter='all'">필터 해제</button></div>
+    </div>
+  </details>
+  <button v-if="selected.length" class="secondary-button" @click="bind">선택한 게임 묶기</button>
+  <p role="status" :class="{'sr-only':!papers.length&&!notes}">{{displayed.length}}장, {{count}}게임 {{notes}}</p>
+  <p v-if="filter==='todo'&&displayed.length" class="lead">용지를 다 맞춰 보면 다음 용지로 이어져요.</p>
   <button class="secondary-button" v-if="deleted?.after===entries" @click="undoLocation">위치 삭제 취소</button>
-  <details v-for="(sheet,i) in displayed.slice(0,limit)" :key="sheet[0]!.id" class="paper24 slip24" :open="i===0" @toggle.self="remember($event,sheet[0]!.id)">
-    <summary>{{label(sheet[0]!.game)}} {{sheet[0]!.round}}회 · {{sheet[0]!.date}} · {{sheet.length}}게임</summary>
-    <div v-for="(p,j) in sheet" v-show="filter!=='unclaimed'||match(p)" :key="p.id" :class="{'selected25':filter==='unclaimed'&&match(p)||focus===p.id}" class="py-3 border-t border-dashed border-slate-400">
-      <strong>{{String.fromCharCode(65+j)}}줄 · {{p.rank===null?'대기':p.rank===8?'보너스':p.rank?p.rank+'등':'미당첨'}}</strong>
+  <p v-if="!displayed.length" class="lead py-8 text-center">{{papers.length?'조건에 맞는 복권이 없어요.':'아직 등록한 복권이 없어요.'}}</p>
+  <div>
+  <template v-for="(sheet,i) in displayed.slice(0,limit)" :key="sheet[0]!.id">
+  <h3 v-if="!i||group(sheet)!==group(displayed[i-1]!)" class="pt-3 pb-1 text-sm font-semibold text-slate-500 dark:text-slate-300">{{group(sheet)}}</h3>
+  <details :open="!i&&(filter==='todo'||!!focus)" @toggle.self="remember($event,sheet[0]!.id)">
+    <summary class="list-row">
+      <span class="tile" :class="sheet[0]!.game"><component :is="sheet[0]!.game==='lotto'?CircleDot:Ticket" :size="21" aria-hidden="true"/></span>
+      <span class="min-w-0 flex-1"><b>{{label(sheet[0]!.game)}} {{sheet[0]!.round}}회</b><small>{{sheet.length}}게임 · {{day(sheet[0]!.date)}}에 샀어요</small></span>
+      <span class="shrink-0 text-right text-sm font-semibold text-slate-500 dark:text-slate-300"><span :class="{point:sheet.some(p=>p.rank)}">{{state(filter==='unclaimed'?sheet.filter(match):sheet)}}</span><small v-if="sheet[0]!.rank!==null&&!sheet.every(isChecked)">확인 전</small></span>
+    </summary>
+    <div class="mb-3 space-y-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800">
+    <div v-for="(p,j) in sheet" :key="p.id" :class="{'selected25':filter==='unclaimed'&&match(p)||focus===p.id}" class="border-t border-slate-200 pt-3 first:border-0 first:pt-0 dark:border-slate-700">
+      <strong>{{String.fromCharCode(65+j)}}줄 · {{p.rank===null?'추첨 전':p.rank===8?'보너스':p.rank?p.rank+'등':'당첨 없음'}}</strong>
       <MatchedNumbers :item="p"/><p>{{explain(p)}}</p>
       <p v-if="p.seen&&!isChecked(p)" role="alert" class="font-bold">이전 확인 후 이력이 변경됐어요. 다시 대조하세요.</p>
       <button class="secondary-button" v-if="p.rank" @click="change([p.id],r=>({...r,claimed:!r.claimed}))">{{p.claimed?'미수령으로 되돌리기':'수령 완료로 표시'}}</button>
@@ -189,7 +207,10 @@ const paid=(p:Paper)=>p.payments?.reduce((s,n)=>s+n.amount,0)??0
       <button class="secondary-button" @click="clearLocations(sheet)">위치 기록 지우기</button>
     </details>
     <button v-if="sheet[0]!.rank!==null" class="cta24" @click="verify(sheet)">{{sheet.every(isChecked)?'확인 취소':'이 용지 확인 완료'}}</button>
+    </div>
   </details>
-  <button class="secondary-button" v-if="displayed.length>limit" @click="limit+=10">용지 더 보기</button>
+  </template>
+  </div>
+  <button class="secondary-button" v-if="displayed.length>limit" @click="limit+=10">더 보기</button>
 </section>
 </template>

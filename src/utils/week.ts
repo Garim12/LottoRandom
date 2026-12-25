@@ -7,6 +7,12 @@ export const label=(game:LotteryTab)=>game==='lotto'?'로또':'연금복권'
 export const money=(v:number)=>v.toLocaleString('ko-KR')+'원'
 export const plusDays=(d:string,days:number)=>new Date(Date.parse(d)+days*86400000).toISOString().slice(0,10)
 export const monday=(date:string)=>plusDays(date,-(new Date(date).getUTCDay()+6)%7)
+export function weekTitle(day:string,today:string){
+  const start=monday(today)
+  if(monday(day)===start)return '이번 주'
+  if(monday(day)===plusDays(start,-7))return '지난주'
+  return (day.slice(0,4)===today.slice(0,4)?'':day.slice(0,4)+'년 ')+Number(day.slice(5,7))+'월'
+}
 export const weekOf=(rows:Purchase[],start:string,game?:LotteryTab)=>{
   const end=plusDays(start,7)
   return rows.filter(p=>p.date>=start&&p.date<end&&(!game||p.game===game)).reduce((s,p)=>s+p.cost,0)

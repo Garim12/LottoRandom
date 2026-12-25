@@ -11,7 +11,7 @@ const value=computed(()=>pension.value?pensionPayout(rank.value):
   /^\d{1,13}$/.test(gross.value) && Number(gross.value)<=1e12 ? payout(Number(gross.value)) : null)
 </script>
 <template>
-  <details class="mt-3 rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+  <details class="rounded-3xl">
     <summary class="cursor-pointer list-none px-4 py-4 text-sm font-bold"><Calculator :size="19" class="mr-2 inline text-emerald-600"/>당첨금 세후 계산기</summary>
     <div class="space-y-3 px-4 pb-4 text-sm">
       <div class="grid grid-cols-2 gap-2">
@@ -23,11 +23,11 @@ const value=computed(()=>pension.value?pensionPayout(rank.value):
       <label v-else class="block">한 게임의 세전 당첨금(원)
         <input v-model="gross" inputmode="numeric" maxlength="13" class="mt-1 min-h-12 w-full rounded-xl border px-3 text-lg font-bold" />
       </label>
-      <div v-if="value" role="status" class="rounded-2xl bg-emerald-950 p-4 text-white tabular-nums">
-        <p class="text-xs text-emerald-200">예상 실수령액{{ value.months>1?' · 매월':'' }}</p>
+      <div v-if="value" role="status" class="rounded-2xl bg-slate-100 dark:bg-slate-900 p-4 tabular-nums">
+        <p class="text-xs text-slate-600 dark:text-slate-300">예상 실수령액{{ value.months>1?' · 매월':'' }}</p>
         <strong class="block break-all text-2xl">{{ money(value.monthly) }}</strong>
         <p v-if="value.months>1" class="mt-1">{{ value.months }}개월 합계 {{ money(value.net) }}</p>
-        <p class="mt-3 border-t border-white/20 pt-3 text-xs">세전 {{ money(value.gross) }} · 예상 세금 {{ money(value.tax) }}</p>
+        <p class="mt-3 border-t border-slate-300/60 pt-3 text-xs">세전 {{ money(value.gross) }} · 예상 세금 {{ money(value.tax) }}</p>
       </div>
       <p v-else role="alert">0~1조 원 범위의 숫자만 입력하세요.</p>
       <p class="text-xs leading-5">한 건당 200만 원 이하는 비과세로 계산해요. 로또는 구입비 1,000원을 뺀 금액에 3억 원까지 22%, 초과분에 33%를 적용해요. 연금식은 매월 22%로 추정해요. 실제 지급액과 차이가 있을 수 있어요.</p>

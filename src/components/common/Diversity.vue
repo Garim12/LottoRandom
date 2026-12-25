@@ -9,7 +9,7 @@ const props=defineProps<{game:LotteryTab,codes:string[]}>()
 const info=computed(()=>diversity(props.game,props.codes))
 </script>
 <template>
-  <div v-if="codes.length" class="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+  <div v-if="codes.length" class="space-y-2 rounded-3xl p-4 text-xs text-slate-800">
     <div class="flex justify-between font-bold"><span>조합 다양성</span><span>고유 조합 {{info.unique}} / {{codes.length}}장</span></div>
     <p>{{game==='lotto'?'서로 다른 번호':'서로 다른 숫자'}} {{info.distinct}}개 · 끝자리 {{info.ends}}종</p>
     <template v-if="codes.length>1">

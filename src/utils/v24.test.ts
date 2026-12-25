@@ -6,7 +6,7 @@ it('keeps Android visibility preferences optional for old backups',()=>{
  expect(deviceSettings({...device,conceal:3}).conceal).toBe(3)
  expect(()=>deviceSettings({...device,conceal:4})).toThrow()
 })
-import {monday,plusDays,weekOf,slips,paper,reconcile} from './week'
+import {monday,plusDays,weekOf,weekTitle,slips,paper,reconcile} from './week'
 import {plannerData} from './planner'
 import {assess,readBackup} from './ledger'
 import {revise} from './studio'
@@ -51,4 +51,12 @@ for(const g of ['lotto','pension'] as const)it('pairs deterministic comparison s
  expect(d[0]).toEqual(d[1])
  expect(d[0]!.max).toBeLessThanOrEqual(30)
  expect(d[0]!.first).toHaveLength(5)
+})
+it('names purchase groups by week, then by month',()=>{
+ expect(weekTitle('2026-12-21','2026-12-25')).toBe('이번 주')
+ expect(weekTitle('2026-12-20','2026-12-25')).toBe('지난주')
+ expect(weekTitle('2026-12-14','2026-12-25')).toBe('지난주')
+ expect(weekTitle('2026-12-13','2026-12-25')).toBe('12월')
+ expect(weekTitle('2026-12-31','2027-01-01')).toBe('이번 주')
+ expect(weekTitle('2026-12-20','2027-01-01')).toBe('2026년 12월')
 })

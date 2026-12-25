@@ -106,7 +106,7 @@ async function runMerge(){
         if(k==='desk26'){
           if(has(k)&&extra.settings[k]!=null){
             if(readableSettings(prior).desk26!==prior.desk26){
-              message.value='설정에서 손상된 예치금 원본을 먼저 보관하세요.'
+              message.value='전체 메뉴의 저장 공간과 진단에서 손상된 예치금 원본을 먼저 보관하세요.'
               return
             }
             next[k]=extra.settings[k]

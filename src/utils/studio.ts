@@ -57,13 +57,16 @@ export function batchCodes(game:LotteryTab,text:string) {
   if(rows.length>5) throw Error('용지 한 장은 최대 5게임입니다.')
   return rows.map(s=>parseCode(game,s))
 }
-export const homeLabels={draws:'최근 당첨번호',actions:'번호 생성과 사진 등록',mine:'이달의 내 복권',desk:'회차별 내 번호',check:'즐겨찾기 구매 체크',rounds:'회차별 당첨 결과',stores:'주변 판매점',tax:'세후 계산기',calendar:'구매 달력과 예산'}
+export const homeLabels={actions:'다음 추첨과 번호 만들기',draws:'최근 당첨번호',mine:'내 복권',desk:'회차별 내 번호',check:'저장한 번호 구매 체크',rounds:'회차별 당첨 결과',stores:'주변 판매점',tax:'당첨금 세금 계산',calendar:'구매 달력과 예산',week:'주간 결산과 한도'}
 export type Panel=keyof typeof homeLabels
 export const panels=Object.keys(homeLabels) as Panel[]
 export function homeSettings(input:unknown) {
+  if(input===null)return {order:[...panels],hidden:panels.slice(3)}
   const state=input as {order?:unknown,hidden?:unknown}
   const valid=(v:unknown):Panel[]=>Array.isArray(v)?[...new Set(v.filter((k):k is Panel=>panels.includes(k)))]:[]
-  const order=[...new Set([...valid(state?.order),...panels])]
-  const hidden=valid(state?.hidden)
-  return {order,hidden:hidden.length===panels.length?[]:hidden}
+  const kept=valid(state?.order)
+  const order=[...new Set([...kept,...panels])]
+  // Layouts saved before the week card existed keep what the user arranged.
+  const hidden=[...new Set([...valid(state?.hidden),...(kept.includes('week')?[]:['week' as const])])]
+  return {order,hidden}
 }

@@ -61,15 +61,15 @@ function pump(){
 <template>
   <details class="mt-3 rounded-2xl border border-slate-300/60 p-3 text-sm">
     <summary class="cursor-pointer py-1 font-bold">내 프리셋 백테스트</summary>
-    <p v-if="!presets.length" class="mt-2">번호 생성 → 15가지 전략에서 프리셋을 먼저 저장하세요.</p>
+    <p v-if="!presets.length" class="mt-2">번호의 고르는 방식 → 15가지 전략에서 프리셋을 먼저 저장하세요.</p>
     <p v-else class="my-3 text-xs leading-5">{{start}}~{{end}}회 · 매회 5장씩, 추첨 직전까지의 자료와 저장한 비율을 사용해요. 고정·제외 번호는 적용하지 않아요. 긴 기간은 시간이 걸릴 수 있어요.</p>
     <div v-if="presets.length>1" class="mb-2 space-y-2">
       <button v-if="!progress.size" class="min-h-11 w-full rounded-xl bg-emerald-700 font-bold text-white" @click="run(selected.length?presets.filter(p=>selected.includes(p.name)):presets)">{{selected.length?'선택 '+selected.length+'개':'전체 '+presets.length+'개'}} 비교 계산</button>
       <button v-else class="secondary-button" @click="stop">계산 중단 · {{progress.size}}개 남음</button>
-      <div v-if="ranking.length" class="rounded-xl bg-emerald-950 p-3 text-white">
+      <div v-if="ranking.length" class="rounded-xl bg-slate-100 dark:bg-slate-900 p-3">
         <b>프리셋 순위 · 일치율 기준</b>
         <div v-for="[name,r] in ranking" :key="name" class="mt-2 flex items-baseline justify-between gap-2 text-xs tabular-nums">
-          <span class="break-all">{{ranking.findIndex(row=>row[1].mean===r.mean)+1}}위 {{name}}</span><b class="shrink-0 text-teal-200">{{(r.mean/6*100).toFixed(2)}}% · {{r.count-r.ranks[0]!}}장 당첨</b>
+          <span class="break-all">{{ranking.findIndex(row=>row[1].mean===r.mean)+1}}위 {{name}}</span><b class="shrink-0 point">{{(r.mean/6*100).toFixed(2)}}% · {{r.count-r.ranks[0]!}}장 당첨</b>
         </div>
       </div>
     </div>

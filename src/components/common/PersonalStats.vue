@@ -12,7 +12,7 @@ const percent = (n: number | null) => n === null ? '—' : n.toLocaleString('ko-
 const money = (n: number) => n.toLocaleString('ko-KR') + '원'
 </script>
 <template>
-  <section class="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 tabular-nums dark:border-slate-700 dark:bg-slate-800">
+  <section class="space-y-4 rounded-3xl p-5 tabular-nums">
     <h2 class="font-black">누적 구매 성적</h2>
     <div class="grid grid-cols-2 gap-3">
       <p class="text-xs">당첨률<strong class="mt-1 block text-xl text-emerald-700 dark:text-emerald-300">{{ percent(stats.winRate) }}</strong></p>

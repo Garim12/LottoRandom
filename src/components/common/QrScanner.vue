@@ -123,7 +123,7 @@ async function photo(e: Event) {
   <div class="grid grid-cols-2 gap-2">
     <button type="button" class="secondary-button justify-center" @click="active ? stop() : camera()"><ScanLine :size="18" />{{ active ? '스캔 종료' : 'QR 스캔' }}</button>
     <label class="secondary-button relative cursor-pointer justify-center focus-within:ring"><ImagePlus :size="17" />사진 선택<input type="file" accept="image/*" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="photo" /></label>
-    <button v-if="!active" type="button" class="col-span-2 min-h-12 rounded-xl bg-emerald-900 font-bold text-white" @click="camera(true)">실시간 용지 인식 · QR과 번호</button>
+    <button v-if="!active" type="button" class="col-span-2 min-h-12 rounded-2xl bg-emerald-600 font-bold text-white" @click="camera(true)">실시간 용지 인식 · QR과 번호</button>
     <p v-if="live" class="col-span-2 text-sm" role="status">{{reading?'기기에서 번호를 읽고 있어요…':'용지 한 장의 번호와 회차가 보이게 비춰주세요. 자동으로 다시 읽어요.'}}</p>
     <video v-show="active" ref="video" class="col-span-2 max-h-64 w-full rounded-xl bg-black" playsinline muted></video>
     <p v-if="message" role="alert" class="col-span-2 text-sm text-rose-600 dark:text-rose-300">{{ message }}</p>
