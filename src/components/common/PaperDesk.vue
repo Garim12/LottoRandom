@@ -12,7 +12,7 @@ import {randomId} from '../../utils/random'
 import type {LotteryTab} from '../../types/lottery'
 const props=defineProps<{selected:string[],desk:{filter:string,game:'all'|LotteryTab,start:string,end:string}}>()
 const {filter,game,start,end}=toRefs(props.desk)
-import {drafts,saved,patch,preset,focusId,today} from '../../workspace'
+import {drafts,draftKey,saved,patch,preset,focusId,today} from '../../workspace'
 import {statuses} from '../../utils/workspace'
 const rule=saved.value.lists[preset.value??-1]
 preset.value=undefined
@@ -119,8 +119,12 @@ function schedule(p:Checked){
  if(!day||!amount||amount<1){notes.value='예정일과 금액을 입력하세요.';return}
  if(change([p.id],r=>({...r,schedule:[...r.schedule??[],{day,amount}]})))delete draft(p).amount
 }
+function unschedule(p:Checked,k:number){
+ const due=p.schedule![k]!
+ if(confirm(due.day+' '+money(due.amount)+' 지급 예정을 지울까요?'))change([p.id],r=>({...r,schedule:r.schedule?.filter((_,i)=>i!==k)}))
+}
 function draft(p:Checked){
-  const key=JSON.stringify([p.id,p.game,p.round,p.code])
+  const key=draftKey(p)
   if(!drafts.has(key))drafts.set(key,{day:dayKST()})
   return drafts.get(key)!
 }
@@ -193,7 +197,7 @@ const paid=(p:Paper)=>p.payments?.reduce((s,n)=>s+n.amount,0)??0
         <button class="secondary-button" @click="pay(p)">입금 추가</button>
         <button class="secondary-button" @click="schedule(p)">예정표에 추가</button>
         <button class="secondary-button" v-if="draft(p).amount" @click="delete draft(p).amount">입력 취소</button>
-        <p v-for="(t,k) in p.schedule" :key="'due'+k">예정 {{t.day}}　{{money(t.amount)}} <button class="secondary-button" @click="change([p.id],r=>({...r,schedule:r.schedule?.filter((_,i)=>i!==k)}))">예정 삭제</button></p>
+        <p v-for="(t,k) in p.schedule" :key="'due'+k">예정 {{t.day}}　{{money(t.amount)}} <button class="secondary-button" @click="unschedule(p,k)">예정 삭제</button></p>
         <button v-if="p.payments?.length" class="secondary-button" @click="pay(p,true)">마지막 입금 취소</button>
       </details>
     </div>

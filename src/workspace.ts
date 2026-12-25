@@ -53,6 +53,7 @@ export const jump=ref('')
 export const preset=ref<number>()
 export const focusId=ref('')
 export const activePlan=reactive({game:'lotto' as 'lotto'|'pension',rounds:{lotto:0,pension:0}})
+export const draftKey=(p:{id:string,game:string,round:number,code:string})=>JSON.stringify([p.id,p.game,p.round,p.code])
 export const drafts=reactive(new Map<string,{day:string,amount?:number}>())
 export const memoDrafts=reactive(new Map<string,{raw:string,name:string,memo:string,target:string}>())
 export function plan(key:string){

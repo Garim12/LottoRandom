@@ -76,6 +76,8 @@ function clearSelection(){
   patchCost.value=''
   patchStrategy.value=''
 }
+// Values typed for one selection must not reach the next one.
+watch(()=>selected.value.length,n=>{if(!n)clearSelection()},{flush:'sync'})
 watch(entries,()=>{clearSelection();undo.value=undefined;feedback.value=''}, {flush:'sync'})
 function changeMany(remove:boolean){
   try{
@@ -140,14 +142,16 @@ function clearForm() {
   round.value=suggested()
   untouched=fields()
 }
-function canLeave() {
+const batching=()=>patchDate.value!==''||patchCost.value!==''||patchStrategy.value!==''
+// Closing the form keeps a typed batch edit, so only leaving the book asks about it.
+function canLeave(book=true) {
   if (busy.value) return false
-  return (!uploading.value && !original.value && !lines.value.trim() && !queue.value.length && fields()===untouched) || confirm('입력 중인 내용을 닫을까요?')
+  return (!uploading.value && !original.value && !lines.value.trim() && !queue.value.length && fields()===untouched && !(book&&batching())) || confirm('입력 중인 내용을 닫을까요?')
 }
 function back() {
   if (busy.value || scanner.value?.closeCamera()) return
   if (editing.value) {
-    if (!canLeave()) return
+    if (!canLeave(false)) return
     clearForm()
     message.value = ''
   } else emit('close')
@@ -195,15 +199,21 @@ tick()
 const month=computed(()=>today.value.slice(0,7))
 const whole=(m:string)=>({start:m+'-01',end:new Date(Date.UTC(+m.slice(0,4),+m.slice(5),0)).toISOString().slice(0,10)})
 // Filters of the ticket list. Kept here so they survive switching tabs and opening the form.
-const showAll={filter:'all',game:'all' as 'all'|LotteryTab,start:'',end:''}
 const from=props.week?.start??''
 const desk=reactive({
   filter:props.week?.filter??'all',
   game:props.week?.game??'all' as 'all'|LotteryTab,
   ...(from==='month'?whole(month.value):{start:from,end:from&&plusDays(from,6)}),
 })
-// A list opened for this month moves on together with the sum above it.
-watch(month,(now,before)=>{const was=whole(before);if(desk.start===was.start&&desk.end===was.end)Object.assign(desk,whole(now))})
+// A list opened for this month moves on together with the sum above it, until its dates are changed.
+let follow=from==='month'
+watch(month,now=>{if(follow)Object.assign(desk,whole(now))},{flush:'sync'})
+watch(()=>[desk.start,desk.end],([start,end])=>{const now=whole(month.value);if(start!==now.start||end!==now.end)follow=false})
+// After saving, widen the list only when it would hide the new tickets.
+function reveal(rows:Purchase[]){
+  if(desk.filter!=='all'||rows.some(p=>desk.game!=='all'&&p.game!==desk.game||!!desk.start&&p.date<desk.start||!!desk.end&&p.date>desk.end))
+    Object.assign(desk,{filter:'all',game:'all',start:'',end:''})
+}
 const spent=computed(()=>totals(results.value.filter(p=>p.date.startsWith(month.value)&&(desk.game==='all'||p.game===desk.game))))
 const tabs={'용지':'용지','구매 계획':'계획','당첨금 수령':'수령','결산':'결산','백업':'백업'} as const
 const by = ref<'month' | 'year' | 'strategy'>('month')
@@ -215,7 +225,7 @@ const stats = computed(() => breakdown(checked.value, by.value))
 const peak=computed(()=>Math.max(1,...stats.value.map(s=>Math.abs(s.net))))
 const limit = ref(15)
 const found=computed(()=>findPurchases(sorted.value,query.value))
-watch([query,editing],clearSelection)
+watch(query,clearSelection)
 watch(query,()=>limit.value=15)
 const money = (n: number) => n.toLocaleString('ko-KR') + '원'
 function issues(i:number){
@@ -319,7 +329,7 @@ function add() {
       }
       if (!record([...rows, ...entries.value])) return
       filter.value = 'all'
-      Object.assign(desk,showAll)
+      reveal(rows)
       message.value = slips(rows).length+'장 '+rows.length + '게임을 한 번에 저장했어요.'
       clearForm()
       query.value=''
@@ -342,12 +352,14 @@ function add() {
       if(!current || Object.keys(current).concat(Object.keys(old)).some(k=>current[k as keyof Purchase]!==old[k as keyof Purchase])) throw Error('다른 창에서 바뀐 기록이에요. 닫고 다시 확인하세요.')
       const changed=revise(current,rows[0]!)
       const moved=current.game!==changed.game||current.round!==changed.round||current.code!==changed.code
-      if(moved&&(current.claimed||current.claimBy||current.schedule?.length||current.expected||current.periods)&&!confirm('복권 종류, 회차 또는 번호를 바꾸면 이 기록의 수령 표시와 지급 예정 정보가 지워져요. 계속할까요?'))return
+      const typed=drafts.get(draftKey(current))?.amount
+      if(moved&&(current.claimed||current.claimBy||current.schedule?.length||current.expected||current.periods||typed)&&!confirm('복권 종류, 회차 또는 번호를 바꾸면 이 기록의 수령 표시, 지급 예정 정보와 입력 중인 입금액이 지워져요. 계속할까요?'))return
       if(!record(entries.value.map(p=>p.id===old.id?changed:p)))return
+      if(moved)drafts.delete(draftKey(current))
       message.value='구매 기록을 수정했어요.'
     } else {
       if(!record([...rows,...entries.value]))return
-      Object.assign(desk,showAll)
+      reveal(rows)
       message.value='1장 '+codes.length+'게임을 구매 기록에 저장했어요.'
     }
     clearForm()
@@ -369,7 +381,7 @@ function correctDate(p: Purchase, event: Event) {
     message.value = '구매일을 수정했어요.'
   } catch (e) { input.value = p.date; message.value = (e as Error).message }
 }
-import {section,jump,backupState,hasDraft,focusId,today,tick,failed as personalDamaged} from '../../workspace'
+import {section,jump,backupState,hasDraft,focusId,today,tick,drafts,draftKey,failed as personalDamaged} from '../../workspace'
 import {interrupted,acknowledge,consent,exclusive,transaction,transfer,checkReceipt,totalsText} from '../../transfer'
 import {counts} from '../../utils/workspace'
 import {slips,plusDays} from '../../utils/week'

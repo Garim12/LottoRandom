@@ -86,6 +86,11 @@ async page=>{
     await start(prior)
     return await page.getByRole('heading',{name:/^\d+월 내 복권$/}).count()===0
   })
+  const dates=()=>page.locator('.pair25 input[type=date]').evaluateAll(all=>all.map(i=>i.value))
+  const records=()=>page.locator('summary').filter({hasText:'게임별 기록'}).click()
+  const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('lotto-random:purchases:v1')).purchases)
+  const asked=()=>page.evaluate(()=>window.asked.length)
+  const answer=v=>page.evaluate(v=>{window.answer=v},v)
   const older=[...prior,buy('9',new Date(Date.now()-40*86400000).toISOString().slice(0,10),lotto-5,'020304050607')]
   await check('the spending row opens the same product, month and sum',async()=>{
     await start(older);await click('내 복권');await click('백업');await click('홈');await click('로또')
@@ -111,9 +116,10 @@ async page=>{
   await check('the week report opens the tickets of that week',async()=>{
     const day=await page.evaluate(()=>new Date(Date.now()+32400000).toISOString().slice(0,10))
     await start([buy('7',day,pension+1,'1012345'),...older],{'lotto-random:home:v1':{order:['week','actions','draws','mine'],hidden:[]}})
-    await page.locator('main .weekly .cta24').first().click()
-    await page.waitForTimeout(200);const t=await body()
-    return /[1-9]\d*장, [1-9]\d*게임/.test(t)&&/월에 쓴 돈/.test(t)||t.match(/\d+장, \d+게임/)?.[0]
+    const week=(await page.locator('main .weekly').innerText()).match(/\d{4}\.\d\d\.\d\d/g).slice(0,2).map(d=>d.replaceAll('.','-'))
+    await page.locator('main .weekly .cta24').first().click();await page.waitForTimeout(200)
+    const range=await dates(),t=await body()
+    return /[1-9]\d*장, [1-9]\d*게임/.test(t)&&range.join()===week.join()||[t.match(/\d+장, \d+게임/)?.[0],range,week]
   })
   await check('clearing the filters clears the state too',async()=>{
     await start(older);await click('로또');await page.getByRole('button',{name:/추첨을 기다려요/}).click()
@@ -133,6 +139,28 @@ async page=>{
     const quiet=await page.evaluate(()=>window.asked.length)
     return asked===1&&kept.expected===10000&&kept.schedule.length===1&&quiet===1&&after.cost===2000&&after.schedule.length===1||[asked,kept,quiet,after]
   })
+  await check('changing a number asks before losing a typed payment',async()=>{
+    await start([buy('a',bought,lotto,hit(3),{slip})]);await click('내 복권')
+    await page.locator('main summary.list-row').first().click();await page.locator('summary').filter({hasText:/^입금 0원/}).click()
+    await page.getByLabel('입금액',{exact:true}).fill('5000')
+    const change=async code=>{await click('수정');await page.getByLabel(/^구매 번호/).fill(code.match(/../g).join(' '));await click('수정 저장');await page.waitForTimeout(200)}
+    await records();await answer(false);await change('111213243536')
+    const kept=(await stored())[0].code===hit(3)&&await asked()===1
+    if(!kept)return [(await stored())[0].code,await asked()]
+    await answer(true);await click('수정 저장');await page.waitForTimeout(200);const moved=(await stored())[0].code
+    if(!await page.getByRole('button',{name:'수정',exact:true}).filter({visible:true}).count())await records()
+    await change(hit(3))
+    if(!await page.getByLabel('입금액',{exact:true}).count())return 'no payment field'
+    return moved==='111213243536'&&await page.getByLabel('입금액',{exact:true}).inputValue()===''||[moved,await page.getByLabel('입금액',{exact:true}).inputValue()]
+  })
+  await check('deleting a planned payment asks first',async()=>{
+    await start([planned]);await click('내 복권')
+    await page.locator('main summary.list-row').first().click();await page.locator('summary').filter({hasText:/^입금 0원/}).click()
+    await answer(false);await click('예정 삭제');await page.waitForTimeout(200)
+    const kept=(await stored())[0].schedule.length,times=await asked()
+    await answer(true);await click('예정 삭제');await page.waitForTimeout(200)
+    return kept===1&&times===1&&(await stored())[0].schedule.length===0||[kept,times]
+  })
   await check('switching the product asks before clearing typed numbers',async()=>{
     await start();await click('내 복권');await click('산 복권 등록하기');await page.getByLabel(/^구매 번호/).fill('1 2 3 4 5 6')
     await page.evaluate(()=>{window.answer=false});await page.getByLabel('복권 종류').selectOption('pension')
@@ -140,6 +168,33 @@ async page=>{
     await page.evaluate(()=>{window.answer=true});await page.getByLabel('복권 종류').selectOption('pension')
     const changed=[await page.getByLabel('복권 종류').inputValue(),await page.getByLabel(/^구매 번호/).inputValue()].join()
     return kept==='lotto,1 2 3 4 5 6'&&changed==='pension,'||[kept,changed]
+  })
+  await check('a batch edit does not carry over to other games',async()=>{
+    await start(prior);await click('내 복권');await records()
+    await page.getByLabel('이 기록 선택').first().check();await page.getByLabel('일괄 금액').fill('2200');await page.getByLabel('이 기록 선택').first().uncheck()
+    await page.getByLabel('이 기록 선택').nth(1).check()
+    const cost=await page.getByLabel('일괄 금액').inputValue()
+    return cost===''||cost
+  })
+  await check('leaving asks before losing a batch edit',async()=>{
+    await start(prior);await click('내 복권');await records()
+    await page.getByLabel('이 기록 선택').first().check();await page.getByLabel('일괄 금액').fill('2200')
+    await click('산 복권 등록하기');await back();await page.waitForTimeout(200)
+    if(await asked())return 'asked for an untouched form'
+    if(!await page.getByLabel('일괄 금액').isVisible())await records()
+    const kept=await page.getByLabel('일괄 금액').inputValue()
+    await answer(false);await click('홈');await page.waitForTimeout(200)
+    return kept==='2200'&&await asked()===1&&await page.getByLabel('일괄 금액').inputValue()==='2200'||[kept,await asked()]
+  })
+  await check('a new ticket stays in view when the list already fits it',async()=>{
+    const many=Array.from({length:10},(_,i)=>buy(i,today,lotto+1,'0102030405'+(10+i),{slip:slip.slice(0,-1)+i}))
+    await start(many);await click('내 복권');await page.locator('summary').filter({hasText:'필터 더 보기'}).click()
+    await page.locator('main label').filter({hasText:/^복권/}).locator('select').selectOption('pension')
+    await click('산 복권 등록하기');await page.getByLabel('복권 종류').selectOption('pension')
+    await page.getByLabel('구매일',{exact:true}).fill(new Date(Date.now()+32400000-86400000).toISOString().slice(0,10))
+    await page.getByLabel(/^구매 번호/).fill('1조 012345');await click('저장하기');await page.waitForTimeout(300)
+    const rows=await page.locator('main summary.list-row').allInnerTexts()
+    return rows.some(t=>t.includes('연금'))||rows.length
   })
   await check('the report filter leaves a batch edit alone',async()=>{
     await start(prior);await click('내 복권');await page.locator('summary').filter({hasText:'게임별 기록'}).click()
@@ -282,6 +337,19 @@ async page=>{
     for(let i=0;i<2;i++)await page.clock.fastForward(14*86400000)
     await page.waitForTimeout(200);const after=await read()
     return before==='2월,1,000원 1장, 1게임 2027-02-01 2027-02-28'&&after==='3월,0원 0장, 0게임 2027-03-01 2027-03-31'||[before,after]
+  })
+  for(const saved of [false,true])await check('a month '+(saved?'from a saved list':'typed by hand')+' keeps its dates',async()=>{
+    const day=await page.evaluate(()=>new Date(Date.now()+32400000).toISOString().slice(0,10))
+    const range=[day.slice(0,8)+'01',new Date(Date.UTC(+day.slice(0,4),+day.slice(5,7),0)).toISOString().slice(0,10)]
+    await start([buy('f',day,1262,'010203040506')])
+    await page.evaluate(()=>{window.prompt=()=>'시험 목록'})
+    await click('내 복권');await page.locator('summary').filter({hasText:'필터 더 보기'}).click()
+    await page.getByLabel('산 날 시작').fill(range[0]);await page.getByLabel('산 날 끝').fill(range[1])
+    if(saved){await click('홈에 목록 저장');await click('홈');await click('시험 목록',false);await page.waitForTimeout(200)}
+    const before=await dates()
+    for(let i=0;i<3;i++)await page.clock.fastForward(11*86400000)
+    await page.waitForTimeout(200);const after=await dates(),month=(await body()).match(/(\d+)월에 쓴 돈/)?.[1]
+    return before.join()===range.join()&&after.join()===range.join()&&+month!==+day.slice(5,7)||[range,before,after,month]
   })
   if(errors.length)failed.push('page errors · '+errors.join(' / '))
   if(failed.length)throw Error(failed.length+' failed\n'+failed.join('\n')+'\npassed '+passed.length)
