@@ -1,0 +1,86 @@
+// Walks the main screens the way a person would.
+async page=>{
+  if(!page.url().startsWith('http://127.0.0.1:4193/LottoRandom/'))throw Error('isolated preview only')
+  await page.evaluate(()=>localStorage.clear())
+  await page.reload()
+  page.setDefaultTimeout(4000)
+  const errors=[],ok=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.setViewportSize({width:390,height:844})
+  const t=(c,m)=>{if(!c)throw Error('FAILED: '+m);ok.push(m)}
+  const click=(name,exact=true)=>page.getByRole('button',{name,exact}).filter({visible:true}).first().click()
+  const body=()=>page.locator('body').innerText()
+  const back=()=>page.evaluate(()=>{const e=new Event('lucky-back',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})
+  const title=()=>page.locator('header h1').first().innerText()
+  // first run guide
+  t((await page.locator('dialog[open]').count())===1,'guide opens on first run')
+  t(await back()&&(await page.locator('dialog[open]').count())===0,'back closes the guide')
+  t(!await back(),'back on home leaves the app')
+  t(await page.evaluate(()=>document.documentElement.dataset.accent)==='blue','blue by default')
+  t(await page.evaluate(()=>document.querySelector('meta[name=theme-color]').content)==='#f2f4f6','bar color on home')
+  // generator sheet and result
+  await click('번호')
+  t(await page.evaluate(()=>document.querySelector('meta[name=theme-color]').content)==='#ffffff','bar color on numbers')
+  await page.getByRole('button',{name:/고르는 방식/}).filter({visible:true}).click()
+  t(await back()&&(await page.locator('dialog[open]').count())===0,'back closes a sheet')
+  await click('5게임 만들기')
+  t(await page.getByRole('button',{name:'구매 준비하기'}).isVisible(),'result shows')
+  t(!await page.getByRole('navigation',{name:'주요 기능'}).isVisible(),'menu hides on the result')
+  t(await back()&&await page.getByRole('button',{name:'5게임 만들기'}).isVisible(),'back returns to settings')
+  t(await back()&&(await title())==='행운번호','back returns home')
+  // 3 games, then switch product keeps each result
+  await click('번호');await click('3게임');await click('3게임 만들기')
+  t((await page.getByRole('button',{name:/^게임 \d 더 보기$/}).count())===3,'three games')
+  await click('저장');await page.waitForTimeout(100)
+  t((await body()).includes('3게임을 저장했어요'),'save toast')
+  await click('저장');await page.waitForTimeout(100)
+  t(/이미 저장/.test(await body()),'saving twice is reported')
+  await page.getByRole('button',{name:/저장한 번호 보기/}).click()
+  const drawer=page.getByRole('dialog',{name:'저장한 번호'})
+  t((await drawer.locator('article').count())===3,'three saved')
+  await drawer.getByRole('button',{name:'최근 만든 번호',exact:true}).click()
+  t((await page.getByRole('dialog',{name:'최근 만든 번호'}).locator('article').count())===8,'history has eight')
+  await page.getByRole('dialog',{name:'최근 만든 번호'}).getByRole('button',{name:'불러오기'}).first().click()
+  t(await page.getByRole('button',{name:/^게임 \d 더 보기$/}).first().isVisible(),'loading shows the numbers')
+  await back()
+  // pension
+  await page.getByRole('tab',{name:/연금/}).click()
+  for(const [m,b] of [['1장','1장 만들기'],['1–5조 세트','5장 세트 만들기'],['분산 5장','분산 5장 만들기']]){
+    await click(m);await click(b)
+    t((await page.locator('#pension-panel [role=group][aria-label*="조 "]').filter({visible:true}).count())===(m==='1장'?1:5),'pension '+m)
+    await click('저장');await back()
+  }
+  // accent, dark, persistence
+  await click('전체');await page.getByRole('button',{name:/색과 사용 방식/}).click()
+  await click('장미');t(await page.evaluate(()=>document.documentElement.dataset.accent)==='rose','accent changes')
+  t(await back()&&(await title())==='전체','back leaves the tool')
+  await page.getByLabel('다크 모드').click()
+  t(await page.evaluate(()=>document.documentElement.classList.contains('dark')&&document.querySelector('meta[name=theme-color]').content==='#101318'),'dark and bar color')
+  await page.reload();await page.waitForTimeout(300)
+  t(await page.evaluate(()=>document.documentElement.classList.contains('dark')&&document.documentElement.dataset.accent==='rose'),'settings survive reload')
+  // home editor
+  await click('전체');await page.getByRole('button',{name:'홈 화면 편집'}).click()
+  await page.getByLabel('구매 달력과 예산',{exact:true}).check()
+  await back();await click('홈');await page.waitForTimeout(400)
+  t(/월 구매액|예산/.test(await body()),'home shows the added card')
+  // register by hand, week list, search, edit
+  await click('산 복권 등록하기')
+  t((await title())==='산 복권 등록하기','register screen')
+  await page.getByLabel(/^구매 번호/).fill('1 2 3 4 5 6\n7 8 9 10 11 12')
+  await click('저장하기');await page.waitForTimeout(500)
+  t((await body()).includes('이번 주'),'grouped by week')
+  t((await page.locator('summary.list-row').count())>=1,'slip listed')
+  await click('구매 내역 검색');await page.waitForTimeout(300)
+  t(await page.evaluate(()=>document.activeElement.tagName==='INPUT'),'search focuses the field')
+  // unsaved register asks
+  await page.evaluate(()=>{window.asked=0;window.confirm=()=>{window.asked++;return false}})
+  await page.evaluate(()=>scrollTo(0,0));await click('산 복권 등록하기')
+  await page.getByLabel(/^구매 번호/).fill('1 2 3')
+  await click('홈')
+  t(await page.evaluate(()=>window.asked)>0&&(await title())==='산 복권 등록하기','leaving an unsaved form asks first')
+  await back();t((await title())==='산 복권 등록하기','back asks too')
+  await page.evaluate(()=>{window.confirm=()=>true});await back()
+  t((await title())==='내 복권','then goes back to the list')
+  if(errors.length)throw Error(errors.join(' / '))
+  return ok
+}

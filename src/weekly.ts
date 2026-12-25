@@ -33,7 +33,7 @@ export function recoverWeekly(){
   }catch{alert('원본을 보관할 수 없어 초기화를 중단했어요. 저장 공간을 확인하세요.')}
 }
 export function update(patch:Partial<Planner>){
-  if(weeklyDamaged.value){alert('설정에서 주간 기록을 먼저 복구하세요.');return false}
+  if(weeklyDamaged.value){alert('전체 메뉴의 저장 공간과 진단에서 주간 기록을 먼저 복구하세요.');return false}
   try{
     const text=JSON.stringify({...weekly.value,...patch})
     const next=plannerData(text)

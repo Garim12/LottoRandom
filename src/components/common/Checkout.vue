@@ -9,7 +9,9 @@ import {formatCode,dayKST,latestPurchaseDay,assess,type Purchase} from '../../ut
 import {drawTime,nextDraw} from '../../utils/results'
 import {copyText} from '../../utils/clipboard'
 import {randomId} from '../../utils/random'
-import {isSet,official,earliestDay,type Order} from '../../utils/dhPurchase'
+import {native} from '../../sync'
+import {weekly} from '../../weekly'
+import {isSet,official,earliestDay,unbought,type Order} from '../../utils/dhPurchase'
 import OrderFile from './OrderFile.vue'
 import {money,label} from '../../utils/week'
 const props=defineProps<{game:LotteryTab,round:number,codes:string[],record:(rows:Purchase[])=>boolean}>()
@@ -22,10 +24,14 @@ function refresh(){now.value=Date.now()}
 onMounted(()=>{
   timer=window.setInterval(refresh,30000)
   window.addEventListener('focus',refresh)
+  window.addEventListener('lucky-official',opened)
+  document.addEventListener('visibilitychange',back)
 })
 onUnmounted(()=>{
   window.clearInterval(timer)
   window.removeEventListener('focus',refresh)
+  window.removeEventListener('lucky-official',opened)
+  document.removeEventListener('visibilitychange',back)
 })
 const text=ref(''),note=ref(''),checked=ref<number[]>([]),msg=ref(''),date=ref(dayKST())
 const pendingOnly=ref(false)
@@ -57,6 +63,29 @@ const selected=computed(()=>chosen.value.map(r=>r.code))
 const fullSet=computed(()=>props.game==='pension'&&isSet(selected.value))
 const amount=computed(()=>money(selected.value.length*1000))
 const pending=computed(()=>preview.value.rows.flatMap((r,i)=>r.registered?[]:[i]))
+// The app shows these below the official page: the selection here, otherwise what is still planned for the next draw.
+// Numbers pasted for reconciliation are past purchases, so they count only when selected.
+const strip=computed(()=>{
+  const list=(game:LotteryTab)=>game===props.game&&selected.value.length?selected.value:
+    unbought(weekly.value.plans,entries.value,game,nextDraw(game,now.value).round)
+  const lotto=list('lotto'),pension=list('pension')
+  return {lotto:lotto.slice(0,5),pension:pension.slice(0,5),cut:Math.max(lotto.length,pension.length)>5}
+})
+let visiting=false
+function visit(e:MouseEvent){
+  if(!native)return
+  e.preventDefault()
+  refresh()
+  if(!active.value)return
+  native.official(props.game,strip.value.lotto.join(),strip.value.pension.join())
+}
+// Sent by the app only after the browser was started.
+function opened(){visiting=true}
+function back(){
+  if(document.hidden||!visiting)return
+  visiting=false
+  msg.value='구매를 마쳤다면 공식 구매 내역을 확인하고, 실제로 산 번호만 골라 기록하세요.'
+}
 function prepareOrder(order:Order){
   if((text.value.trim()||checked.value.length)&&!confirm('현재 대조 입력과 선택을 바꿀까요? 저장한 계획과 장부는 유지돼요.'))return false
   pendingOnly.value=false
@@ -118,7 +147,8 @@ function grade(game:LotteryTab,round:number,code:string){
     <p v-if="active">아래에서 번호를 복사하고 동행복권의 ‘바로구매’에서 직접 입력하세요. 판매 회차와 금액은 결제 전에 다시 확인하세요.</p>
     <p v-else>현재 추첨 예정 회차는 {{nextDraw(game,now).round}}회예요. 선택한 회차는 내역 대조만 가능해요.</p>
     <p v-if="active&&game==='lotto'">모바일 구매는 주말에 제한돼요. 판매 시간과 한도는 공식 안내를 확인하세요.</p>
-    <a v-if="active" class="cta24" :href="official[game]" target="_blank" rel="noopener noreferrer">동행복권에서 {{product}} 구매하기 <ExternalLink :size="16"/></a>
+    <p v-if="native&&active&&(strip.lotto.length||strip.pension.length)">구매 화면 아래에 {{[strip.lotto.length&&'로또 '+strip.lotto.length+'게임',strip.pension.length&&'연금복권 '+strip.pension.length+'장'].filter(Boolean).join(', ')}}의 번호가 표시돼요. 브라우저에 따라 잘리거나 안 보일 수 있으니 모두 보이는지 확인하세요. 도중에 다른 앱을 봤다면 앱 아이콘 대신 최근 앱 목록에서 돌아오세요. 아이콘으로 열면 구매 화면이 닫혀요.{{strip.cut?' 복권마다 5개까지만 보여요. 나머지는 해당 복권의 계획에서 번호를 골라 주세요.':''}}</p>
+    <a v-if="active" class="cta24" :href="official[game]" target="_blank" rel="noopener noreferrer" @click="visit">동행복권에서 {{product}} 구매하기 <ExternalLink :size="16"/></a>
     <div class="pair25">
       <a href="https://www.dhlottery.co.kr/login" target="_blank" rel="noopener noreferrer">공식 로그인 ↗</a>
       <a href="https://www.dhlottery.co.kr/mypage/home" target="_blank" rel="noopener noreferrer">잔액·예치금 충전 ↗</a>

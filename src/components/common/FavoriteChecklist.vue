@@ -18,7 +18,7 @@ function item(code:string):StoredLottery {
 }
 </script>
 <template>
-  <details class="rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+  <details class="rounded-3xl">
     <summary class="cursor-pointer list-none px-4 py-4 text-sm font-bold"><ListChecks :size="19" class="mr-2 inline text-emerald-600"/>즐겨찾기 구매 체크</summary>
     <div class="space-y-3 px-4 pb-4 text-sm">
       <div class="grid grid-cols-2 gap-2"><button v-for="(label,k) in {lotto:'로또',pension:'연금복권'}" :key="k" class="selector-mode" :class="{'selector-mode-active':game===k}" @click="game=k">{{label}}</button></div>

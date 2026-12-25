@@ -71,7 +71,7 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
 </script>
 
 <template>
-  <section class="mb-6 rounded-3xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-50" aria-labelledby="report-title">
+  <section class="mb-6 rounded-3xl p-4" aria-labelledby="report-title">
     <div class="flex items-start justify-between gap-2">
       <div>
         <h2 id="report-title" class="text-xl font-black">{{ game === 'lotto' ? '로또' : '연금복권' }} 전략 성적 비교</h2>
@@ -124,24 +124,24 @@ const summary = computed(() => rows.value.filter(r => r.significant && r.delta >
     </template>
     <p v-if="report.rounds<100" class="my-3 text-xs">100회 미만 구간은 표본이 적어 통계적 유의성을 판단하지 않아요.</p>
     <p v-else class="mt-4 border-l-4 border-emerald-500 pl-3 text-sm font-semibold leading-6">{{ summary.length ? summary.join(', ') + '의 과거 일치율이 무작위보다 유의하게 높았습니다.' : '무작위보다 일치율이 유의하게 높은 전략은 없었습니다.' }} 미래 당첨을 보장하지 않아요.</p>
-    <section v-if="!detail" class="mt-5 space-y-3 rounded-2xl bg-emerald-950 p-4 text-white tabular-nums">
+    <section v-if="!detail" class="mt-5 space-y-3 rounded-2xl bg-slate-100 dark:bg-slate-900 p-4 tabular-nums">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="font-black">AI 전략 순위</h3>
-        <select v-model="blocks" aria-label="전략 비교 구간" class="min-h-11 rounded-xl bg-emerald-900 px-3 text-xs">
+        <select v-model="blocks" aria-label="전략 비교 구간" class="text-sm">
           <option :value="0">전체 기간</option><option :value="2">최근 2구간</option><option :value="4">최근 4구간</option>
         </select>
       </div>
       <p class="text-xs leading-5">{{report.end-comparison[0]!.count+1}}~{{report.end}}회 · 전략당 {{comparison[0]!.count*report.samples}}장 · 25회씩 묶고 마지막은 발표분까지 계산해요.</p>
       <div class="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-1 text-xs">
         <b>전략</b><b>일치율</b><b>{{blocks?'랜덤 대비':'당첨 장수'}}</b>
-        <button v-for="(r,rank) in comparison" :key="r.id" class="col-span-3 grid min-h-11 grid-cols-subgrid items-center rounded-lg text-left aria-pressed:bg-emerald-800"
+        <button v-for="(r,rank) in comparison" :key="r.id" class="col-span-3 grid min-h-11 grid-cols-subgrid items-center rounded-lg text-left aria-pressed:bg-white dark:aria-pressed:bg-slate-700"
           :aria-pressed="index===r.i" @click="index=r.i">
-          <span class="pl-1"><b class="mr-2 text-emerald-300">{{rank+1}}</b>{{r.name}}<span class="mt-1 block h-1 rounded bg-white/15"><i class="block h-1 rounded bg-emerald-300" :style="{width:r.mean/6*100+'%'}"></i></span></span>
-          <b>{{ rate(r.mean) }}</b><span class="pr-1 text-right text-emerald-200">{{blocks?(r.diff>0?'+':'')+r.diff.toFixed(2)+'%p':r.wins+'장'}}</span>
+          <span class="pl-1"><b class="mr-2 point">{{rank+1}}</b>{{r.name}}<span class="mt-1 block h-1 rounded bg-slate-200 dark:bg-slate-700"><i class="block h-1 rounded bg-emerald-600" :style="{width:r.mean/6*100+'%'}"></i></span></span>
+          <b>{{ rate(r.mean) }}</b><span class="pr-1 text-right text-slate-600 dark:text-slate-300">{{blocks?(r.diff>0?'+':'')+r.diff.toFixed(2)+'%p':r.wins+'장'}}</span>
         </button>
       </div>
       <button class="min-h-10 text-xs font-bold underline" @click="all=!all">{{all?'주요 전략만 보기':'15개 전략 모두 보기'}}</button>
-      <p class="text-xs leading-5 text-emerald-100">일치율은 숫자를 맞힌 비율이에요. 당첨 확률과 달라요. 전략을 누르면 아래에서 전체 기간의 등수와 추이를 볼 수 있어요.</p>
+      <p class="text-xs leading-5 text-slate-600 dark:text-slate-300">일치율은 숫자를 맞힌 비율이에요. 당첨 확률과 달라요. 전략을 누르면 아래에서 전체 기간의 등수와 추이를 볼 수 있어요.</p>
     </section>
     <div class="mt-5 grid gap-6 lg:grid-cols-2">
       <div>

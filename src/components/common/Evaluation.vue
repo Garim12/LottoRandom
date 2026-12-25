@@ -83,7 +83,7 @@ function simulate(){
 }
 </script>
 <template>
-  <section class="evaluation mb-5 overflow-hidden rounded-3xl border border-slate-200 bg-white text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+  <section class="evaluation mb-5 overflow-hidden rounded-3xl text-sm">
     <header class="flex items-center justify-between gap-2 px-4 pt-5">
       <h2 class="text-xl font-black tracking-tight">전략 진단</h2>
       <span class="text-xs font-bold">{{report.end}}회 기준 · 전략별 5장</span>
@@ -97,22 +97,22 @@ function simulate(){
       </select>
     </div>
     <div v-if="chosen" class="space-y-4">
-      <div class="scorecard px-4 py-5 text-white sm:px-6" :class="pension?'bg-violet-950':'bg-emerald-950'">
-        <p class="text-xs leading-5 text-white/85">{{label}}</p>
+      <div class="scorecard px-4 py-5 bg-slate-50 sm:px-6 dark:bg-slate-900">
+        <p class="text-xs leading-5 text-slate-600 dark:text-slate-300">{{label}}</p>
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <select v-model="id" class="min-h-11 max-w-full rounded-xl border border-white/30 bg-transparent px-2 text-lg font-black" aria-label="진단 전략">
-            <option class="bg-white text-slate-950" v-for="r in rows" :key="r.id" :value="r.id">{{r.name}}</option>
+          <select v-model="id" class="min-h-11 max-w-full rounded-xl border border-slate-300/60 bg-transparent px-2 text-lg font-black" aria-label="진단 전략">
+            <option v-for="r in rows" :key="r.id" :value="r.id">{{r.name}}</option>
           </select>
-          <b class="text-sm text-amber-200">{{chosen.status}}</b>
+          <b class="text-sm text-amber-800 dark:text-amber-200">{{chosen.status}}</b>
         </div>
-        <div class="mt-4 grid grid-cols-2 gap-2 border-y border-dashed border-white/35 py-4">
+        <div class="mt-4 grid grid-cols-2 gap-2 border-y border-dashed border-slate-300/60 py-4">
           <div><p class="text-xs">평균 {{metric}}</p><b class="text-2xl">{{chosen.mean.toFixed(3)}}</b>개</div>
           <div><p class="text-xs">가상 당첨률</p><b class="text-2xl">{{pct(chosen.rate)}}</b></div>
           <div class="text-xs">무작위 대비 {{fmt(chosen.delta)}}개</div>
           <div class="text-xs">{{chosen.size.toLocaleString()}}장 중 {{chosen.wins}}장</div>
         </div>
         <p class="mt-3 text-sm leading-6" role="status">{{chosen.id==='random'?'비교에 쓰는 균등 무작위 번호예요.':!chosen.ready?'100회 미만이거나 차이의 변동이 없어 판단을 유보해요.':chosen.adjusted<.05?'이 구간에서 차이가 관찰됐어요. 별도 기간에서 재검증해야 해요.':'무작위와 통계적으로 뚜렷한 차이가 없어요.'}}</p>
-        <p v-if="chosen.ready" class="text-xs text-white/80">보정 구간 {{fmt(chosen.delta-chosen.margin)}} ~ {{fmt(chosen.delta+chosen.margin)}}개 · Holm p {{chosen.adjusted.toFixed(4)}}</p>
+        <p v-if="chosen.ready" class="text-xs text-slate-600 dark:text-slate-300">보정 구간 {{fmt(chosen.delta-chosen.margin)}} ~ {{fmt(chosen.delta+chosen.margin)}}개 · Holm p {{chosen.adjusted.toFixed(4)}}</p>
       </div>
       <div class="space-y-3 px-4">
         <div class="flex flex-wrap gap-2">
@@ -189,7 +189,7 @@ function simulate(){
     </div>
     <div v-else class="px-4 pb-4 leading-6" role="status">
       <p v-if="live">이 버전의 추첨 전 등록 결과를 기다리고 있어요. 발표 후 자동으로 채점합니다.</p>
-      <p v-else>상세 진단 자료가 없는 이전 이력이에요. 아래 기존 보고서를 확인하거나 설정에서 이력을 갱신하세요.</p>
+      <p v-else>상세 진단 자료가 없는 이전 이력이에요. 아래 기존 보고서를 확인하거나 전체 메뉴의 저장 공간과 진단에서 이력을 갱신하세요.</p>
     </div>
   </section>
 </template>

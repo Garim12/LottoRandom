@@ -108,8 +108,16 @@ describe('saved numbers and purchases',()=>{
   it('keeps every panel reachable and deduplicates stale settings',()=>{
     const a=homeSettings({order:['calendar','calendar','bad'],hidden:panels})
     expect(a.order[0]).toBe('calendar')
-    expect(a.hidden).toEqual([])
+    expect(a.hidden).toEqual(panels)
     expect(a.order).toHaveLength(panels.length)
     expect(homeSettings(null).order).toEqual(panels)
+  })
+  it('shows three cards until the user arranges the home screen',()=>{
+    const fresh=homeSettings(null)
+    expect(fresh.order.filter(k=>!fresh.hidden.includes(k))).toEqual(['actions','draws','mine'])
+    const mine=homeSettings({order:['tax','draws','actions','mine','desk','check','rounds','stores','calendar'],hidden:['stores']})
+    expect(mine.order.slice(0,3)).toEqual(['tax','draws','actions'])
+    expect(mine.hidden).toEqual(['stores','week'])
+    expect(homeSettings({...mine,hidden:[]}).hidden).toEqual([])
   })
 })

@@ -45,7 +45,7 @@ async function download(pdf=false) {
 }
 </script>
 <template>
-  <section v-if="stats" class="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-800">
+  <section v-if="stats" class="space-y-4 rounded-3xl p-5 text-sm tabular-nums">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-base font-black">{{yearly?'연간':'월별'}} 당첨 리포트</h2>
       <button class="secondary-button" :aria-pressed="yearly" @click="yearly=!yearly">{{yearly?'월별 보기':'연간 보기'}}</button>

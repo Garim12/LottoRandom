@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch,shallowRef,onUnmounted } from 'vue'
-import { ArrowDownToLine, Upload, Trash2, TicketCheck, Plus, X } from 'lucide-vue-next'
+import { computed, nextTick, reactive, ref, watch,shallowRef,onUnmounted } from 'vue'
+import { ArrowDownToLine, Upload, Trash2, X } from 'lucide-vue-next'
 import PaperDesk from './PaperDesk.vue'
 import {parseLines,duplicateRows} from '../../utils/desk'
 import Account from './Account.vue'
@@ -34,7 +34,7 @@ import PersonalStats from './PersonalStats.vue'
 import type { receipt } from '../../utils/receipt'
 import QrScanner from './QrScanner.vue'
 
-const props = defineProps<{ week?:{start:string,filter:string},saved:LotteryStore,game: LotteryTab, quick: boolean, entry?: StoredLottery }>()
+const props = defineProps<{ week?:{start:string,filter:string,game?:'all'|LotteryTab},saved:LotteryStore,game: LotteryTab, quick: boolean, entry?: StoredLottery }>()
 const emit = defineEmits<{ restored:[items:StoredLottery[]],close: [] }>()
 const reader=ref<InstanceType<typeof ReceiptReader>>()
 const live=ref(false)
@@ -76,6 +76,8 @@ function clearSelection(){
   patchCost.value=''
   patchStrategy.value=''
 }
+// Values typed for one selection must not reach the next one.
+watch(()=>selected.value.length,n=>{if(!n)clearSelection()},{flush:'sync'})
 watch(entries,()=>{clearSelection();undo.value=undefined;feedback.value=''}, {flush:'sync'})
 function changeMany(remove:boolean){
   try{
@@ -138,20 +140,22 @@ function clearForm() {
   cost.value=1000
   date.value=dayKST()
   round.value=suggested()
+  untouched=fields()
 }
-function canLeave() {
+const batching=()=>patchDate.value!==''||patchCost.value!==''||patchStrategy.value!==''
+// Closing the form keeps a typed batch edit, so only leaving the book asks about it.
+function canLeave(book=true) {
   if (busy.value) return false
-  return (!uploading.value && !original.value && !lines.value.trim() && !queue.value.length) || confirm('입력 중인 내용을 닫을까요?')
+  return (!uploading.value && !original.value && !lines.value.trim() && !queue.value.length && fields()===untouched && !(book&&batching())) || confirm('입력 중인 내용을 닫을까요?')
 }
 function back() {
   if (busy.value || scanner.value?.closeCamera()) return
   if (editing.value) {
-    if (!canLeave()) return
+    if (!canLeave(false)) return
     clearForm()
     message.value = ''
   } else emit('close')
 }
-defineExpose({ back, canLeave })
 const kind = ref(props.entry?.type ?? props.game)
 const date = ref(dayKST())
 const round = ref(nextDraw(kind.value, Date.now()).round)
@@ -160,22 +164,69 @@ const cost = ref(1000)
 const strategy = ref<Strategy>(props.entry?.strategy ?? 'manual')
 const lines = ref(props.entry ? props.entry.type === 'lotto' ? props.entry.numbers.join(' ') :
   pensionTickets(props.entry).map(t => t.group + '조 ' + t.number).join('\n') : '')
+const fields=()=>[kind.value,date.value,round.value,cost.value,strategy.value].join()
+let untouched=fields()
 const entryCodes=lines.value?lines.value.split('\n').map(line=>parseCode(kind.value,line)):[]
 const inspection=computed(()=>inspect(continuous.value?queue.value:[{game:kind.value,round:round.value,date:date.value,text:lines.value}],entries.value,original.value?.id))
 const message = ref('')
 const editing = ref(Boolean(props.entry || props.quick))
 watch(editing,open=>{if(!open)uploading.value=false},{flush:'sync'})
+const inner=computed(()=>editing.value?original.value?'구매 기록 수정':'산 복권 등록하기':'')
+function switchKind(e:Event){
+  const select=e.target as HTMLSelectElement
+  if(lines.value.trim()&&!confirm('복권 종류를 바꾸면 입력한 번호가 지워져요. 계속할까요?')){select.value=kind.value;return}
+  kind.value=select.value as LotteryTab
+  round.value=suggested()
+  lines.value=''
+}
+function register(){
+  clearForm()
+  editing.value=true
+  message.value=''
+  window.scrollTo({top:0,behavior:'instant'})
+}
+const records=ref<HTMLDetailsElement>()
+async function search(){
+  if(editing.value||busy.value)return
+  section.value='용지'
+  await nextTick()
+  if(!records.value)return
+  records.value.open=true
+  records.value.querySelector<HTMLInputElement>('input[type=search]')?.focus()
+}
+defineExpose({ back, canLeave, search, inner })
+tick()
+const month=computed(()=>today.value.slice(0,7))
+const whole=(m:string)=>({start:m+'-01',end:new Date(Date.UTC(+m.slice(0,4),+m.slice(5),0)).toISOString().slice(0,10)})
+// Filters of the ticket list. Kept here so they survive switching tabs and opening the form.
+const from=props.week?.start??''
+const desk=reactive({
+  filter:props.week?.filter??'all',
+  game:props.week?.game??'all' as 'all'|LotteryTab,
+  ...(from==='month'?whole(month.value):{start:from,end:from&&plusDays(from,6)}),
+})
+// A list opened for this month moves on together with the sum above it, until its dates are changed.
+let follow=from==='month'
+watch(month,now=>{if(follow)Object.assign(desk,whole(now))},{flush:'sync'})
+watch(()=>[desk.start,desk.end],([start,end])=>{const now=whole(month.value);if(start!==now.start||end!==now.end)follow=false})
+// After saving, widen the list only when it would hide the new tickets.
+function reveal(rows:Purchase[]){
+  if(desk.filter!=='all'||rows.some(p=>desk.game!=='all'&&p.game!==desk.game||!!desk.start&&p.date<desk.start||!!desk.end&&p.date>desk.end))
+    Object.assign(desk,{filter:'all',game:'all',start:'',end:''})
+}
+const spent=computed(()=>totals(results.value.filter(p=>p.date.startsWith(month.value)&&(desk.game==='all'||p.game===desk.game))))
+const tabs={'용지':'용지','구매 계획':'계획','당첨금 수령':'수령','결산':'결산','백업':'백업'} as const
 const by = ref<'month' | 'year' | 'strategy'>('month')
 const filter = ref<LotteryTab | 'all'>('all')
-const checked = computed(() => results.value.filter(p => filter.value === 'all' || p.game === filter.value)
-  .sort((a, b) => b.date.localeCompare(a.date)))
+const sorted = computed(() => [...results.value].sort((a, b) => b.date.localeCompare(a.date)))
+const checked = computed(() => sorted.value.filter(p => filter.value === 'all' || p.game === filter.value))
 const summary = computed(() => totals(checked.value))
 const stats = computed(() => breakdown(checked.value, by.value))
 const peak=computed(()=>Math.max(1,...stats.value.map(s=>Math.abs(s.net))))
 const limit = ref(15)
-const found=computed(()=>findPurchases(checked.value,query.value))
-watch([filter,query,editing],clearSelection)
-watch([filter,query],()=>limit.value=15)
+const found=computed(()=>findPurchases(sorted.value,query.value))
+watch(query,clearSelection)
+watch(query,()=>limit.value=15)
 const money = (n: number) => n.toLocaleString('ko-KR') + '원'
 function issues(i:number){
   const prefix=continuous.value && queue.value.length>1?(i+1)+'번째 용지 · ':''
@@ -278,6 +329,7 @@ function add() {
       }
       if (!record([...rows, ...entries.value])) return
       filter.value = 'all'
+      reveal(rows)
       message.value = slips(rows).length+'장 '+rows.length + '게임을 한 번에 저장했어요.'
       clearForm()
       query.value=''
@@ -299,11 +351,15 @@ function add() {
       const current=entries.value.find(p=>p.id===old.id)
       if(!current || Object.keys(current).concat(Object.keys(old)).some(k=>current[k as keyof Purchase]!==old[k as keyof Purchase])) throw Error('다른 창에서 바뀐 기록이에요. 닫고 다시 확인하세요.')
       const changed=revise(current,rows[0]!)
-      if((current.claimed||current.claimBy)&&!changed.claimed&&!changed.claimBy&&!confirm('복권 종류, 회차 또는 번호를 바꾸면 이 기록의 수령 정보가 초기화돼요. 계속할까요?'))return
+      const moved=current.game!==changed.game||current.round!==changed.round||current.code!==changed.code
+      const typed=drafts.get(draftKey(current))?.amount
+      if(moved&&(current.claimed||current.claimBy||current.schedule?.length||current.expected||current.periods||typed)&&!confirm('복권 종류, 회차 또는 번호를 바꾸면 이 기록의 수령 표시, 지급 예정 정보와 입력 중인 입금액이 지워져요. 계속할까요?'))return
       if(!record(entries.value.map(p=>p.id===old.id?changed:p)))return
+      if(moved)drafts.delete(draftKey(current))
       message.value='구매 기록을 수정했어요.'
     } else {
       if(!record([...rows,...entries.value]))return
+      reveal(rows)
       message.value='1장 '+codes.length+'게임을 구매 기록에 저장했어요.'
     }
     clearForm()
@@ -325,10 +381,10 @@ function correctDate(p: Purchase, event: Event) {
     message.value = '구매일을 수정했어요.'
   } catch (e) { input.value = p.date; message.value = (e as Error).message }
 }
-import {section,jump,backupState,hasDraft,focusId,failed as personalDamaged} from '../../workspace'
+import {section,jump,backupState,hasDraft,focusId,today,tick,drafts,draftKey,failed as personalDamaged} from '../../workspace'
 import {interrupted,acknowledge,consent,exclusive,transaction,transfer,checkReceipt,totalsText} from '../../transfer'
 import {counts} from '../../utils/workspace'
-import {slips} from '../../utils/week'
+import {slips,plusDays} from '../../utils/week'
 import CashBook from './CashBook.vue'
 import {safeSettings,checkpoint,automatic,copies,progress,refreshCopies,enable,disable,recover,removeCopy} from '../../recovery'
 void refreshCopies()
@@ -453,7 +509,7 @@ async function replaceBook(e:Event|File){
     if(extra&&book.missingSettings?.includes('weekly')&&!weeklyDamaged.value)extra.settings.weekly=prior.weekly??null
     if(extra&&book.missingSettings?.includes('personal25')&&!personalDamaged.value)extra.settings.personal25=prior.personal25??null
     if(extra&&readableSettings(prior).desk26!==prior.desk26){
-      notice.value='설정에서 손상된 예치금 자료를 따로 보관한 후 다시 시도하세요.'
+      notice.value='전체 메뉴의 저장 공간과 진단에서 손상된 예치금 자료를 따로 보관한 후 다시 시도하세요.'
       return
     }
     if(extra&&book.missingSettings?.includes('desk26'))extra.settings.desk26=prior.desk26??null
@@ -528,28 +584,26 @@ async function replaceBook(e:Event|File){
 </script>
 
 <template>
-  <section class="mx-auto max-w-2xl space-y-4 pb-6 text-slate-900 dark:text-white" aria-labelledby="book-title">
-    <div class="flex items-center justify-between">
-      <h1 id="book-title" class="flex items-center gap-2 text-2xl font-black"><TicketCheck class="text-emerald-600" />내 복권</h1>
-      <button class="icon-button" :disabled="busy" aria-label="구매 기록 닫기" @click="back"><X /></button>
+  <section class="docked space-y-4" aria-label="내 복권">
+    <div v-if="!editing&&!damaged" class="pt-1">
+      <p class="lead">{{Number(month.slice(5))}}월{{desk.game==='all'?'':desk.game==='lotto'?' 로또':' 연금복권'}}에 쓴 돈</p>
+      <p class="text-[2rem] leading-tight font-black tabular-nums">{{money(spent.cost)}}</p>
+      <p class="lead mt-1">{{spent.wins?spent.prize?'당첨금 '+money(spent.prize)+'이 나왔어요':'당첨된 복권이 '+spent.wins+'게임 있어요':spent.pending?spent.pending+'게임이 추첨을 기다려요':spent.count?'이번 달에는 당첨이 없어요':'이번 달에 산 복권이 없어요'}}</p>
     </div>
-    <p v-if="transfer" class="paper24" role="status">{{transfer}}</p>
-    <p v-if="weeklyDamaged" role="alert">손상된 주간 설정은 별도 보관 후 백업에서 제외해요. 설정에서 원본 보관 후 초기화할 수 있어요.</p>
+    <p v-if="transfer" class="card" role="status">{{transfer}}</p>
+    <p v-if="weeklyDamaged" role="alert">손상된 주간 설정은 별도 보관 후 백업에서 제외해요. 전체 메뉴의 저장 공간과 진단에서 원본 보관 후 초기화할 수 있어요.</p>
     <p v-if="hasDraft()" role="status">저장 전 초안이 있어요. 종료 전 백업 탭에서 24시간 암호화 보관할 수 있어요.</p>
-    <p class="text-xs" v-if="section!=='백업'&&!editing">{{backupState}}</p>
-    <div v-if="!editing" class="tabs25"><button v-for="n in ['용지','구매 계획','당첨금 수령','결산','백업']" :key="n" :disabled="busy" :aria-pressed="section===n" @click="section=n">{{n}}</button></div>
+    <div v-if="!editing" class="tabs25"><button v-for="(short,n) in tabs" :key="n" :disabled="busy" :aria-label="n" :aria-pressed="section===n" @click="section=n">{{short}}</button></div>
     <p v-if="damaged" role="alert">기록을 읽을 수 없어요. 백업 복원 전 손상된 원본을 이 기기에 별도 보관해요.</p>
     <template v-if="!editing&&!busy&&!damaged">
       <CashBook v-if="section==='당첨금 수령'" :saved="saved" @open="goTo"/>
-      <PaperDesk v-if="section==='용지'" :week="week" :selected="selected"/>
+      <PaperDesk v-if="section==='용지'" :desk="desk" :selected="selected"/>
       <Plans :record="record" v-if="section==='구매 계획'" :saved="saved"/>
       <Account v-if="section==='결산'||section==='구매 계획'" :record="record"/>
     </template>
-    <button v-if="!editing&&section==='용지'" :disabled="busy" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-bold text-white" @click="editing = true; message = ''"><Plus :size="19" />구매 등록 · QR · 사진 인식</button>
-    <form v-else-if="editing" class="book-card space-y-3" @submit.prevent="add">
-      <h2 v-if="original" class="font-black">구매 기록 수정 · 한 장</h2>
-      <template v-else>
-      <label class="flex items-center gap-3"><input v-model="continuous" :disabled="uploading || !!lines.trim() || !!queue.length" type="checkbox" class="size-5 accent-emerald-700" @change="message = ''" />QR · 번호 연속 스캔 · {{ queue.length }}개 담음</label>
+    <form v-if="editing" class="space-y-4" @submit.prevent="add">
+      <template v-if="!original">
+      <label class="list-row"><span class="flex-1"><b>여러 장 이어서 담기</b><small>{{queue.length?queue.length+'장 담았어요':'QR이나 번호를 연속으로 읽어요'}}</small></span><input v-model="continuous" :disabled="uploading || !!lines.trim() || !!queue.length" type="checkbox" role="switch" class="switch" @change="message = ''" /></label>
       <QrScanner v-show="!uploading" ref="scanner" :recognize="recognize" @live="live=$event" :continuous="continuous" @scan="data=>{if(!continuous)discardPhotos();scan(data)}" />
       <ReceiptReader @photos="photos" @batch="batch" ref="reader" @stop="scanner?.closeCamera()" @uploading="uploading=$event" :live="live" :continuous="continuous" @read="readPhoto" @qr="scan" />
       </template>
@@ -576,7 +630,7 @@ async function replaceBook(e:Event|File){
       </template>
       <template v-else>
       <div class="grid grid-cols-2 gap-2">
-        <label>복권 종류<select v-model="kind" @change="round = suggested(); lines = ''"><option value="lotto">로또 6/45</option><option value="pension">연금복권 720+</option></select></label>
+        <label>복권 종류<select :value="kind" @change="switchKind"><option value="lotto">로또 6/45</option><option value="pension">연금복권 720+</option></select></label>
         <label>구매 회차<input :class="{problem:issues(0).includes('회차 확인')}" v-model.number="round" type="number" required min="1" :max="suggested()" /></label>
       </div>
       <details v-if="preview" open>
@@ -602,22 +656,22 @@ async function replaceBook(e:Event|File){
       </aside>
       <label class="block">번호 선택 방법<select v-model="strategy"><option v-for="s in choices" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
       <p class="text-xs leading-5">사진과 QR 원문은 저장하거나 전송하지 않아요. 실제 용지와 입력 내용을 확인해 주세요.</p>
-      <div class="flex gap-2">
-        <button type="button" class="secondary-button" @click="back">취소</button>
-        <button :disabled="uploading" class="min-h-12 flex-1 rounded-xl bg-emerald-700 font-bold text-white">{{original?'수정 저장':'구매 기록 저장'}}</button>
+      <div class="dock">
+        <button type="button" class="cta24 soft w-2/5!" @click="back">취소</button>
+        <button :disabled="uploading" class="cta24">{{original?'수정 저장':'저장하기'}}</button>
       </div>
     </form>
     <p v-if="!editing && message" role="status" class="text-sm font-semibold">{{ message }}</p>
     <template v-if="!editing&&section==='결산'">
-    <div class="rounded-3xl bg-emerald-950 p-5 text-white">
-      <div class="flex items-center justify-between text-sm font-bold">
-        <span>{{ summary.pending || summary.unknown ? '잠정 순손익' : '순손익' }}</span>
-        <select v-model="filter" class="min-h-10 rounded-lg bg-emerald-900 px-3" aria-label="복권 필터"><option value="all">전체 복권</option><option value="lotto">로또</option><option value="pension">연금복권</option></select>
+    <div class="card">
+      <div class="flex items-center justify-between gap-2">
+        <span class="lead">{{ summary.pending || summary.unknown ? '잠정 순손익' : '순손익' }}</span>
+        <select v-model="filter" aria-label="복권 필터"><option value="all">전체 복권</option><option value="lotto">로또</option><option value="pension">연금복권</option></select>
       </div>
-      <p class="mb-4 text-3xl font-black tracking-tight tabular-nums">{{ money(summary.net) }}</p>
-      <div class="grid grid-cols-2 border-t border-white/20 pt-3 text-xs text-emerald-100">
-        <p>구매 {{slips(checked).length}}장 {{ summary.count }}게임<strong class="mt-1 block text-base text-white">{{ money(summary.cost) }}</strong></p>
-        <p>당첨 {{ summary.wins }}게임<strong class="mt-1 block text-base text-emerald-300">{{ money(summary.prize) }}</strong></p>
+      <p class="mb-4 text-3xl font-black tabular-nums">{{ money(summary.net) }}</p>
+      <div class="grid grid-cols-2 gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-300">
+        <p>구매 {{slips(checked).length}}장 {{ summary.count }}게임<strong class="mt-1 block text-base text-slate-900 dark:text-white">{{ money(summary.cost) }}</strong></p>
+        <p>당첨 {{ summary.wins }}게임<strong class="point mt-1 block text-base">{{ money(summary.prize) }}</strong></p>
       </div>
       <p v-if="summary.pending || summary.unknown" class="mt-3 text-xs">결과 대기 {{ summary.pending }}게임 · 금액 미확인 {{ summary.unknown }}게임도 구매액에 포함했어요.</p>
     </div>
@@ -625,9 +679,9 @@ async function replaceBook(e:Event|File){
     <Spending :rows="entries"/>
     <MonthlyReport :rows="checked" />
     <PersonalStats :rows="checked" />
-    <div class="book-card">
-      <div class="grid grid-cols-3 gap-1">
-        <button v-for="(title, id) in {month:'월별', year:'연도별', strategy:'전략별'}" :key="id" class="selector-mode" :class="{ 'selector-mode-active': by === id }" :aria-pressed="by === id" @click="by = id">{{ title }}</button>
+    <div class="card">
+      <div class="seg">
+        <button v-for="(title, id) in {month:'월별', year:'연도별', strategy:'전략별'}" :key="id" :aria-pressed="by === id" @click="by = id">{{ title }}</button>
       </div>
       <div v-if="by!=='strategy' && stats.length" class="mt-4 space-y-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-900">
         <div class="flex justify-between"><b>{{by==='month'?'월별':'연도별'}} 순손익</b><span>손실 ← 0 → 이익</span></div>
@@ -636,7 +690,7 @@ async function replaceBook(e:Event|File){
             <div class="mb-1 flex justify-between"><span>{{s.label}}</span><strong>{{s.pending||s.unknown?'잠정 ':''}}{{s.net>0?'+':''}}{{money(s.net)}}</strong></div>
             <div class="relative h-3 rounded bg-slate-200 dark:bg-slate-700">
               <i class="absolute left-1/2 h-full border-l border-slate-500"></i>
-              <span v-if="s.net" class="absolute h-full min-w-px rounded-sm" :class="s.net>0?'left-1/2 bg-emerald-500':'right-1/2 bg-rose-500'" :style="{width:50*Math.abs(s.net)/peak+'%'}"></span>
+              <span v-if="s.net" class="absolute h-full min-w-px rounded-sm" :class="s.net>0?'left-1/2 bg-green-600':'right-1/2 bg-rose-500'" :style="{width:50*Math.abs(s.net)/peak+'%'}"></span>
             </div>
           </div>
         </div>
@@ -644,14 +698,14 @@ async function replaceBook(e:Event|File){
       <p v-if="!stats.length" class="py-6 text-center text-sm">구매한 복권을 등록하면 이곳에 성적이 표시돼요.</p>
       <div v-for="s in stats" :key="s.label" class="mt-4 text-xs">
         <div class="flex flex-wrap items-baseline justify-between gap-1"><b class="text-sm">{{ s.label }}</b><strong>{{ s.pending || s.unknown ? '잠정 ' : '' }}순손익 {{ money(s.net) }}</strong></div>
-        <div class="my-2 flex h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-600" role="img" :aria-label="'당첨 ' + s.wins + '장, 대기 ' + s.pending + '장'"><span class="bg-emerald-500" :style="{ width: 100 * s.wins / s.count + '%' }"></span><span class="bg-amber-400" :style="{ width: 100 * s.pending / s.count + '%' }"></span></div>
+        <div class="my-2 flex h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-600" role="img" :aria-label="'당첨 ' + s.wins + '장, 대기 ' + s.pending + '장'"><span class="bg-green-600" :style="{ width: 100 * s.wins / s.count + '%' }"></span><span class="bg-amber-400" :style="{ width: 100 * s.pending / s.count + '%' }"></span></div>
         <p>구매 {{ s.count }}게임 {{ money(s.cost) }} · 당첨 {{ s.wins }}게임 {{ money(s.prize) }} · 대기 {{ s.pending }}게임<span v-if="s.unknown"> · 금액 미확인 {{ s.unknown }}게임</span></p>
       </div>
       <p class="mt-4 text-xs leading-5 text-slate-600 dark:text-slate-300">구매일 기준 · 초록은 당첨, 노랑은 대기예요. 순손익은 세전 당첨금에서 구매액을 뺀 값이에요. 연금은 전체 지급 기간의 합계로 계산해요. 실제 지급액은 동행복권에서 확인하세요.</p>
     </div>
     </template>
-    <div v-if="section==='용지'&&!editing" class="book-card">
-      <h2 class="font-extrabold">구매 내역</h2>
+    <details v-if="section==='용지'&&!editing" ref="records" class="card">
+      <summary>게임별 기록 <small class="font-normal text-slate-500 dark:text-slate-300">검색, 수정, 삭제</small></summary>
       <p class="mt-1 text-xs">결과 기준 · 로또 {{ histories.lotto.draws.length }}회 / 연금 {{ histories.pension.draws.length }}회</p>
       <p class="my-2 text-xs leading-5">초록은 로또 본번호 또는 연금 끝자리 연속 일치, 보라는 조 일치, 노랑은 보너스예요. 당첨 등수는 아래 판정을 확인하세요.</p>
       <input v-model="query" type="search" aria-label="구매 내역 검색" class="my-2 min-h-11 w-full rounded-xl border px-3 text-sm" placeholder="회차, 번호, 구매일 또는 전략 검색"/>
@@ -682,20 +736,24 @@ async function replaceBook(e:Event|File){
             <input type="date" :value="p.date" :max="latestPurchaseDay(p.game, p.round)" @change="correctDate(p, $event)" />
           </label>
           <details v-if="p.trace||p.strategy==='custom'"><summary>생성 당시 설정</summary>{{p.trace||'세부 설정 기록 없음'}}</details>
-          <TicketHistory :item="p" :rows="checked" />
+          <TicketHistory :item="p" :rows="sorted" />
           <p>{{ choices.find(c => c.id === p.strategy)?.name }}</p>
-          <p class="font-bold text-emerald-700 dark:text-emerald-300">{{ p.rank === null ? '결과 대기' : p.rank === 0 ? '미당첨' : (p.rank === 8 ? '보너스' : p.rank + '등') + ' · ' + (p.prize === null ? '금액 미확인' : money(p.prize)) }}</p>
+          <p class="font-bold" :class="{point:p.rank}">{{ p.rank === null ? '결과 대기' : p.rank === 0 ? '미당첨' : (p.rank === 8 ? '보너스' : p.rank + '등') + ' · ' + (p.prize === null ? '금액 미확인' : money(p.prize)) }}</p>
         </div>
         <div class="shrink-0"><button class="icon-button text-sm" :disabled="editing||busy" @click="editRow(p)">수정</button>
         <button :disabled="editing||busy" class="icon-button" aria-label="구매 기록 삭제" @click="remove(p.id)"><Trash2 :size="17" /></button></div>
       </article>
       <button v-if="found.length > limit" class="secondary-button mt-4" @click="limit += 15">더 보기</button>
-    </div>
-    <template v-if="section==='백업'&&!editing"><div class="book-card space-y-3">
+    </details>
+    <template v-if="section==='용지'&&!editing">
+      <p class="text-xs text-slate-500 dark:text-slate-300">{{backupState}}</p>
+      <div class="dock"><button :disabled="busy" class="cta24" @click="register">산 복권 등록하기</button></div>
+    </template>
+    <template v-if="section==='백업'&&!editing"><div class="card space-y-3">
     <p>{{backupState}}</p><p>{{counts(entries)}}</p>
     <button v-if="interrupted" type="button" class="secondary-button" :disabled="busy" @click="acknowledge">복구본 확인 후 중단 경고 지우기</button>
     <h2 class="font-extrabold">구매 기록 · 월 예산 · 즐겨찾기 통합 백업</h2>
-    <p v-if="personalDamaged" role="alert">손상된 목록·실험 노트는 기기에 별도 보관하고 백업에서 제외해요. 설정에서 원본 보관 후 초기화할 수 있어요.</p>
+    <p v-if="personalDamaged" role="alert">손상된 목록·실험 노트는 기기에 별도 보관하고 백업에서 제외해요. 전체 메뉴의 저장 공간과 진단에서 원본 보관 후 초기화할 수 있어요.</p>
     <p v-if="weeklyDamaged" role="alert">손상된 주간 원본은 이 기기에 남아요. 전체 백업에는 정상 항목만 포함돼요.</p>
     <label class="block text-sm">백업·복원 비밀번호
       <input v-model="password" :disabled="busy" autocomplete="off" class="mt-2 min-h-11 w-full rounded-xl border p-2" type="password" maxlength="256" placeholder="8자 이상 입력" />
@@ -736,8 +794,7 @@ async function replaceBook(e:Event|File){
 
 <style scoped>
 @reference "../../style.css";
-.book-card { @apply rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-700 dark:bg-slate-800; }
-form label, .batch-form label { @apply min-w-0 text-xs font-semibold; }
+form label:not(.list-row), .batch-form label { @apply min-w-0 text-sm; }
 .problem {outline:2px solid #d97706;outline-offset:2px}
-form input:not([type=file],[type=checkbox]), form textarea, form select, .batch-form select, .batch-form input { @apply mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 p-2 text-base font-medium dark:border-slate-600 dark:bg-slate-900; }
+form input:not([type=file],[type=checkbox],[type=range]), form textarea, form select, .batch-form select, .batch-form input { @apply mt-1 block w-full min-w-0; }
 </style>

@@ -98,6 +98,24 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> notifyUser("파일을 저장했어요."));
         }).start();
     }
+    private android.widget.FrameLayout root;
+    private int top = 0xfff2f4f6, bottom = 0xffffffff;
+    private boolean dark;
+    /** Fills the space behind the system bars: the page colors, or the lock screen's green while covered. */
+    @SuppressWarnings("deprecation")
+    void paint(boolean locked) {
+        int upper = locked ? 0xff064e3b : top, lower = locked ? 0xff064e3b : bottom;
+        android.graphics.drawable.LayerDrawable back = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                new android.graphics.drawable.ColorDrawable(lower),new android.graphics.drawable.ColorDrawable(upper)});
+        back.setLayerInset(1,0,0,0,root.getPaddingBottom());
+        root.setBackground(back);
+        // Android 15 and later draw edge to edge and ignore these two colors.
+        getWindow().setStatusBarColor(upper);
+        getWindow().setNavigationBarColor(lower);
+        int icons = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        View decor = getWindow().getDecorView();
+        decor.setSystemUiVisibility(locked || dark ? decor.getSystemUiVisibility() & ~icons : decor.getSystemUiVisibility() | icons);
+    }
     private GeolocationPermissions.Callback locationCallback;
     private String locationOrigin;
     private void locationResult(boolean allowed) {
@@ -121,8 +139,7 @@ public final class MainActivity extends Activity {
         RefreshJob.schedule(this);
         RefreshJob.prefs(this).registerOnSharedPreferenceChangeListener(listener);
         web = new WebView(this);
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(0xff064e3b);
+        root = new android.widget.FrameLayout(this);
         root.addView(web);
         android.widget.Button unlock = new android.widget.Button(this);
         root.addView(unlock,new android.widget.FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
@@ -130,7 +147,9 @@ public final class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            return insets;
+            paint(appLock.hidden());
+            // The padding already clears the bars. Passing them on would make the page leave the space twice.
+            return insets.consumeSystemWindowInsets();
         });
         setContentView(root);
         WebSettings settings = web.getSettings();
@@ -377,9 +396,28 @@ public final class MainActivity extends Activity {
                 });
             } catch(Exception e){runOnUiThread(()->notifyUser("이미지 저장에 실패했어요."));}
         }
+        @JavascriptInterface public void backdrop(int upper,int lower,boolean night) {
+            runOnUiThread(() -> {
+                top = 0xff000000 | upper;
+                bottom = 0xff000000 | lower;
+                dark = night;
+                paint(appLock.hidden());
+            });
+        }
         @JavascriptInterface public void privacy(boolean on) {
             RefreshJob.prefs(MainActivity.this).edit().putBoolean("privacy26",on).apply();
             runOnUiThread(() -> appLock.render());
+        }
+        @JavascriptInterface public void official(String game,String lotto,String pension) {
+            Intent tab=Official.intent(MainActivity.this,game,lotto,pension);
+            runOnUiThread(() -> {
+                if (isFinishing() || appLock.hidden()) return;
+                try {
+                    startActivity(tab);
+                    web.evaluateJavascript("window.dispatchEvent(new Event('lucky-official'))",null);
+                }
+                catch (android.content.ActivityNotFoundException ignored) { notifyUser("브라우저를 찾지 못했어요."); }
+            });
         }
         @JavascriptInterface public void probe(String kind) {
             if (!("draw".equals(kind) || "win".equals(kind))) return;

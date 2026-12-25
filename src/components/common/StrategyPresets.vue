@@ -54,19 +54,19 @@ function apply(row:Preset){
 }
 </script>
 <template>
-  <details class="my-3 rounded-2xl bg-black/20 p-3 text-sm">
+  <details class="my-3 rounded-2xl bg-slate-100 dark:bg-slate-900 p-3 text-sm">
     <summary class="cursor-pointer font-bold">내 전략 프리셋 · {{rows.length}}개</summary>
     <p class="my-2 text-xs leading-5">현재 전략과 분석 기간을 저장해요. AI 커스텀은 지금 비율을 저장하고 불러올 때 자동 조정을 꺼요.</p>
-    <div class="flex gap-2"><input class="min-w-0 flex-1 rounded-xl bg-white px-3 text-slate-950" v-model="name" maxlength="24" placeholder="프리셋 이름" aria-label="프리셋 이름" @keydown.enter.prevent="save"/><button class="secondary-button" :disabled="!name.trim()" @click="save">프리셋 저장</button></div>
+    <div class="flex gap-2"><input class="min-w-0 flex-1 rounded-xl" v-model="name" maxlength="24" placeholder="프리셋 이름" aria-label="프리셋 이름" @keydown.enter.prevent="save"/><button class="secondary-button" :disabled="!name.trim()" @click="save">프리셋 저장</button></div>
     <p role="status" class="mt-2 text-xs">{{notice}}</p>
     <div v-for="row in rows" :key="row.name">
-      <div class="flex items-center gap-2 border-t border-white/20 py-2">
+      <div class="flex items-center gap-2 border-t border-slate-200 dark:border-slate-700 py-2">
       <button class="flex-1 break-all text-left" @click="apply(row)"><b>{{row.name}} v{{row.version??1}}</b><small class="block">{{STRATEGIES.find(s=>s.id===row.strategy)?.name}} · {{row.period?row.period+'회':'전체'}} · 적용</small></button>
       <button class="min-h-11" :aria-label="row.name+' 삭제'" @click="remove(row)">삭제</button>
       </div>
       <details v-if="row.previous?.length" class="text-xs">
         <summary>이전 설정 비교 · 불러오기</summary>
-        <button v-for="p in [row,...row.previous]" :key="p.version??1" class="block min-h-11 w-full border-t border-white/20 py-2 text-left" @click="apply(p)">
+        <button v-for="p in [row,...row.previous]" :key="p.version??1" class="block min-h-11 w-full border-t border-slate-200 dark:border-slate-700 py-2 text-left" @click="apply(p)">
           v{{p.version??1}} · {{STRATEGIES.find(s=>s.id===p.strategy)?.name}} · {{p.period||'전체'}}회
           {{p.strategy==='custom'?ratio(p.weights,p.mix):''}} · 적용
         </button>

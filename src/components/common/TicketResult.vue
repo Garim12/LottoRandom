@@ -59,7 +59,7 @@ const lines = computed(() => {
     <div v-for="(line, index) in lines" :key="index" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <div class="flex gap-1">
         <span v-for="(part, i) in line.parts" :key="i" class="grid min-h-7 min-w-6 place-items-center rounded-md px-1 text-xs font-bold tabular-nums sm:min-w-8 sm:text-sm"
-          :class="part.bonus ? 'bg-amber-300 text-amber-950' : part.hit ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-100'">
+          :class="part.bonus ? 'bg-amber-300 text-amber-950' : part.hit ? 'bg-green-700 text-white' : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-100'">
           {{ part.text }}<span v-if="part.hit || part.bonus" class="sr-only">{{ part.bonus ? '보너스' : '일치' }}</span>
         </span>
       </div>

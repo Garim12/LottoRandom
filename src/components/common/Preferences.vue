@@ -5,18 +5,35 @@ import {persistDrafts} from '../../drafts'
 import Resources from './Resources.vue'
 import {deskError,resetDesk} from '../../desk'
 import Practice from './Practice.vue'
-function go(id:string){document.getElementById(id)?.focus()}
+import BuyCalendar from './BuyCalendar.vue'
+import FavoriteChecklist from './FavoriteChecklist.vue'
+import HomeEditor from './HomeEditor.vue'
+import ListRow from './ListRow.vue'
+import PrizeCalculator from './PrizeCalculator.vue'
+import RoundDesk from './RoundDesk.vue'
+import RoundDetail from './RoundDetail.vue'
+import SmartWeek from './SmartWeek.vue'
+import StoreMap from './StoreMap.vue'
+import {accent,colors} from './palette'
+import {dayKST} from '../../utils/ledger'
+import {ALargeSmall,Bell,BookOpen,Calculator,CalendarDays,CalendarRange,ChartPie,Download,EyeOff,Fingerprint,FlaskConical,HardDrive,Heart,History,House,LayoutGrid,ListChecks,MapPin,Moon,NotebookPen,Palette,ScanLine,ShieldCheck,TicketCheck} from 'lucide-vue-next'
 import Diagnostics from './Diagnostics.vue'
 import {simple,large,contrast,haptic,feedback} from '../../display'
 import { ref, onUnmounted } from 'vue'
 import LocalSettings from './LocalSettings.vue'
-import type {StoredLottery} from '../../types/lottery'
+import type {LotteryTab,StoredLottery} from '../../types/lottery'
 import {budgetEnabled} from './budget'
 import { native } from '../../sync'
 import { damaged, ticketData, claimData } from '../../book'
 import { histories, syncStatus } from '../../utils/histories'
-defineProps<{ dark: boolean }>()
-defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [] }>()
+defineProps<{ dark: boolean, favorites: StoredLottery[], recent: number }>()
+const emit=defineEmits<{ saveWidget:[item:StoredLottery],theme: [], book: [], guide: [], scan: [], cover: [], register:[item:StoredLottery], desk:[game:LotteryTab], review:[start:string,filter:string], open:['favorites'|'history'] }>()
+const tool=defineModel<string>('tool',{required:true})
+function show(name:string){tool.value=name;window.scrollTo({top:0,behavior:'instant'})}
+function open(tab:typeof jump.value){jump.value=tab;emit('book')}
+const now=ref(Date.now())
+const timer=setInterval(()=>{now.value=Date.now()},1000)
+onUnmounted(()=>clearInterval(timer))
 const repeatMessage=ref('')
 const reminders={repeatlotto:'로또',repeatpension:'연금복권'}
 function moveReminder(key:keyof typeof reminders,delay:number){
@@ -43,8 +60,8 @@ const changes={
   '1.3.0':'첫 실행 가이드, 월별 성적, 엑셀 내보내기와 판매점 거리순 보기',
 }
 const designs = [
-  {key:'green',label:'포레스트',color:'bg-emerald-900 text-white'},
-  {key:'paper',label:'크림',color:'bg-amber-50 text-emerald-950'},
+  {key:'green',label:'포레스트',color:'bg-[#064e3b] text-white'},
+  {key:'paper',label:'크림',color:'bg-amber-50 text-[#022c22]'},
   {key:'night',label:'밤하늘',color:'bg-linear-to-r from-slate-950 to-violet-950 text-amber-200'},
 ]
 function setTime(e: Event) {
@@ -72,61 +89,124 @@ const widgetContrast=()=> {
 }
 </script>
 <template>
-  <section class="mx-auto max-w-xl space-y-4 text-slate-900 dark:text-white">
-    <h1 id="settings26" tabindex="-1" class="text-2xl font-black">설정</h1>
-    <nav class="flex flex-wrap gap-2" aria-label="설정 바로가기">
-      <button class="secondary-button" @click="jump='백업';$emit('book')">백업</button>
-      <button class="secondary-button" @click="go('access26')">화면</button>
-      <button class="secondary-button" @click="go('system26')">진단</button>
-      <button v-if="native" class="secondary-button" @click="go('notification26')">두 복권 알림</button>
+  <section v-if="!tool" class="space-y-3">
+    <nav class="card py-4!" aria-labelledby="menu-lottery">
+      <h2 id="menu-lottery" class="menu">복권</h2>
+      <ListRow :icon="ScanLine" label="산 복권 등록하기" @click="$emit('scan')"/>
+      <ListRow :icon="NotebookPen" label="구매 계획" @click="open('구매 계획')"/>
+      <ListRow :icon="CalendarRange" label="회차별 당첨 결과" @click="show('회차별 당첨 결과')"/>
+      <ListRow :icon="TicketCheck" label="회차별 내 번호" @click="show('회차별 내 번호')"/>
+      <ListRow :icon="ListChecks" label="저장한 번호 구매 체크" @click="show('저장한 번호 구매 체크')"/>
+      <ListRow :icon="MapPin" label="판매점 찾기" @click="show('판매점 찾기')"/>
+      <ListRow :icon="Calculator" label="당첨금 세금 계산" @click="show('당첨금 세금 계산')"/>
     </nav>
-    <Practice/>
-    <article>
-      <button class="flex min-h-11 w-full items-center justify-between font-bold" role="switch" :aria-checked="dark" @click="$emit('theme')">다크 모드<span>{{ dark ? '켜짐' : '꺼짐' }}</span></button>
-      <button class="secondary-button mr-2" @click="$emit('guide')">사용 가이드 다시 보기</button>
-      <button class="secondary-button" @click="jump='백업';$emit('book')">내 복권 · 암호화 백업과 복원</button><p>{{backupState}}</p>
-    </article>
-    <article>
-      <h2 id="access26" tabindex="-1">사용 방식과 접근성</h2>
-      <button v-if="deskError" class="secondary-button" @click="resetDesk">손상된 예치금 · 마감 · 실험 원본 보관 후 초기화</button>
-      <button v-if="failed"  class="secondary-button" @click="recoverPersonal">손상된 목록·실험 노트 원본 보관 후 초기화</button>
-      <button v-if="weeklyDamaged" class="secondary-button" @click="recoverWeekly">손상된 주간 기록 원본 보관 후 초기화</button>
-      <label class="flex min-h-11 justify-between items-center">주간 스마트 홈<input type="checkbox" :checked="weekly.smart" @change="update({smart:!weekly.smart})"/></label>
-      <label class="flex min-h-11 justify-between items-center">내 전략 성향 분석<input type="checkbox" :checked="weekly.analyze" @change="update({analyze:!weekly.analyze})"/></label>
-      <button class="secondary-button" v-if="weekly.pause" @click="update({pause:''})">쉬어가기 해제</button>
-      <div class="grid grid-cols-2 gap-2"><button v-for="(name,i) in ['간편 모드','전문가 모드']" :key="name" class="selector-mode" :aria-pressed="simple===!i" :class="{'selector-mode-active':simple===!i}" @click="simple=!i">{{name}}</button></div>
-      <p>{{simple?'홈에 핵심 정보만 표시하고 기본 무작위로 생성해요. 세부 분석은 전문가 모드에서 볼 수 있어요.':'모든 생성 조건과 전략 분석을 사용할 수 있어요.'}}</p>
-      <label class="flex min-h-11 items-center justify-between">다음 실행 때 조건과 복권별 최근 번호 1건 복원<input type="checkbox" v-model="persistDrafts" class="size-5"/></label>
-      <label class="flex min-h-11 items-center justify-between">큰 글씨<input v-model="large" class="size-5" type="checkbox"></label>
-      <label class="flex min-h-11 items-center justify-between">고대비 표시<input v-model="contrast" class="size-5" type="checkbox"></label>
-      <label class="flex min-h-11 items-center justify-between">메뉴 진동 · 지원 기기<input v-model="haptic" class="size-5" type="checkbox" @change="feedback"></label>
-    </article>
-    <h2 id="system26" tabindex="-1">시스템 관리 센터</h2>
-    <Resources/>
-    <Diagnostics/>
-    <LocalSettings @save="$emit('saveWidget',$event)"/>
-    <article>
-      <label class="flex min-h-11 items-center justify-between gap-3 font-bold">월 구매 예산 자동 알림
-        <input type="checkbox" v-model="budgetEnabled" class="size-5 accent-emerald-700" @change="($event.target as HTMLInputElement).checked && native?.budgetPermission()"/>
-      </label>
-      <p>홈 달력에서 월 예산을 정하면 이번 달 구매액이 80%와 100%에 도달할 때 화면에 알려드려요. Android에서는 권한이 있으면 단계별로 한 번씩 기기 알림도 보내요.</p>
-      <p v-if="native && budgetEnabled && !status.granted">기기 설정에서 알림을 허용하세요.</p>
-    </article>
-    <article>
-      <button class="secondary-button" @click="go('settings26')">설정 처음으로</button><h2>업데이트 내역</h2>
+    <nav class="card py-4!" aria-labelledby="menu-record">
+      <h2 id="menu-record" class="menu">기록</h2>
+      <ListRow :icon="Heart" label="저장한 번호" :value="favorites.length+'개'" @click="$emit('open','favorites')"/>
+      <ListRow :icon="History" label="최근 만든 번호" :value="recent+'개'" @click="$emit('open','history')"/>
+      <ListRow :icon="CalendarDays" label="구매 달력과 예산" @click="show('구매 달력과 예산')"/>
+      <ListRow :icon="ChartPie" label="주간 결산과 한도" @click="show('주간 결산과 한도')"/>
+      <ListRow :icon="ShieldCheck" label="백업과 복원" :note="backupState" @click="open('백업')"/>
+    </nav>
+    <div class="card py-4!" role="group" aria-labelledby="menu-app">
+      <h2 id="menu-app" class="menu">앱 설정</h2>
+      <label class="list-row"><span class="grid w-7 place-items-center text-slate-500 dark:text-slate-300"><Moon :size="21" aria-hidden="true"/></span><b class="flex-1">다크 모드</b><input type="checkbox" role="switch" class="switch" :checked="dark" @change="$emit('theme')"/></label>
+      <label class="list-row"><span class="grid w-7 place-items-center text-slate-500 dark:text-slate-300"><ALargeSmall :size="22" aria-hidden="true"/></span><b class="flex-1">큰 글씨</b><input v-model="large" type="checkbox" role="switch" class="switch"/></label>
+      <ListRow :icon="Palette" label="색과 사용 방식" :value="colors[accent].name" @click="show('색과 사용 방식')"/>
+      <ListRow :icon="House" label="홈 화면 편집" @click="show('홈 화면 편집')"/>
+      <template v-if="native">
+        <ListRow :icon="Bell" label="알림" @click="show('알림')"/>
+        <ListRow :icon="LayoutGrid" label="홈 위젯" @click="show('홈 위젯')"/>
+        <ListRow :icon="Fingerprint" label="앱 잠금과 화면 보호" :value="status.locked?'켜짐':'꺼짐'" @click="show('앱 잠금과 화면 보호')"/>
+      </template>
+      <ListRow :icon="EyeOff" label="화면 가리기" @click="$emit('cover')"/>
+      <ListRow :icon="HardDrive" label="저장 공간과 진단" @click="show('저장 공간과 진단')"/>
+    </div>
+    <nav class="card py-4!" aria-labelledby="menu-help">
+      <h2 id="menu-help" class="menu">도움말</h2>
+      <ListRow :icon="BookOpen" label="사용 가이드 다시 보기" @click="$emit('guide')"/>
+      <ListRow :icon="FlaskConical" label="가상 용지로 연습하기" @click="show('가상 용지로 연습하기')"/>
+      <ListRow :icon="Download" :label="native?'앱 업데이트':'Android 앱과 업데이트'" @click="show('앱 업데이트')"/>
+    </nav>
+  </section>
+  <section v-else class="tool space-y-3">
+    <RoundDetail v-if="tool==='회차별 당첨 결과'" open/>
+    <RoundDesk v-else-if="tool==='회차별 내 번호'" :now="now" @open="$emit('desk',$event)"/>
+    <FavoriteChecklist v-else-if="tool==='저장한 번호 구매 체크'" open :now="now" :favorites="favorites" @register="$emit('register',$event)"/>
+    <StoreMap v-else-if="tool==='판매점 찾기'" open/>
+    <PrizeCalculator v-else-if="tool==='당첨금 세금 계산'" open/>
+    <SmartWeek v-else-if="tool==='주간 결산과 한도'" :today="dayKST(now)" @review="(start,state)=>$emit('review',start,state)"/>
+    <HomeEditor v-else-if="tool==='홈 화면 편집'"/>
+    <Practice v-else-if="tool==='가상 용지로 연습하기'" open/>
+    <template v-else-if="tool==='구매 달력과 예산'">
+      <BuyCalendar :today="dayKST(now)"/>
+      <article>
+        <label class="list-row"><span class="flex-1"><b>예산 자동 알림</b></span><input type="checkbox" role="switch" class="switch" v-model="budgetEnabled" @change="($event.target as HTMLInputElement).checked && native?.budgetPermission()"/></label>
+        <p>달력에서 한 달 예산을 정하면 이번 달 구매액이 80%와 100%에 도달할 때 화면에 알려드려요. Android에서는 권한이 있으면 단계별로 한 번씩 기기 알림도 보내요.</p>
+        <p v-if="native && budgetEnabled && !status.granted">기기 설정에서 알림을 허용하세요.</p>
+      </article>
+    </template>
+    <template v-else-if="tool==='색과 사용 방식'">
+      <article>
+        <h2>앱 색</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button v-for="(item,key) in colors" :key="key" class="flex min-h-13 items-center justify-center gap-2 rounded-2xl font-bold text-white" :style="{background:item.color}" :aria-pressed="accent===key" @click="accent=key">{{accent===key?'✓ ':''}}{{item.name}}</button>
+        </div>
+      </article>
+      <article>
+        <h2>사용 방식</h2>
+        <div class="seg"><button v-for="(name,i) in ['간편 모드','전문가 모드']" :key="name" :aria-pressed="simple===!i" @click="simple=!i">{{name}}</button></div>
+        <p>{{simple?'홈에 핵심 정보만 보여 주고 기본 무작위로 만들어요. 자세한 분석은 전문가 모드에서 볼 수 있어요.':'모든 조건과 전략 분석을 쓸 수 있어요.'}}</p>
+        <label class="list-row"><span class="flex-1"><b>고대비 표시</b></span><input type="checkbox" role="switch" class="switch" v-model="contrast"/></label>
+        <label class="list-row"><span class="flex-1"><b>메뉴 진동</b><small>지원하는 기기에서만 울려요</small></span><input type="checkbox" role="switch" class="switch" v-model="haptic" @change="feedback"/></label>
+        <label class="list-row"><span class="flex-1"><b>지난번 조건과 번호 이어서 쓰기</b><small>다음에 열 때 조건과 복권별 최근 번호를 되살려요</small></span><input type="checkbox" role="switch" class="switch" v-model="persistDrafts"/></label>
+        <label class="list-row"><span class="flex-1"><b>내 전략 성향 분석</b></span><input type="checkbox" role="switch" class="switch" :checked="weekly.analyze" @change="update({analyze:!weekly.analyze})"/></label>
+        <button class="secondary-button" v-if="weekly.pause" @click="update({pause:''})">쉬어가기 해제</button>
+      </article>
+    </template>
+    <template v-else-if="tool==='저장 공간과 진단'">
+      <article v-if="deskError||failed||weeklyDamaged">
+        <button v-if="deskError" class="secondary-button" @click="resetDesk">손상된 예치금 · 마감 · 실험 원본 보관 후 초기화</button>
+        <button v-if="failed" class="secondary-button" @click="recoverPersonal">손상된 목록·실험 노트 원본 보관 후 초기화</button>
+        <button v-if="weeklyDamaged" class="secondary-button" @click="recoverWeekly">손상된 주간 기록 원본 보관 후 초기화</button>
+      </article>
+      <LocalSettings @save="$emit('saveWidget',$event)"/>
+      <Resources/>
+      <Diagnostics/>
+    </template>
+    <template v-else-if="tool==='앱 업데이트'">
+      <article v-if="native">
+        <h2>앱 업데이트 · v{{ status.version }}</h2>
+        <label class="flex min-h-12 items-center justify-between font-bold">새 버전 알림
+          <input type="checkbox" role="switch" class="switch" :checked="status.updates" @change="native?.releaseAlerts(!status.updates)"/>
+        </label>
+        <p>알림을 켜면 하루 한 번 새 버전을 확인하고, 새 APK가 공개되면 버전별로 한 번 알려드려요. 설치는 직접 선택해요. Android의 ‘추첨 결과와 당첨’ 알림 채널을 함께 사용해요.</p>
+        <p v-if="status.updates && !status.granted">기기 설정에서 앱 알림을 허용하세요.</p>
+        <p>GitHub Releases에서 버전을 확인하고 동의하면 APK를 내려받아요. 서명을 확인한 뒤 Android 설치 화면에서 직접 업데이트하세요.</p>
+        <button class="secondary-button" @click="native.update()">새 버전 확인</button>
+        <p role="status">{{ status.update }}</p>
+      </article>
+      <article v-else>
+      <h2>Android 앱</h2>
+      <p>자동 추첨 알림, 백그라운드 갱신과 홈 위젯을 지원해요. 웹에서 구매 기록을 백업한 뒤 앱의 내 복권에서 복원하세요.</p>
+      <a class="secondary-button" href="https://github.com/Garim12/LottoRandom/releases/latest" rel="noopener" target="_blank">최신 APK 보기</a>
+      </article>
+      <article>
+        <h2>업데이트 내역</h2>
       <details v-for="(desc,v) in changes" :key="v" :open="v==='2.6.1'">
         <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.6.1'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>
-    </article>
-    <template v-if="native">
-      <article>
-        <button class="flex min-h-12 w-full items-center justify-between font-bold" role="switch" :aria-checked="status.locked" @click="native.lock()">생체인증 앱 잠금<span>{{ status.locked ? '켜짐' : '꺼짐' }}</span></button>
-        <p>앱을 열거나 다른 앱에서 돌아오면 지문·얼굴 또는 기기 화면 잠금으로 인증해요. 잠금을 켜면 화면 캡처를 제한하고 개인 당첨 알림 내용을 숨겨요.</p>
       </article>
-      <article>
-        <h2 id="notification26" tabindex="-1">추첨 알림</h2>
+    </template>
+    <template v-else-if="native">
+      <article v-if="tool==='앱 잠금과 화면 보호'">
+        <button class="list-row" role="switch" :aria-checked="status.locked" @click="native.lock()"><b class="flex-1">생체인증 앱 잠금</b><span class="font-semibold" :class="{point:status.locked}">{{ status.locked ? '켜짐' : '꺼짐' }}</span></button>
+        <p>앱을 열거나 다른 앱에서 돌아오면 지문·얼굴 또는 기기 화면 잠금으로 인증해요. 잠금을 켜면 화면 캡처를 제한하고 개인 당첨 알림 내용을 숨겨요.</p>
+        <label class="list-row"><span class="flex-1"><b>화면 캡처와 최근 앱 미리보기 보호</b><small>앱 잠금을 쓰는 동안에는 계속 보호해요</small></span><input type="checkbox" role="switch" class="switch" :checked="status.privacy" @change="native.privacy(!status.privacy);refresh()"/></label>
+      </article>
+      <article v-else-if="tool==='알림'">
         <label>결과 표시
           <select class="w-full min-h-11 border rounded-xl dark:bg-slate-900" :value="status.conceal" @change="native?.conceal(Number(($event.target as HTMLSelectElement).value))">
             <option v-for="(n,i) in ['기본 표시','당첨 여부만','결과 가리기','앱 이름만']" :key="n" :value="i">{{n}}</option>
@@ -134,10 +214,10 @@ const widgetContrast=()=> {
         </label>
         <p>당첨 알림을 허용한 복권은 미확인 용지 수를 기기에 보관해요. 추첨·당첨 알림에서 1시간 또는 하루 뒤에 한 번 더 받을 수 있어요. 앱 잠금 시 상세 내용은 숨겨요.</p>
         <label v-for="(name,field) in ['로또 추첨 결과','연금복권 추첨 결과','로또 당첨','연금복권 당첨']" :key="field" class="flex min-h-12 items-center justify-between font-bold">
-          {{ name }}<input type="checkbox" class="size-6 accent-emerald-700" :checked="!!(status.channels & (1<<field))" @change="toggle(field)" />
+          {{ name }}<input type="checkbox" role="switch" class="switch" :checked="!!(status.channels & (1<<field))" @change="toggle(field)" />
         </label>
         <label class="flex min-h-12 items-center justify-between font-bold">당첨금 수령 기한
-          <input type="checkbox" :checked="status.claims" class="size-6 accent-emerald-700" @change="native?.claimAlerts(!status.claims,claimData())"/>
+          <input type="checkbox" :checked="status.claims" role="switch" class="switch" @change="native?.claimAlerts(!status.claims,claimData())"/>
         </label>
         <p>수령 알림은 한국 시간 오전 9시와 갱신 시 확인해요. 30일·7일·하루 전과 당일에 각 구간 한 번씩 알려드려요. 용지의 실제 기한을 입력하기 전에는 추첨일 1년 뒤를 임시로 사용해요. 기한 알림용 미수령 번호·회차·입력일 사본은 알림을 끄면 지워요.</p>
         <fieldset class="space-y-2 rounded-2xl bg-slate-50 p-3 dark:bg-slate-900">
@@ -161,8 +241,7 @@ const widgetContrast=()=> {
         </template>
         <p role="status" v-if="repeatMessage">{{repeatMessage}}</p>
         <p v-if="!status.granted">알림 권한이 꺼져 있어요. Android 앱 설정에서 알림을 허용해 주세요.</p>
-        <label class="flex min-h-12 items-center justify-between">화면 캡처·최근 앱 미리보기 보호<input type="checkbox" :checked="status.privacy" @change="native.privacy(!status.privacy);refresh()"/></label>
-        <p>앱 잠금 사용 중에는 계속 보호돼요. 아래 시험은 같은 시스템 알림 채널을 사용해요. 시험 알림을 누르고 돌아오면 직접 확인 시각이 표시돼요.</p>
+        <p>아래 시험은 같은 시스템 알림 채널을 사용해요. 시험 알림을 누르고 돌아오면 직접 확인 시각이 표시돼요.</p>
         <div v-for="k in (['draw','win'] as const)" :key="k">
           <button class="secondary-button" @click="native?.probe(k)">{{k==='draw'?'추첨':'당첨'}} 알림 도착 시험</button>
           <p>마지막 직접 확인 · {{status[k==='draw'?'probeDraw':'probeWin']?new Date(status[k==='draw'?'probeDraw':'probeWin']).toLocaleString('ko-KR'):'기록 없음'}}</p>
@@ -170,8 +249,8 @@ const widgetContrast=()=> {
         <button class="secondary-button" @click="refresh">확인 기록 새로고침</button>
         <button class="secondary-button" @click="native.preview()">테스트 알림 보내기</button>
       </article>
-      <article>
-        <h2>당첨 이력과 위젯</h2><p>위젯의 뽑기를 누르면 해당 복권 무작위 조합을 표시해요. 결과를 누르거나 위젯이 갱신되면 당첨번호로 돌아와요. 저장을 누르면 설정의 위젯 번호 보관함에 남아요.</p>
+      <article v-else-if="tool==='홈 위젯'">
+        <p>위젯의 뽑기를 누르면 해당 복권 무작위 조합을 표시해요. 결과를 누르거나 위젯이 갱신되면 당첨번호로 돌아와요. 저장을 누르면 아래 위젯 번호 보관함에 남아요.</p>
         <p>{{ status.scheduled ? '백그라운드 갱신 예약됨' : '갱신 예약 확인 필요' }} · 절전 상태와 네트워크에 따라 늦어질 수 있어요.</p>
         <p>{{ syncStatus }}</p>
         <p>기본 디자인을 선택하세요. 개별 설정을 한 위젯은 그대로 유지돼요.</p>
@@ -218,28 +297,13 @@ const widgetContrast=()=> {
         <button class="secondary-button mr-2" @click="native.refresh()">지금 확인</button>
         <button class="secondary-button" @click="native.widget()">홈 화면 위젯 추가</button>
       </article>
-      <article>
-        <h2>앱 업데이트 · v{{ status.version }}</h2>
-        <label class="flex min-h-12 items-center justify-between font-bold">새 버전 알림
-          <input type="checkbox" class="size-6 accent-emerald-700" :checked="status.updates" @change="native?.releaseAlerts(!status.updates)"/>
-        </label>
-        <p>알림을 켜면 하루 한 번 새 버전을 확인하고, 새 APK가 공개되면 버전별로 한 번 알려드려요. 설치는 직접 선택해요. Android의 ‘추첨 결과와 당첨’ 알림 채널을 함께 사용해요.</p>
-        <p v-if="status.updates && !status.granted">기기 설정에서 앱 알림을 허용하세요.</p>
-        <p>GitHub Releases에서 버전을 확인하고 동의하면 APK를 내려받아요. 서명을 확인한 뒤 Android 설치 화면에서 직접 업데이트하세요.</p>
-        <button class="secondary-button" @click="native.update()">새 버전 확인</button>
-        <p role="status">{{ status.update }}</p>
-      </article>
     </template>
-    <article v-else>
-      <h2>Android 앱</h2>
-      <p>자동 추첨 알림, 백그라운드 갱신과 홈 위젯을 지원해요. 웹에서 구매 기록을 백업한 뒤 앱의 내 복권에서 복원하세요.</p>
-      <a class="secondary-button" href="https://github.com/Garim12/LottoRandom/releases/latest" rel="noopener" target="_blank">최신 APK 보기</a>
-    </article>
   </section>
 </template>
 <style scoped>
 @reference "../../style.css";
-article { @apply space-y-3 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800; }
+article { @apply space-y-3 rounded-3xl border-0 bg-white p-5 dark:bg-slate-800; }
 h2 { @apply text-lg font-black; }
+h2.menu { @apply mb-1 text-sm font-semibold text-slate-500 dark:text-slate-300; }
 p { @apply text-sm leading-6 text-slate-600 dark:text-slate-300; }
 </style>

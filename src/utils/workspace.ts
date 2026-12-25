@@ -5,7 +5,7 @@ import type {StrategyWeights} from './lottoStrategies'
 export type ListRule={name:string,game:string,state:string,start:string,end:string}
 export type Experiment={game:LotteryTab,round:number,version:string,seed:number,when:string,a:StrategyWeights,b:StrategyWeights,scores:number[],digest:string}
 export type Personal={lists:ListRule[],experiments:Experiment[],ignored:string[]}
-export const statuses={todo:'미확인',pending:'발표 대기',unclaimed:'미수령',paid:'수령 완료',won:'당첨',all:'전체'}
+export const statuses={all:'전체',todo:'확인 전',unclaimed:'안 받은 당첨금',paid:'받은 당첨금',won:'당첨',pending:'추첨 전'}
 export function personal(raw:string|null):Personal{
   if(raw===null)return {lists:[],experiments:[],ignored:[]}
   const v=JSON.parse(raw) as Personal

@@ -3,7 +3,7 @@ import type {Reason} from '../../utils/personal'
 defineProps<{rows:Reason[]}>()
 </script>
 <template>
-  <details v-if="rows.length" class="rounded-2xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800 text-slate-900 dark:text-slate-100">
+  <details v-if="rows.length" class="rounded-3xl p-4 text-sm">
     <summary class="cursor-pointer font-bold">이 번호가 선택된 이유</summary>
     <p class="mt-2 text-xs leading-5">생성 당시 기준이에요. 가중치는 후보 중 가장 큰 값을 100으로 표시해요. 실제 선택에는 무작위 추출도 쓰여요.</p>
     <section v-for="(row,i) in rows" :key="i" class="mt-3 border-t border-slate-300/40 pt-3">

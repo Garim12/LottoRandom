@@ -39,6 +39,14 @@ export function nextDraw(game: LotteryTab, now: number) {
   return { round, time: drawTime(game, round) }
 }
 
+export function drawWhen(time: number, now: number) {
+  const kst = 9 * 3600000
+  const days = Math.floor((time + kst) / 86400000) - Math.floor((now + kst) / 86400000)
+  const at = new Date(time + kst)
+  const day = days === 0 ? '오늘' : days === 1 ? '내일' : `${at.getUTCMonth() + 1}월 ${at.getUTCDate()}일 ${'일월화수목금토'[at.getUTCDay()]}요일`
+  return `${day} 저녁 ${at.getUTCHours() - 12}시 ${at.getUTCMinutes()}분`
+}
+
 export function countdown(ms: number) {
   const sec = Math.max(0, Math.ceil(ms / 1000))
   const clock = [Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, sec % 60]

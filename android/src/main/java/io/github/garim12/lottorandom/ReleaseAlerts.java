@@ -29,7 +29,7 @@ final class ReleaseAlerts {
         if (!p.getBoolean("updates",false) || !RefreshJob.permitted(c)) return;
         SharedPreferences.Editor edit=p.edit();
         if (release!=null && !release.version.equals(p.getString("announced",""))) {
-            RefreshJob.notify(c,TAG,"행운번호 v"+release.version+" 업데이트","앱 설정에서 새 버전을 확인하세요.");
+            RefreshJob.notify(c,TAG,"행운번호 v"+release.version+" 업데이트","앱의 전체 메뉴에서 새 버전을 확인하세요.");
             edit.putString("announced",release.version);
         }
         edit.putLong("releaseCheck",System.currentTimeMillis()).apply();

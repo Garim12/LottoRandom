@@ -5,7 +5,6 @@ import {histories} from '../../utils/histories'
 import {parseCode} from '../../utils/ledger'
 import type {StoredLottery} from '../../types/lottery'
 import {createLottoEntry,createPensionEntry} from '../../composables/useLotteryStorage'
-import {accent,colors} from './palette'
 const emit=defineEmits<{save:[item:StoredLottery]}>()
 type Row={time:number,type:string,text:string}
 const picks=ref(false),rows=ref<Row[]>([]),message=ref(''),bytes=ref(0),busy=ref(false)
@@ -56,13 +55,9 @@ onMounted(()=>{read();window.addEventListener('lucky-status',read);window.addEve
 onUnmounted(()=>{window.removeEventListener('lucky-status',read);window.removeEventListener('lucky-sync',read)})
 </script>
 <template>
-  <section class="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-sm dark:border-slate-700 dark:bg-slate-800">
-    <h2 class="text-lg font-black">홈 화면 색상</h2>
-    <div class="grid grid-cols-2 gap-2">
-      <button v-for="(item,key) in colors" :key="key" class="flex min-h-12 items-center justify-center gap-2 rounded-xl font-bold text-white aria-pressed:ring-2 aria-pressed:ring-slate-400 aria-pressed:ring-offset-2" :style="{background:item.color}" :aria-pressed="accent===key" @click="accent=key">{{accent===key?'✓ ':''}}{{item.name}}</button>
-    </div>
+  <section class="space-y-4 rounded-3xl p-5 text-sm">
     <template v-if="native">
-      <h2 class="pt-2 text-lg font-black">기기 보관함</h2>
+      <h2 class="text-lg font-black">기기 보관함</h2>
       <div class="grid grid-cols-2 gap-1"><button class="selector-mode" :class="{'selector-mode-active':!picks}" @click="toggle(false)">알림 내역</button><button class="selector-mode" :class="{'selector-mode-active':picks}" @click="toggle(true)">위젯 번호</button></div>
       <p class="text-xs">{{picks?'위젯에서 저장한 번호를 즐겨찾기에 추가할 수 있어요.':'이 버전부터 발송한 앱 알림을 기록해요.'}} 최근 100건만 보관해요.</p>
       <div v-if="!picks" class="flex flex-wrap gap-2">

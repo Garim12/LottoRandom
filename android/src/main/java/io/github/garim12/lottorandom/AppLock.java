@@ -50,6 +50,7 @@ final class AppLock {
         activity.getWindow().setFlags(secure,WindowManager.LayoutParams.FLAG_SECURE);
         web.setVisibility(hidden() ? View.INVISIBLE : View.VISIBLE);
         cover.setVisibility(hidden() ? View.VISIBLE : View.GONE);
+        activity.paint(hidden());
         for (AlertDialog dialog : dialogs) {
             dialog.getWindow().setFlags(secure,WindowManager.LayoutParams.FLAG_SECURE);
             dialog.getWindow().getDecorView().setVisibility(hidden() ? View.GONE : View.VISIBLE);

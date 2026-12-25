@@ -1,30 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Copy, Heart, RefreshCw } from 'lucide-vue-next'
+import { EllipsisVertical } from 'lucide-vue-next'
 import LottoBall from './LottoBall.vue'
 import { analyzeLottoNumbers, LOTTO_RANGES } from '../../utils/lotto'
 const props = defineProps<{ numbers: number[]; index: number; analysis?: boolean }>()
 const stats = computed(() => props.analysis ? analyzeLottoNumbers(props.numbers) : null)
-defineEmits<{ regenerate: []; copy: []; save: [] }>()
+defineEmits<{ more: [] }>()
 </script>
 
 <template>
-  <article class="rounded-[22px] border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/5 dark:border-slate-700 dark:bg-slate-800/80 sm:p-5">
-    <div class="mb-4 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5">
-        <span class="grid size-8 place-items-center rounded-xl bg-emerald-50 text-sm font-black text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ index + 1 }}</span>
-        <h3 class="text-sm font-bold text-slate-700 dark:text-slate-200">게임 {{ index + 1 }}</h3>
+  <article class="py-1.5">
+    <div class="flex items-center gap-2">
+      <span class="w-4 text-sm font-semibold text-slate-500 dark:text-slate-300" aria-hidden="true">{{ String.fromCharCode(65 + index) }}</span>
+      <div class="flex min-w-0 flex-1 items-center justify-between" :aria-label="`게임 ${index + 1} 번호: ${numbers.join(', ')}`" role="group">
+        <LottoBall v-for="number in numbers" :key="number" :number="number" />
       </div>
-      <div class="flex items-center gap-0.5">
-        <button type="button" class="small-icon-button" :aria-label="`게임 ${index + 1} 다시 생성`" @click="$emit('regenerate')"><RefreshCw :size="18" aria-hidden="true" /></button>
-        <button type="button" class="small-icon-button" :aria-label="`게임 ${index + 1} 복사`" @click="$emit('copy')"><Copy :size="18" aria-hidden="true" /></button>
-        <button type="button" class="small-icon-button" :aria-label="`게임 ${index + 1} 저장`" @click="$emit('save')"><Heart :size="18" aria-hidden="true" /></button>
-      </div>
+      <button type="button" class="small-icon-button -mr-3" :aria-label="`게임 ${index + 1} 더 보기`" @click="$emit('more')"><EllipsisVertical :size="20" aria-hidden="true" /></button>
     </div>
-    <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-3" :aria-label="`게임 ${index + 1} 번호: ${numbers.join(', ')}`">
-      <LottoBall v-for="number in numbers" :key="number" :number="number" />
-    </div>
-    <section v-if="stats" class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700" :aria-label="`게임 ${index + 1} 조합 분석`">
+    <section v-if="stats" class="my-2 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800" :aria-label="`게임 ${index + 1} 조합 분석`">
       <dl class="grid grid-cols-3 gap-2 text-center text-xs">
         <div><dt class="text-slate-500 dark:text-slate-400">합계</dt><dd class="mt-1 font-bold text-slate-900 dark:text-white">{{ stats.sum }}</dd></div>
         <div><dt class="text-slate-500 dark:text-slate-400">홀수 : 짝수</dt><dd class="mt-1 font-bold text-slate-900 dark:text-white">{{ stats.odd }} : {{ stats.even }}</dd></div>

@@ -9,7 +9,7 @@ const draws=computed(()=>histories[props.game].draws.slice(-windowSize.value))
 const values=computed(()=>occurrences(draws.value,position.value).map(r=>({...r,value:gap.value?r.gap:r.count})))
 const heat=ref(true)
 const maximum=computed(()=>Math.max(...values.value.map(r=>r.value)))
-const shades=['#e4f1f4','#9edde0','#57c2be','#087c79','#094d57']
+const shades=[50,200,300,600,900].map(n=>`var(--a${n})`)
 const peak=computed(()=>Math.max(1,maximum.value))
 </script>
 <template>
@@ -29,7 +29,7 @@ const peak=computed(()=>Math.max(1,maximum.value))
     </label>
     <p class="text-xs">{{draws[0]?.round}}~{{draws.at(-1)?.round}}회 · 보너스 제외 · {{gap?'최근 회차부터 세며 +는 기간 내 미출현':'가장 많이 나온 번호 기준'}}</p>
     <div class="grid grid-cols-5 gap-1.5 tabular-nums sm:grid-cols-10">
-      <div v-for="v in values" :key="v.number" :style="heat?{background:shades[Math.round(v.value/peak*4)],color:v.value/peak>=0.625?'#fff':'#102844'}:{}" class="rounded-lg bg-slate-50 p-1.5 text-center dark:bg-slate-900">
+      <div v-for="v in values" :key="v.number" :style="heat?{background:shades[Math.round(v.value/peak*4)],color:v.value/peak>=0.625?'#fff':'#191f28'}:{}" class="rounded-lg bg-slate-50 p-1.5 text-center dark:bg-slate-900">
         <b class="block text-base">{{v.number}}</b>
         <div v-if="!heat" class="my-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700"><div :class="gap?'bg-amber-500':'bg-emerald-600'" class="h-full rounded-full" :style="{width:v.value/peak*100+'%'}"></div></div>
         <span class="text-[11px]">{{v.value}}{{gap&&!v.count?'+':''}}회</span>

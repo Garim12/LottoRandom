@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createPensionSpreadEntry, parseLotteryStore, useLotteryStorage } from './useLotteryStorage'
+import { createLottoEntry, createPensionSpreadEntry, parseLotteryStore, useLotteryStorage } from './useLotteryStorage'
 
 describe('versioned local data', () => {
   it('recovers from unknown versions and malformed entries', () => {
@@ -40,6 +40,26 @@ describe('versioned local data', () => {
       const restored = useLotteryStorage()
       expect(restored.favorites.value).toEqual([entry])
       expect(restored.history.value).toEqual([entry])
+    } finally { vi.unstubAllGlobals() }
+  })
+  it('saves a bundle once, counts only new numbers and stops at the limit', () => {
+    let saved: string | null = null
+    vi.stubGlobal('localStorage', { getItem: () => saved, setItem: (_key: string, value: string) => { saved = value } })
+    try {
+      const storage = useLotteryStorage()
+      const game = (n: number) => createLottoEntry([1, 2, 3, 4, 5 + Math.floor(n / 20), 26 + n % 20])
+      storage.save(game(0))
+      expect(storage.saveAll([game(0), game(1), game(1), game(2)])).toBe(2)
+      expect(storage.favorites.value).toHaveLength(3)
+      expect(storage.saveAll([game(1)])).toBe(0)
+      expect(storage.error.value).toBe('')
+      expect(storage.saveAll(Array.from({ length: 198 }, (_, i) => game(i + 3)))).toBe(0)
+      expect(storage.favorites.value).toHaveLength(3)
+      expect(storage.error.value).toContain('빈자리는 197개')
+      expect(storage.saveAll(Array.from({ length: 197 }, (_, i) => game(i + 3)))).toBe(197)
+      expect(storage.favorites.value).toHaveLength(200)
+      expect(storage.saveAll([game(200)])).toBe(0)
+      expect(storage.error.value).toContain('가득')
     } finally { vi.unstubAllGlobals() }
   })
 })
