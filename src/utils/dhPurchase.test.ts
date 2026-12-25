@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {readOrders,pensionSet,isSet,official} from './dhPurchase'
+import {readOrders,pensionSet,isSet,official,unbought} from './dhPurchase'
 
 const now=Date.parse('2026-12-20T00:00:00+09:00')
 const lotto={구입일자:'20261217',복권명:'로또6/45',회차:'1255',구입매수:'1',
@@ -47,4 +47,12 @@ it('rejects excessive or malformed files',()=>{
   for(const v of ['{}','[]','a'.repeat(524289),'[',JSON.stringify(Array(101).fill(lotto))]){
     expect(()=>readOrders(v)).toThrow()
   }
+})
+it('keeps planned games of one round that are not in the ledger yet, one purchase per game',()=>{
+  const plans={'lotto-9':['a','b','a','c'],'lotto-8':['d'],'pension-9':['a']}
+  const bought=(game:'lotto'|'pension',round:number,...codes:string[])=>codes.map(code=>({game,round,code}))
+  expect(unbought(plans,bought('lotto',9,'a','x'),'lotto',9)).toEqual(['b','a','c'])
+  expect(unbought(plans,[...bought('lotto',8,'a'),...bought('pension',9,'b')],'lotto',9)).toEqual(['a','b','a','c'])
+  expect(unbought(plans,bought('pension',9,'a','a'),'pension',9)).toEqual([])
+  expect(unbought(plans,[],'pension',10)).toEqual([])
 })

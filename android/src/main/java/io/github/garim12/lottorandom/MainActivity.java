@@ -381,6 +381,17 @@ public final class MainActivity extends Activity {
             RefreshJob.prefs(MainActivity.this).edit().putBoolean("privacy26",on).apply();
             runOnUiThread(() -> appLock.render());
         }
+        @JavascriptInterface public void official(String game,String lotto,String pension) {
+            Intent tab=Official.intent(MainActivity.this,game,lotto,pension);
+            runOnUiThread(() -> {
+                if (isFinishing() || appLock.hidden()) return;
+                try {
+                    startActivity(tab);
+                    web.evaluateJavascript("window.dispatchEvent(new Event('lucky-official'))",null);
+                }
+                catch (android.content.ActivityNotFoundException ignored) { notifyUser("브라우저를 찾지 못했어요."); }
+            });
+        }
         @JavascriptInterface public void probe(String kind) {
             if (!("draw".equals(kind) || "win".equals(kind))) return;
             runOnUiThread(() -> {

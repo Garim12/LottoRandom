@@ -3,6 +3,7 @@ import { keepDiagnostics, trials, histories, reports, syncStatus, validateSnapsh
 
 interface Android {
   probe(kind:string):void
+  official(game:string,lotto:string,pension:string):void
   privacy(on:boolean):void
   pendingPapers(data:string):void
   reschedule(game:string,delay:number):boolean

@@ -15,6 +15,16 @@ export function isSet(codes:string[]) {
   return pensionSet(codes[0]!.slice(1)).every(c=>codes.includes(c))
 }
 
+// Each ledger row covers one planned game, so planning the same number twice needs two purchases.
+export function unbought(plans:Record<string,string[]>,rows:{game:LotteryTab,round:number,code:string}[],game:LotteryTab,round:number) {
+  const left=rows.filter(r=>r.game===game&&r.round===round).map(r=>r.code)
+  return (plans[game+'-'+round]??[]).filter(code=>{
+    const i=left.indexOf(code)
+    if(i>=0)left.splice(i,1)
+    return i<0
+  })
+}
+
 // Lower bound for a normal weekly draw. The initial sales window may differ.
 export function earliestDay(game:LotteryTab,round:number){
   if(round===1)return ''
