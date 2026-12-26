@@ -21,7 +21,7 @@ onUnmounted(()=>events.forEach(e=>window.removeEventListener(e,load)))
 const includeChannels=ref(false)
 function diagnostic(){
   load()
-  const text=JSON.stringify({version:'2.6.1',platform:native?'android':'web',online:online.value,
+  const text=JSON.stringify({version:'2.7.0',platform:native?'android':'web',online:online.value,
     rounds:[histories.lotto.draws.length,histories.pension.draws.length],
     state:damaged.value?'BOOK_UNREADABLE':!online.value?'OFFLINE':(['lotto','pension'] as const).some(g=>histories[g].draws.length+1<nextDraw(g,now.value).round)?'WAIT_DRAW':'OK',
     ...(native&&includeChannels.value?{channels:(info.value.channels??0)&15,granted:!!info.value.granted}:{})},null,2)

@@ -28,13 +28,13 @@ function digest(){
 watch([a,b,draws,end],()=>{data.value=undefined;error.value=''},{flush:'sync'})
 function store(){
  if(!data.value)return
- const note={game:props.game,round:period.value,seed:period.value*100,when:dayKST(),version:'2.6.1',digest:digest(),a:{...a.value},b:{...b.value},scores:data.value.map(r=>r.mean)}
+ const note={game:props.game,round:period.value,seed:period.value*100,when:dayKST(),version:'2.7.0',digest:digest(),a:{...a.value},b:{...b.value},scores:data.value.map(r=>r.mean)}
  if(patch({experiments:[note,...saved.value.experiments].slice(0,30)}))error.value='실험을 저장했어요. 최신 30건을 보관해요.'
 }
 function replay(note:Experiment){
  if(note.round<100||note.round>draws.value.length){error.value='해당 회차가 없어요.';return}
  end.value=note.round;a.value={...note.a};b.value={...note.b}
- if(!['2.5.0','2.6.0','2.6.1'].includes(note.version)||note.digest!==digest()||note.seed!==period.value*100){error.value='실험 버전이나 이력이 달라졌어요.';return}
+ if(!['2.5.0','2.6.0','2.6.1','2.7.0'].includes(note.version)||note.digest!==digest()||note.seed!==period.value*100){error.value='실험 버전이나 이력이 달라졌어요.';return}
  run()
  if(data.value)error.value=data.value.every((d,i)=>d.mean===note.scores[i])?'저장한 평균값과 일치해요.':'평균값이 달라요.'
 }

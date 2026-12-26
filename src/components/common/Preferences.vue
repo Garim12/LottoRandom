@@ -43,6 +43,7 @@ function moveReminder(key:keyof typeof reminders,delay:number){
 }
 const status = ref({ probeDraw:0,probeWin:0,privacy:false, repeatlotto:0,repeatpension:0,conceal:0,channels:0, claims:false,updates:false,draw:false, wins:false, granted:false, version:'', update:'', scheduled:false, locked:false, time:'', style:'green', widgets:[] as {id:number,style:string,size:string,mode?:string,layout?:string}[] })
 const changes={
+  '2.7.0':'새 화면 디자인과 색 선택, 공식 구매 화면의 번호 표시, 앱 잠금 보강, 입력과 필터 유지 개선',
   '2.6.1':'생성 번호로 구매 준비, 연금복권 조별 선택과 세트, 동행복권 상품 연결, 구매 내역 JSON 대조',
   '2.6.0':'온라인 구매 대조와 예치금 장부, 월 마감, 초안 금고, 난수 비교, 알림 도착 시험',
   '2.5.0':'미수령 대조, 입금 예정표, 초안 유지, 복원 예행연습, AI 실험 노트',
@@ -193,8 +194,8 @@ const widgetContrast=()=> {
       </article>
       <article>
         <h2>업데이트 내역</h2>
-      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.6.1'">
-        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.6.1'?'· 현재 버전':''}}</summary>
+      <details v-for="(desc,v) in changes" :key="v" :open="v==='2.7.0'">
+        <summary class="cursor-pointer py-2 font-bold">v{{v}} {{v==='2.7.0'?'· 현재 버전':''}}</summary>
         <p>{{desc}}</p>
         <a class="inline-block py-2 text-sm underline" :href="'https://github.com/Garim12/LottoRandom/releases/tag/v'+v" target="_blank" rel="noopener">배포 내역 보기</a>
       </details>
